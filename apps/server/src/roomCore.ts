@@ -14,8 +14,9 @@ import {
   FINISH_GRACE_MS,
   HASH_INTERVAL_TICKS,
   isVehicle,
-  lineLayout,
-  lineTrack,
+  layoutFor,
+  planTrack,
+  TEMPLATES,
   MAX_DEVICES,
   MAX_NAME_LENGTH,
   RACE_LAPS,
@@ -30,6 +31,7 @@ import {
   type Rotation,
   type ServerMessage,
   type Template,
+  type TileRect,
   type TrackPlan,
 } from '@nightlane/shared';
 
@@ -64,7 +66,7 @@ export interface RoomData {
   players: Player[];
   joinCounter: number;
   raceCounter: number;
-  /** Track that the host chose, as index in the tracks that fit (lineTracks). */
+  /** Track that the host chose, as index in the tracks that fit (planTrack). */
   trackVariant?: number;
 }
 
@@ -152,8 +154,10 @@ export class RoomCore {
         this.setTile(conn, p, msg);
         break;
       case 'template':
-        // M1 has only the template "Eine Linie". "Zwei Linien" follows in M3.
-        if (p.host && msg.template === 'line') this.data.template = msg.template;
+        if (p.host && TEMPLATES.includes(msg.template) && msg.template !== this.data.template) {
+          this.data.template = msg.template;
+          this.data.trackVariant = 0;
+        }
         this.changed();
         break;
       case 'name': {
@@ -315,9 +319,13 @@ export class RoomCore {
     return lineup.map((p, i) => ({ tile: i, rotation: p.rotation, widthPx: p.widthPx, heightPx: p.heightPx, mmPerPx: p.mmPerPx }));
   }
 
+  private layout(lineup: Player[]): TileRect[] {
+    return layoutFor(this.data.template, this.devices(lineup));
+  }
+
   private plan(lineup = this.lineup()): TrackPlan {
     if (lineup.length === 0) return { ok: false, reason: 'Noch kein Gerät verbunden.' };
-    const plan = lineTrack(lineLayout(this.devices(lineup)), lineup.length, this.data.trackVariant ?? 0);
+    const plan = planTrack(this.data.template, this.layout(lineup), lineup.length, this.data.trackVariant ?? 0);
     if (!plan.ok && plan.lowTile !== undefined) {
       const low = lineup[plan.lowTile];
       if (low) {
@@ -362,7 +370,7 @@ export class RoomCore {
       conn.send({ t: 'error', message: plan.reason });
       return;
     }
-    const tiles = lineLayout(this.devices(lineup));
+    const tiles = this.layout(lineup);
     const params = { ...DEFAULT_PARAMS };
     const setup: RaceSetup = {
       raceId: ++this.data.raceCounter,
@@ -468,7 +476,7 @@ export class RoomCore {
         ok: plan.ok,
         reason: plan.ok ? '' : plan.reason,
         track: plan.ok ? plan.track : null,
-        tiles: lineLayout(this.devices(lineup)).map((t) => ({ ...t, player: (lineup[t.tile] as Player).id })),
+        tiles: this.layout(lineup).map((t) => ({ ...t, player: (lineup[t.tile] as Player).id })),
         variant: plan.ok ? plan.variant : 0,
         variants: plan.ok ? plan.variants : 0,
       },

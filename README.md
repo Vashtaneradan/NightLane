@@ -10,9 +10,10 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Uhrenabgleich** per Ping wie bei NTP, nur die schnellsten Antworten zählen.
 - **Rollback** auf jedem Gerät: die eigene Eingabe wirkt sofort, späte fremde Eingaben rechnen die letzten Ticks neu.
 - **Server ist verbindlich:** er nimmt Eingaben bis 100 ms zu spät an, schickt regelmäßig einen Hash seines Zustands und bei einer Abweichung einen Snapshot. Die Physikwerte sind Teil des Hashs.
-- **Vorlage „Eine Linie“** mit Kachelwahl und Kontrollanzeige mit Kachelnummer und Pfeilen zu den Nachbarn. Der Pfeil „diese Seite zeigt nach oben“ ist zurzeit zurückgestellt: Alle Geräte liegen aufrecht.
+- **Vorlagen „Eine Linie“ und „Zwei Linien“** (der Host wählt in der Lobby) mit Kachelwahl und Kontrollanzeige mit Kachelnummer und Pfeilen zu den Nachbarn. Der Pfeil „diese Seite zeigt nach oben“ ist zurzeit zurückgestellt: Alle Geräte liegen aufrecht.
 - **Strecke** als Runde über alle Geräte, ohne Lücke an den Kanten. Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
-- Countdown, 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
+- Beitreten per Raumcode, Link oder QR-Code in der Lobby.
+- Countdown mit Fehlstart-Sperre (wer zu früh drückt, hat nach dem Start 1 s kein Gas), 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
 
 Der Prototyp M0 für ein einzelnes Gerät ist weiter unter `?debug` erreichbar (siehe unten).
 
@@ -35,7 +36,7 @@ Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` st
 1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
 2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“. Den Namen kann man auch später in der Lobby ändern (auf den Namen tippen).
 3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Link teilen“.
-4. Handys hochkant, aufrecht und bündig nebeneinanderlegen (quer geht in „Eine Linie“ nicht). Jedes Gerät tippt in der Vorschau auf seine Kachel. Ist sie schon belegt, tauschen die beiden Geräte die Plätze. Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
+4. Handys hochkant, aufrecht und bündig nebeneinanderlegen (quer geht in „Eine Linie“ nicht). Bei „Zwei Linien“ liegt die erste Hälfte oben, der Rest darunter. Jedes Gerät tippt in der Vorschau auf seine Kachel. Ist sie schon belegt, tauschen die beiden Geräte die Plätze. Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
 5. Der Host wählt mit „Andere Strecke“ eine der Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
 6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Oben links steht „Im Ziel“. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
 
@@ -51,7 +52,7 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 
 Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
 
-Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2), keine Pause bei Verbindungsabbruch (das Auto rollt aus). Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
 
 ### Sound
 
@@ -69,7 +70,7 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
 
-`?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke). Mit B fahren Bots.
+`?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke), `&template=two` (Vorlage „Zwei Linien“). Mit B fahren Bots.
 
 `?gleiter=7,8,9` gibt Auto 1, 2, 3 … andere Gleiter, mit ihrer Nummer aus dem Konzept (Abschnitt 8.8). Ohne die Option fährt jedes Auto den Gleiter mit seiner Farbnummer. Beispiel: `?debug=6&gleiter=7,8,9,10,11,1`.
 
