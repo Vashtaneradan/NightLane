@@ -5,6 +5,7 @@ import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderPicker from './GliderPicker.vue';
 import QrCode from './QrCode.vue';
+import FullscreenButton from './FullscreenButton.vue';
 import SoundButton from './SoundButton.vue';
 
 const props = defineProps<{ session: Session }>();
@@ -265,8 +266,9 @@ function nextTrack(): void {
       <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
 
       <div class="actions">
-        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
+        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start"><span class="wide">Rennen starten</span><span class="narrow">Starten</span></button>
         <p v-else class="muted wait">Der Host startet das Rennen.</p>
+        <FullscreenButton inline />
         <SoundButton inline />
         <button class="small ghost" @click="emit('leave')">Verlassen</button>
       </div>
@@ -446,10 +448,24 @@ button.name {
 .actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 .actions .primary {
   flex: 1;
+  min-width: 0;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+.actions .narrow {
+  display: none;
+}
+@media (max-width: 380px) {
+  .actions .wide {
+    display: none;
+  }
+  .actions .narrow {
+    display: inline;
+  }
 }
 .actions .wait {
   flex: 1;
