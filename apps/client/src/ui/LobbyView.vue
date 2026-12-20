@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template, type TrackElements } from '@nightlane/shared';
+import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderPicker from './GliderPicker.vue';
@@ -70,6 +70,12 @@ function chooseTemplate(t: Template): void {
   props.session.send({ t: 'template', template: t });
 }
 
+/** Kind of a track for the lobby, so two variants that look alike have different names. */
+function trackKind(track: TrackDef): string {
+  if (track.crossing) return track.crossing.bridge ? 'Acht mit Brücke' : 'Acht mit Kreuzung';
+  return 'Rundkurs';
+}
+
 /** Preview of the line: devices and track in world mm, seen from the host (KONZEPT.md, section 7.4). */
 const preview = computed(() => {
   const plan = lobby.value?.plan;
@@ -82,6 +88,7 @@ const preview = computed(() => {
   });
   let road = '';
   let start: { x: number; y: number; angle: number } | null = null;
+  let over: { d: string; bridge: boolean } | null = null;
   if (plan.track) {
     const geo = new TrackGeometry(plan.track);
     road = geo
@@ -90,12 +97,24 @@ const preview = computed(() => {
       .join(' ');
     const s0 = geo.segStartPose[0];
     if (s0) start = { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI };
+    // The middle of the upper diagonal of a figure eight: drawn again over the
+    // other diagonal, as a bridge (with a frame) or as a crossing (an X).
+    const c = plan.track.crossing;
+    const seg = c ? plan.track.segments[c.b] : undefined;
+    if (c && seg) {
+      const span = Math.min(seg.length / 2, plan.track.width / Math.max(0.3, c.sin) / 2 + 10);
+      const a = geo.centerPose(c.b, seg.length / 2 - span);
+      const z = geo.centerPose(c.b, seg.length / 2 + span);
+      over = { d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${z.x.toFixed(1)} ${z.y.toFixed(1)}`, bridge: c.bridge };
+    }
   }
   const length = plan.track ? plan.track.segments.reduce((sum, seg) => sum + seg.length, 0) : 0;
   return {
     viewBox: `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`,
     tiles,
     road,
+    over,
+    name: plan.track ? trackKind(plan.track) : '',
     width: plan.track?.width ?? 0,
     start,
     length,
@@ -214,6 +233,11 @@ function nextTrack(): void {
             </g>
             <path v-if="preview.road" :d="preview.road" class="road" :stroke-width="preview.width" />
             <path v-if="preview.road" :d="preview.road" class="roadline" />
+            <template v-if="preview.over">
+              <path v-if="preview.over.bridge" :d="preview.over.d" class="deck" :stroke-width="preview.width + 5" />
+              <path :d="preview.over.d" class="road" :stroke-width="preview.width" />
+              <path :d="preview.over.d" class="roadline" />
+            </template>
             <rect
               v-if="preview.start"
               :x="preview.start.x - 1"
@@ -260,7 +284,7 @@ function nextTrack(): void {
         <span v-else>{{ activeElements }}</span>
       </div>
       <div v-if="lobby?.plan.track" class="trackinfo">
-        <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
+        <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
         <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
       </div>
       <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
@@ -407,6 +431,12 @@ button.name {
   stroke: #1b2333;
   stroke-linejoin: round;
   opacity: 0.9;
+  pointer-events: none;
+}
+.deck {
+  fill: none;
+  stroke: #c9d3e6;
+  stroke-linecap: butt;
   pointer-events: none;
 }
 .roadline {
