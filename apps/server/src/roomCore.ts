@@ -153,6 +153,14 @@ export class RoomCore {
         if (p.host && msg.template === 'line') this.data.template = msg.template;
         this.changed();
         break;
+      case 'name': {
+        const name = cleanName(msg.name);
+        if (name && name !== p.name) {
+          p.name = name;
+          this.changed();
+        }
+        break;
+      }
       case 'track':
         if (p.host && !this.race) {
           this.data.trackVariant = (this.data.trackVariant ?? 0) + 1;
