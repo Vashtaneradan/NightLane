@@ -35,11 +35,6 @@ function slipColor(color: string, slip: number): string {
     <div v-if="hud.countdown > 0" class="countdown" :style="{ color: hud.color }">
       {{ count }}
       <div v-if="hud.car >= 0" class="youare">Du bist {{ hud.colorName }}</div>
-      <div v-if="hud.falseStart" class="early">Zu früh! 1 s gesperrt</div>
-    </div>
-    <div v-else-if="hud.falseStart" class="countdown lock">
-      Fehlstart
-      <div class="youare">noch {{ hud.lockLeft.toFixed(1) }} s</div>
     </div>
     <div v-else-if="hud.flash" class="flash" :class="{ best: hud.flash.best }">{{ hud.flash.text }}</div>
 
@@ -107,19 +102,6 @@ function slipColor(color: string, slip: number): string {
   margin-top: 4px;
   font-size: 22px;
   text-align: center;
-  white-space: nowrap;
-}
-.early {
-  margin-top: 6px;
-  font-size: 22px;
-  text-align: center;
-  white-space: nowrap;
-  color: #ff4d4d;
-  text-shadow: 0 0 16px #ff4d4d;
-}
-.countdown.lock {
-  font-size: 44px;
-  color: #ff4d4d;
   white-space: nowrap;
 }
 .hud {

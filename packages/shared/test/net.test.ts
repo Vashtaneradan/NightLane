@@ -104,14 +104,15 @@ describe('server authority', () => {
     expect(inTime.tick).toBe(105);
   });
 
-  it('keeps a release in the countdown at tick 1, so the press stays a false start', () => {
+  it('uses the last input of the countdown at the start', () => {
     const ctx = createContext(TEST_TRACK, 1, undefined, 5);
     const server = new AuthoritySim(ctx, createWorld(ctx));
-    // 3 s before the start: press at tick 0, release at tick 1.
-    expect(server.accept(0, 0, true, 1, -360).tick).toBe(0);
-    expect(server.accept(0, 1, false, 2, -350).tick).toBe(1);
-    server.advanceTo(2);
-    expect(server.state.cars[0]!.lockTicksLeft).toBeGreaterThan(0);
+    // 3 s before the start the player revs the engine: press, release, press, release, all at tick 0.
+    [true, false, true, false].forEach((gas, i) => expect(server.accept(0, 0, gas, i + 1, -360 + i * 10).tick).toBe(0));
+    server.advanceTo(10);
+    expect(server.state.cars[0]!.s).toBe(0);
+    server.accept(0, 0, true, 5, -300);
+    expect(server.state.cars[0]!.s).toBe(0);
   });
 
   it('keeps the inputs of one car in order', () => {
