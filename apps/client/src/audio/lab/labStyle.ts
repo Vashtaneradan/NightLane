@@ -67,9 +67,6 @@ export const LAB_CSS = `
 .nl-lab .fx { display: flex; flex-wrap: wrap; gap: 8px; }
 .nl-lab .fx button { flex: 1 1 auto; }
 .nl-lab .fx button small { display: block; font-size: 13px; color: var(--muted); font-weight: 400; }
-.nl-lab .fx.styles button { flex: 1 1 100%; text-align: left; }
-.nl-lab .fx.styles button[aria-pressed="true"] { background: #1b4a6b; border-color: var(--accent); }
-.nl-lab .fx.styles button[aria-pressed="true"]::before { content: "gewählt"; float: right; font-size: 13px; color: var(--accent); font-weight: 700; }
 .nl-lab .tune { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 28px; margin-top: 12px; }
 .nl-lab .note { font-size: 14px; color: var(--muted); margin-top: 10px; max-width: 70ch; }
 @media (max-width: 820px) {
