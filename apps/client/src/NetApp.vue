@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
+import { fullscreenAtFirstTap } from './net/fullscreen.ts';
 import { Session } from './net/session.ts';
 import { WakeLock } from './net/wakeLock.ts';
 import LobbyView from './ui/LobbyView.vue';
@@ -51,7 +52,11 @@ const state = computed(() => session.value?.state ?? null);
  */
 const soundCorner = computed(() => !state.value || (!(state.value.race && state.value.you) && !!state.value.result));
 
+// The game starts in full screen: at the first tap, where the browser allows it.
+const stopFullscreen = fullscreenAtFirstTap();
+
 onBeforeUnmount(() => {
+  stopFullscreen();
   wakeLock.stop();
   session.value?.stop();
 });
