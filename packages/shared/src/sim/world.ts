@@ -194,7 +194,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     const kAbs = k < 0 ? -k : k;
     const lateral = car.v * car.v * kAbs;
     const balance = laneBalanceFactor(p, lane, seg);
-    car.load = lateral / (carGrip(p, car.assist) * balance);
+    car.load = lateral / (carGrip(p, car.assist) * balance * (lane.grip[seg] as number));
     if (car.load > 1) {
       // On the inner lane the car is a shorter time in the curve. A faster fill
       // gives the same slip for the same curve on all lanes.
@@ -303,10 +303,11 @@ function crossingPlace(ctx: SimContext, car: CarState): { zone: number; u: numbe
  * Grip limit on segment seg of a lane. With laneBalance = 1 the grip grows by
  * the same factor as the lane curvature, so v² · κ / grip is the same on all
  * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
- * The slip meter fills faster by the same factor.
+ * The slip meter fills faster by the same factor. A banked curve or a slick
+ * spot multiplies the grip by its factor (KONZEPT.md, section 7.5).
  */
 export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0): number {
-  return carGrip(p, assist) * laneBalanceFactor(p, lane, seg);
+  return carGrip(p, assist) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);
 }
 
 /** Grip limit of a car on the centerline, with its driving aid. */

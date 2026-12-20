@@ -14,6 +14,7 @@ import {
   type Part,
   type TrackPlan,
 } from './lineTrack.ts';
+import { DEFAULT_ELEMENTS, withElements, type TrackElements } from './elements.ts';
 import { arc, straight, type TrackDef } from './track.ts';
 
 /**
@@ -107,9 +108,19 @@ export function twoLineTrack(tiles: readonly TileRect[], laneCount: number, vari
   return { ok: true, track: all[v] as TrackDef, variant: v, variants: all.length };
 }
 
-/** Track for a template: the variant counts modulo the number of tracks that fit. */
-export function planTrack(template: Template, tiles: readonly TileRect[], laneCount: number, variant = 0): TrackPlan {
-  return template === 'twoLines' ? twoLineTrack(tiles, laneCount, variant) : lineTrack(tiles, laneCount, variant);
+/**
+ * Track for a template: the variant counts modulo the number of tracks that
+ * fit. The switched-on track elements are on it.
+ */
+export function planTrack(
+  template: Template,
+  tiles: readonly TileRect[],
+  laneCount: number,
+  variant = 0,
+  elements: TrackElements = DEFAULT_ELEMENTS,
+): TrackPlan {
+  const plan = template === 'twoLines' ? twoLineTrack(tiles, laneCount, variant) : lineTrack(tiles, laneCount, variant);
+  return plan.ok ? { ...plan, track: withElements(plan.track, elements) } : plan;
 }
 
 /** The box that is on a screen in both lines at each point, or null. */

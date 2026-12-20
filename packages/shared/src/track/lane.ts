@@ -1,4 +1,4 @@
-import type { TrackDef } from './track.ts';
+import { GRIP_FACTOR, type TrackDef } from './track.ts';
 
 /**
  * One lane of a track, with a fixed lateral offset from the centerline.
@@ -32,6 +32,8 @@ export interface Lane {
   readonly swaps: readonly SwapZone[];
   /** Centerline distance where each segment starts, in mm. */
   readonly centerStart: readonly number[];
+  /** Grip factor of each segment: 1, or the factor of a banked curve or a slick spot (TrackDef.grip). */
+  readonly grip: readonly number[];
 }
 
 export interface SwapZone {
@@ -107,7 +109,9 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
     s += length;
     u += seg.length;
   });
-  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, swaps, centerStart };
+  const grip = track.segments.map(() => 1);
+  for (const zone of track.grip ?? []) if (zone.seg >= 0 && zone.seg < grip.length) grip[zone.seg] = GRIP_FACTOR[zone.kind];
+  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, swaps, centerStart, grip };
 }
 
 /**

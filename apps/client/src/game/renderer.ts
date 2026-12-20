@@ -303,6 +303,8 @@ export class Renderer {
       }
     }
 
+    this.drawElements(g);
+
     // Each lane as a thin line in the color of its car. The lanes cross only in
     // the crossings. The own lane is brighter.
     this.lanes.forEach((lane, i) => {
@@ -334,6 +336,54 @@ export class Renderer {
       }
     }
     return g;
+  }
+
+  /**
+   * Track elements (KONZEPT.md, section 7.5). A banked curve gets a light
+   * gradient to its outer side and red and white curbs at the outer edge. A
+   * slick spot is a puddle with a few glints.
+   */
+  private drawElements(g: Graphics): void {
+    const half = this.geo.track.width / 2;
+    const flat = (pts: Pose[]): number[] => pts.flatMap((p) => [p.x, p.y]);
+    const along = (i: number, offset: number, step: number): Pose[] => {
+      const seg = this.geo.track.segments[i];
+      if (!seg) return [];
+      const n = Math.max(1, Math.ceil(seg.length / step));
+      const pts: Pose[] = [];
+      for (let k = 0; k <= n; k++) pts.push(this.geo.offsetPoseAt(i, (seg.length * k) / n, offset, false));
+      return pts;
+    };
+    for (const zone of this.geo.track.grip ?? []) {
+      const seg = this.geo.track.segments[zone.seg];
+      if (!seg) continue;
+      // Positive offsets are on the left. The outer side of a left turn is on the right.
+      const outer = seg.curvature > 0 ? -1 : 1;
+      if (zone.kind === 'banked') {
+        for (let band = 0; band < 4; band++) {
+          const o = outer * (half * (band + 0.5)) / 4;
+          g.poly(flat(along(zone.seg, o, 2)), false).stroke({ width: half / 4 + 0.2, color: 0xffc46b, alpha: 0.04 + band * 0.05 });
+        }
+        const curb = along(zone.seg, outer * (half - 0.9), 3);
+        for (let k = 0; k + 1 < curb.length; k++) {
+          const a = curb[k] as Pose;
+          const b = curb[k + 1] as Pose;
+          g.moveTo(a.x, a.y)
+            .lineTo(b.x, b.y)
+            .stroke({ width: 1.6, color: k % 2 === 0 ? 0xe5484d : 0xf2f2f2, alpha: 0.75 });
+        }
+      } else {
+        const pts = along(zone.seg, 0, 5);
+        pts.forEach((p, k) => {
+          const r = half * (0.55 + 0.25 * ((k * 37) % 5) / 4);
+          const side = (((k * 53) % 7) / 7 - 0.5) * half * 0.6;
+          const nx = -Math.sin(p.heading);
+          const ny = Math.cos(p.heading);
+          g.ellipse(p.x + nx * side, p.y + ny * side, r, r * 0.7).fill({ color: 0x3b72b5, alpha: 0.3 });
+        });
+        for (const p of pts.filter((_, k) => k % 2 === 1)) g.circle(p.x, p.y, 0.8).fill({ color: 0xcfe6ff, alpha: 0.5 });
+      }
+    }
   }
 
   /**

@@ -39,7 +39,23 @@ export interface TrackDef {
    * finish line. A lane is one fixed path: a car never changes it.
    */
   readonly laneSwaps?: readonly { readonly from: number; readonly to: number }[];
+  /**
+   * Segments with another grip (KONZEPT.md, section 7.5): a banked curve has
+   * more grip, a slick spot less. The simulation reads the factor per lane
+   * segment (Lane.grip).
+   */
+  readonly grip?: readonly GripZone[];
 }
+
+export type GripKind = 'banked' | 'slick';
+
+export interface GripZone {
+  readonly seg: number;
+  readonly kind: GripKind;
+}
+
+/** Grip factor of each kind of zone. */
+export const GRIP_FACTOR: Readonly<Record<GripKind, number>> = { banked: 1.5, slick: 0.6 };
 
 export function straight(length: number): Segment {
   return { length, curvature: 0 };
