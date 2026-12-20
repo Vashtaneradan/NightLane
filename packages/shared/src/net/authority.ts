@@ -38,8 +38,10 @@ export class AuthoritySim {
    */
   accept(car: number, tick: number, gas: boolean, seq: number, nowTick: number): InputChange {
     let t = Number.isFinite(tick) ? Math.floor(tick) : nowTick;
-    // Not too far in the future (a device with a wrong clock).
-    if (t > nowTick + MAX_FUTURE_TICKS) t = nowTick + MAX_FUTURE_TICKS;
+    // Not too far in the future (a device with a wrong clock). In the countdown a
+    // release counts at tick 1, so a press in the countdown stays a false start.
+    const limit = Math.max(nowTick + MAX_FUTURE_TICKS, 1);
+    if (t > limit) t = limit;
     // The inputs of one car stay in order.
     const last = this.inputs.lastTick(car);
     if (t < last) t = last;

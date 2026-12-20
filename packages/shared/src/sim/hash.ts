@@ -40,6 +40,7 @@ export function hashWorld(state: WorldState, params?: PhysicsParams): string {
     addNumber(c.crashTicksLeft);
     addNumber(c.crashS);
     addNumber(c.crashV);
+    addNumber(c.lockTicksLeft);
   }
   return h.toString(16).padStart(8, '0');
 }

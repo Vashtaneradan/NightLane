@@ -37,6 +37,9 @@ export interface NetHudState {
   crashes: number;
   slip: number;
   finished: boolean;
+  /** False start: pressed in the countdown (true before the start), then seconds of the lock that are left. */
+  falseStart: boolean;
+  lockLeft: number;
   flash: { text: string; best: boolean } | null;
   stats: NetStats;
 }
@@ -77,6 +80,10 @@ export class NetGame {
   private readonly tile: RaceSetup['tiles'][number] | undefined;
   private seq = Date.now();
   private gas = false;
+  /** Tick of the last own input, so the own inputs stay in order. */
+  private lastInputTick = 0;
+  /** The own gas was pressed in the countdown. */
+  private pressedEarly = false;
   private pointers = new Set<number>();
   private corrections: number[];
   private flash: { text: string; best: boolean; until: number } | null = null;
@@ -195,7 +202,14 @@ export class NetGame {
     // The tick of the input is the current server time, not the time of the last frame.
     const exact = this.exactTick();
     if (exact >= 0) this.handleEvents(this.sim.advanceTo(Math.floor(exact) + 1));
-    const change: InputChange = { car: this.car, tick: Math.max(0, Math.floor(exact) + 1), gas: on, seq: ++this.seq };
+    let tick = Math.max(0, Math.floor(exact) + 1);
+    // A press in the countdown is a false start (KONZEPT.md, section 5, step 5): the gas is on at
+    // tick 0, also when it is released before the start. The release counts at the first tick.
+    if (tick === 0 && on) this.pressedEarly = true;
+    if (tick === 0 && !on) tick = 1;
+    if (tick < this.lastInputTick) tick = this.lastInputTick;
+    this.lastInputTick = tick;
+    const change: InputChange = { car: this.car, tick, gas: on, seq: ++this.seq };
     this.unconfirmed.set(change.seq, change.tick);
     this.apply(change);
     this.session.send({ t: 'input', seq: change.seq, tick: change.tick, gas: on });
@@ -394,6 +408,8 @@ export class NetGame {
       crashes: car?.crashes ?? 0,
       slip: car?.slip ?? 0,
       finished: car ? car.laps >= this.setup.laps : false,
+      falseStart: exact < 0 ? this.pressedEarly : (car?.lockTicksLeft ?? 0) > 0,
+      lockLeft: (car?.lockTicksLeft ?? 0) / TICK_RATE,
       flash,
       stats: { ...this.stats },
     };
