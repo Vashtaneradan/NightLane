@@ -256,14 +256,15 @@ export class RoomCore {
     }
   }
 
-  private setTile(conn: Conn, p: Player, msg: Extract<ClientMessage, { t: 'tile' }>): void {
+  private setTile(_conn: Conn, p: Player, msg: Extract<ClientMessage, { t: 'tile' }>): void {
     if (this.race) return;
     if (msg.tile !== null) {
       if (!Number.isInteger(msg.tile) || msg.tile < 0 || msg.tile >= MAX_DEVICES) return;
+      // A tile is never locked: the device on the chosen tile changes places with this device.
       const other = this.data.players.find((q) => q !== p && q.connected && q.tile === msg.tile);
       if (other) {
-        conn.send({ t: 'error', message: `Kachel ${msg.tile + 1} hat schon ${other.name}.` });
-        return;
+        const mine = this.lineup().indexOf(p);
+        other.tile = mine >= 0 && mine !== msg.tile ? mine : null;
       }
     }
     p.tile = msg.tile;

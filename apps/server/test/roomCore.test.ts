@@ -83,7 +83,7 @@ describe('lobby', () => {
     ]);
   });
 
-  it('orders the line by the chosen tiles and refuses a taken tile', () => {
+  it('orders the line by the chosen tiles and swaps places for a taken tile', () => {
     const { room, join, phone } = setup();
     const a = join('A');
     const b = join('B');
@@ -94,8 +94,24 @@ describe('lobby', () => {
       ['A', 1],
       ['B', 0],
     ]);
+    // A takes tile 1 (index 0) from B: B gets the old place of A.
     room.message(a, { t: 'tile', tile: 0, ...phone });
-    expect(a.last('error')?.message).toMatch(/Kachel 1/);
+    expect(a.last('error')).toBeUndefined();
+    expect(
+      a
+        .last('lobby')!
+        .players.map((p) => [p.name, p.position, p.tile])
+        .sort(),
+    ).toEqual([
+      ['A', 0, 0],
+      ['B', 1, 1],
+    ]);
+    // A third device can take any place, also one that the line filled for it.
+    const c = join('C');
+    room.message(c, { t: 'tile', tile: 0, ...phone });
+    const names = c.last('lobby')!.players.sort((x, y) => x.position! - y.position!).map((p) => p.name);
+    expect(names[0]).toBe('C');
+    expect(new Set(names)).toEqual(new Set(['A', 'B', 'C']));
   });
 
   it('gives a device its place back with its token', () => {

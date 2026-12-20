@@ -26,14 +26,31 @@ export interface Lane {
   readonly tightness: readonly number[];
   /** Length of one lap on this lane, in mm. */
   readonly length: number;
-  /** Mean lateral offset in each segment. Differs from offset only in the lane swap. */
+  /** Mean lateral offset in each segment. Differs from offset only in the lane crossings. */
   readonly segOffset: readonly number[];
-  /** Offset at the end of the lap: -offset with a lane swap, else offset. */
-  readonly endOffset: number;
-  /** Lane of the car in the next lap: the mirror lane with a lane swap, else this lane. */
-  readonly next: number;
-  /** Lane swap zone in centerline mm, or null. */
-  readonly swap: { readonly from: number; readonly to: number; readonly startU: number; readonly length: number } | null;
+  /** Lane crossing zones in centerline mm. Empty when the track has none. */
+  readonly swaps: readonly SwapZone[];
+}
+
+export interface SwapZone {
+  readonly from: number;
+  readonly to: number;
+  /** Centerline distance where the zone starts, and its length, in mm. */
+  readonly startU: number;
+  readonly length: number;
+}
+
+/** Lane crossing zones of a track, in centerline mm. */
+export function swapZones(track: TrackDef): SwapZone[] {
+  return (track.laneSwaps ?? []).map((z) => {
+    let startU = 0;
+    let length = 0;
+    track.segments.forEach((seg, i) => {
+      if (i < z.from) startU += seg.length;
+      else if (i <= z.to) length += seg.length;
+    });
+    return { from: z.from, to: z.to, startU, length };
+  });
 }
 
 /** Smooth step from 0 to 1, with zero slope at both ends. */
@@ -46,36 +63,32 @@ function swapCurveIntegral(t: number): number {
   return t * t * t - (t * t * t * t) / 2;
 }
 
-export function buildLane(track: TrackDef, index: number, offset: number, laneCount = 0): Lane {
+export function buildLane(track: TrackDef, index: number, offset: number): Lane {
   const segStart: number[] = [];
   const segLength: number[] = [];
   const curvature: number[] = [];
   const tightness: number[] = [];
   const segOffset: number[] = [];
-  const zone = track.laneSwap;
-  let swap: Lane['swap'] = null;
-  if (zone) {
-    let startU = 0;
-    let length = 0;
-    track.segments.forEach((seg, i) => {
-      if (i < zone.from) startU += seg.length;
-      else if (i <= zone.to) length += seg.length;
-    });
-    swap = { from: zone.from, to: zone.to, startU, length };
-  }
-  const endOffset = swap ? -offset : offset;
+  const swaps = swapZones(track);
   let s = 0;
   let u = 0;
+  // Offset before the current or next crossing. Each crossing turns it to the other side.
+  let side = offset;
+  let z = 0;
   track.segments.forEach((seg, i) => {
-    let mean = offset;
-    if (swap && i > swap.to) {
-      mean = endOffset;
-    } else if (swap && i >= swap.from) {
-      // Mean offset in this part of the swap: offset + (endOffset - offset) · mean of the curve.
-      const t0 = (u - swap.startU) / swap.length;
-      const t1 = (u + seg.length - swap.startU) / swap.length;
+    let zone = swaps[z];
+    while (zone && i > zone.to) {
+      side = -side;
+      z++;
+      zone = swaps[z];
+    }
+    let mean = side;
+    if (zone && i >= zone.from) {
+      // Mean offset in this part of the crossing: side - 2 · side · mean of the curve.
+      const t0 = (u - zone.startU) / zone.length;
+      const t1 = (u + seg.length - zone.startU) / zone.length;
       const meanCurve = (swapCurveIntegral(t1) - swapCurveIntegral(t0)) / (t1 - t0);
-      mean = offset + (endOffset - offset) * meanCurve;
+      mean = side - 2 * side * meanCurve;
     }
     const factor = 1 - mean * seg.curvature;
     if (factor <= 0) {
@@ -90,8 +103,7 @@ export function buildLane(track: TrackDef, index: number, offset: number, laneCo
     s += length;
     u += seg.length;
   });
-  const next = swap && laneCount > 0 ? laneCount - 1 - index : index;
-  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, endOffset, next, swap };
+  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, swaps };
 }
 
 /**
@@ -109,7 +121,7 @@ export function laneOffsets(laneCount: number, width: number): number[] {
 }
 
 export function buildLanes(track: TrackDef, laneCount: number): Lane[] {
-  return laneOffsets(laneCount, track.width).map((offset, i) => buildLane(track, i, offset, laneCount));
+  return laneOffsets(laneCount, track.width).map((offset, i) => buildLane(track, i, offset));
 }
 
 /**
