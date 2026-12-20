@@ -1,0 +1,231 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createContext,
+  createWorld,
+  RollbackSim,
+  TICK_RATE,
+  type ServerMessage,
+} from '@nightlane/shared';
+import { RoomCore, type Conn, type RoomData } from '../src/roomCore.ts';
+
+class FakeConn implements Conn {
+  playerId: string | null = null;
+  readonly inbox: ServerMessage[] = [];
+  send(msg: ServerMessage): void {
+    this.inbox.push(structuredClone(msg));
+  }
+  last<T extends ServerMessage['t']>(t: T): Extract<ServerMessage, { t: T }> | undefined {
+    for (let i = this.inbox.length - 1; i >= 0; i--) {
+      const m = this.inbox[i] as ServerMessage;
+      if (m.t === t) return m as Extract<ServerMessage, { t: T }>;
+    }
+    return undefined;
+  }
+  all<T extends ServerMessage['t']>(t: T): Extract<ServerMessage, { t: T }>[] {
+    return this.inbox.filter((m) => m.t === t) as Extract<ServerMessage, { t: T }>[];
+  }
+}
+
+function setup() {
+  let now = 1_000_000;
+  let ids = 0;
+  let saved: RoomData | null = null;
+  const room = new RoomCore('ABCD', {
+    now: () => now,
+    randomId: () => `id${++ids}`,
+    persist: (d) => {
+      saved = structuredClone(d);
+    },
+  });
+  const join = (name: string, token?: string): FakeConn => {
+    const c = new FakeConn();
+    room.open(c);
+    room.message(c, { t: 'join', name, token });
+    return c;
+  };
+  const phone = { rotation: 0 as const, widthPx: 390, heightPx: 844, mmPerPx: 0.16 };
+  return {
+    room,
+    join,
+    phone,
+    advance: (ms: number) => {
+      now += ms;
+    },
+    now: () => now,
+    saved: () => saved,
+  };
+}
+
+describe('lobby', () => {
+  it('makes the first device the host and gives each device a color', () => {
+    const { join } = setup();
+    const a = join('Andrea');
+    const b = join('Bea');
+    const lobby = b.last('lobby')!;
+    expect(lobby.players.map((p) => [p.name, p.host, p.color])).toEqual([
+      ['Andrea', true, 0],
+      ['Bea', false, 1],
+    ]);
+    expect(a.last('welcome')?.room).toBe('ABCD');
+  });
+
+  it('keeps a chosen tile in its place and fills the others in the order of the join', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    join('B');
+    const c = join('C');
+    room.message(c, { t: 'tile', tile: 0, ...phone });
+    room.message(a, { t: 'tile', tile: 2, ...phone });
+    expect(c.last('lobby')!.players.map((p) => [p.name, p.position])).toEqual([
+      ['A', 2],
+      ['B', 1],
+      ['C', 0],
+    ]);
+  });
+
+  it('orders the line by the chosen tiles and refuses a taken tile', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 1, ...phone });
+    room.message(b, { t: 'tile', tile: 0, ...phone });
+    const lobby = b.last('lobby')!;
+    expect(lobby.players.map((p) => [p.name, p.position])).toEqual([
+      ['A', 1],
+      ['B', 0],
+    ]);
+    room.message(a, { t: 'tile', tile: 0, ...phone });
+    expect(a.last('error')?.message).toMatch(/Kachel 1/);
+  });
+
+  it('gives a device its place back with its token', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    join('B');
+    room.message(a, { t: 'tile', tile: 1, ...phone });
+    const token = a.last('welcome')!.token;
+    room.close(a);
+    const again = join('', token);
+    const me = again.last('lobby')!.players.find((p) => p.id === again.playerId)!;
+    expect(me.name).toBe('A');
+    expect(me.tile).toBe(1);
+    expect(me.connected).toBe(true);
+  });
+
+  it('explains why a line with a landscape phone cannot start', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 0, ...phone });
+    room.message(b, { t: 'tile', tile: 1, ...phone, rotation: 1 });
+    const plan = a.last('lobby')!.plan;
+    expect(plan.ok).toBe(false);
+    expect(plan.reason).toMatch(/Am niedrigsten ist B\. Stell B hochkant/);
+  });
+
+  it('starts with three devices of mixed size (two phones and a tablet)', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    room.message(a, { t: 'tile', tile: 0, rotation: 0, widthPx: 360, heightPx: 680, mmPerPx: 0.16 });
+    room.message(b, { t: 'tile', tile: 1, rotation: 0, widthPx: 820, heightPx: 1100, mmPerPx: 0.192 });
+    room.message(c, { t: 'tile', tile: 2, rotation: 0, widthPx: 384, heightPx: 740, mmPerPx: 0.16 });
+    expect(a.last('lobby')!.plan.ok).toBe(true);
+  });
+
+  it('lets the host switch between the tracks that fit', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const tablet = { rotation: 0 as const, widthPx: 820, heightPx: 1180, mmPerPx: 0.192 };
+    room.message(a, { t: 'tile', tile: 0, ...tablet });
+    room.message(b, { t: 'tile', tile: 1, ...tablet });
+    const first = a.last('lobby')!.plan;
+    expect(first.variants).toBeGreaterThan(1);
+    room.message(b, { t: 'track' });
+    expect(a.last('lobby')!.plan.variant).toBe(0);
+    room.message(a, { t: 'track' });
+    const second = a.last('lobby')!.plan;
+    expect(second.variant).toBe(1);
+    expect(second.track!.id).not.toBe(first.track!.id);
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.track.id).toBe(second.track!.id);
+  });
+
+  it('saves the lobby for the hibernation', () => {
+    const { join, saved } = setup();
+    join('A');
+    expect(saved()?.players.map((p) => p.name)).toEqual(['A']);
+  });
+});
+
+describe('race', () => {
+  it('runs a race with the final state on the server and the same hash on the devices', () => {
+    const { room, join, phone, advance, now } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 0, ...phone });
+    room.message(b, { t: 'tile', tile: 1, ...phone });
+    room.message(a, { t: 'start' });
+    const race = b.last('race')!;
+    expect(race.cars).toEqual([a.playerId, b.playerId]);
+    expect(race.tiles[1]!.x).toBeCloseTo(390 * 0.16, 9);
+
+    // A device that follows only the messages of the server.
+    const ctx = createContext(race.track, 2, race.params, race.laps);
+    const device = new RollbackSim(ctx, createWorld(ctx));
+    const tickAt = (t: number) => Math.floor(((t - race.startAt) * TICK_RATE) / 1000);
+
+    advance(race.startAt - now());
+    let seq = 0;
+    for (let ms = 0; ms < 20000; ms += 50) {
+      advance(50);
+      const tick = tickAt(now());
+      // A drives with short gas pulses, B with longer ones and a late message.
+      if (ms % 400 === 0) room.message(a, { t: 'input', seq: ++seq, tick, gas: (ms / 400) % 3 !== 2 });
+      if (ms % 700 === 0) room.message(b, { t: 'input', seq: ++seq, tick: tick - 30, gas: (ms / 700) % 2 === 0 });
+      room.update();
+    }
+    for (const m of b.all('input')) device.apply(m);
+    const hashes = b.all('hash');
+    expect(hashes.length).toBeGreaterThan(20);
+    const last = hashes[hashes.length - 1]!;
+    while (device.tick < last.tick + 10) device.advanceTo(last.tick + 10);
+    expect(device.hashAt(last.tick)).toBe(last.hash);
+    // Two cars on a small loop finish 5 laps in 20 s.
+    const result = a.last('result')!;
+    expect(result.rows.map((r) => r.place).sort()).toEqual([1, 2]);
+    // The late inputs of B were moved to the earliest open tick.
+    const lateB = b.all('input').filter((m) => m.car === 1);
+    expect(lateB.every((m) => m.tick >= 0)).toBe(true);
+  });
+
+  it('ends the race with a result when all devices are gone', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const watcher = join('W');
+    room.message(a, { t: 'start' });
+    advance(4000);
+    room.update();
+    room.close(a);
+    room.close(watcher);
+    expect(room.running).toBe(false);
+  });
+
+  it('gives a device that comes back during the race the race and a snapshot', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'start' });
+    advance(5000);
+    room.update();
+    const token = b.last('welcome')!.token;
+    room.close(b);
+    const again = join('B', token);
+    expect(again.last('race')).toBeDefined();
+    expect(again.last('state')?.state.tick).toBeGreaterThan(0);
+    // The car of the device that left rolls out: its gas is off.
+    expect(a.all('input').some((m) => m.car === 1 && m.gas === false)).toBe(true);
+  });
+});

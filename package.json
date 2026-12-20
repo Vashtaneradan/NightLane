@@ -7,9 +7,17 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "pnpm --filter @nightlane/client dev",
+    "dev": "pnpm --parallel --filter @nightlane/client --filter @nightlane/server dev",
+    "dev:client": "pnpm --filter @nightlane/client dev",
+    "dev:server": "pnpm --filter @nightlane/server dev",
     "build": "pnpm -r build",
     "test": "pnpm -r test",
     "typecheck": "pnpm -r typecheck"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
   }
 }

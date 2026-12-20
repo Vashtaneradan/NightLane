@@ -1,7 +1,7 @@
-import { Application, BlurFilter, Container, Graphics } from 'pixi.js';
-import type { Bounds, Lane, Pose, TrackGeometry } from '@nightlane/shared';
+import { Application, BlurFilter, Container, Graphics, Text } from 'pixi.js';
+import type { Bounds, Lane, Pose, TileRect, TrackGeometry } from '@nightlane/shared';
 import { drawCity } from './city.ts';
-import { CITY, playerColor } from './colors.ts';
+import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
 
 /** What the renderer needs to know about one car in one frame. */
@@ -67,9 +67,29 @@ const TRAIL_RUN = 6;
  */
 export const MM_PER_CSS_PX = 0.16;
 
+/**
+ * fit: the whole track fits into the screen.
+ * follow: real mm, the camera follows car 1.
+ * tile: real mm, the screen shows its own tile of the device layout (setTileView).
+ */
+export type ViewMode = 'fit' | 'follow' | 'tile';
+
 export interface RendererOptions {
-  /** Show the world in real mm and let the camera follow car 1. */
-  realScale: boolean;
+  view: ViewMode;
+  /** Player color index of each car. Default: the car index. */
+  colors?: readonly number[] | undefined;
+  /** Device tiles to draw as outlines above the track (debug view). */
+  devices?: readonly TileRect[] | undefined;
+}
+
+/** Area of the world that one device shows (KONZEPT.md, section 7.4). */
+export interface TileView {
+  /** Center of the tile in world mm. */
+  cx: number;
+  cy: number;
+  /** Screen direction of world north, in clockwise quarter turns (see Rotation in the layout). */
+  rotation: number;
+  mmPerPx: number;
 }
 
 function hex(color: string): number {
@@ -92,13 +112,24 @@ export class Renderer {
   private readonly bounds: Bounds;
   private scale = 1;
   private camera: { x: number; y: number } | null = null;
+  private tileView: TileView | null = null;
+  private readonly labelLayer = new Container();
+  private readonly labels: (Text | null)[] = [];
+  private labelTexts: (string | null)[] = [];
 
   constructor(
     private readonly geo: TrackGeometry,
     private readonly lanes: readonly Lane[],
-    private readonly options: RendererOptions = { realScale: false },
+    private readonly options: RendererOptions = { view: 'fit' },
   ) {
-    this.bounds = geo.bounds(12);
+    const b = geo.bounds(12);
+    for (const t of options.devices ?? []) {
+      b.minX = Math.min(b.minX, t.x - 4);
+      b.minY = Math.min(b.minY, t.y - 4);
+      b.maxX = Math.max(b.maxX, t.x + t.w + 4);
+      b.maxY = Math.max(b.maxY, t.y + t.h + 4);
+    }
+    this.bounds = b;
     // The glow does not need full resolution.
     this.blur.resolution = 0.5;
   }
@@ -142,12 +173,20 @@ export class Renderer {
     this.root.addChild(this.carLayer);
     this.fxLayer.blendMode = 'add';
     this.root.addChild(this.fxLayer);
+    this.root.addChild(this.labelLayer);
+    if (this.options.devices) this.root.addChild(this.drawDevices(this.options.devices));
 
     this.lanes.forEach((_, i) => this.cars.push(this.createCar(i)));
     this.app.stage.addChild(this.root);
 
     this.layout();
     this.app.renderer.on('resize', () => this.layout());
+  }
+
+  /** Show the tile of this device. Call again when the screen turns. */
+  setTileView(view: TileView): void {
+    this.tileView = view;
+    if (this.app.renderer) this.layout();
   }
 
   /** Remove light trails and sparks, for example after a restart. */
@@ -172,7 +211,18 @@ export class Renderer {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     this.root.position.set(w / 2, h / 2);
-    if (this.options.realScale) {
+    if (this.options.view === 'tile') {
+      const v = this.tileView ?? { cx: 0, cy: 0, rotation: 0, mmPerPx: MM_PER_CSS_PX };
+      this.scale = 1 / v.mmPerPx;
+      this.root.pivot.set(v.cx, v.cy);
+      // y up in the world: north is the top edge of the screen at rotation 0.
+      // Each quarter turn turns the world clockwise on the screen.
+      this.root.scale.set(this.scale, -this.scale);
+      this.root.rotation = (v.rotation * Math.PI) / 2;
+      this.blur.strength = Math.max(2, this.scale * 1.6);
+      return;
+    }
+    if (this.options.view === 'follow') {
       this.scale = 1 / MM_PER_CSS_PX;
       this.root.scale.set(this.scale, -this.scale);
       this.root.rotation = 0;
@@ -210,7 +260,8 @@ export class Renderer {
     for (let i = 0; i < this.lanes.length - 1; i++) {
       const a = this.lanes[i] as Lane;
       const b = this.lanes[i + 1] as Lane;
-      const pts = this.geo.sampleOffsetLine((a.offset + b.offset) / 2, 1.5);
+      // With a lane swap the lines between the lanes cross the road too (KONZEPT.md, section 7.5).
+      const pts = this.geo.sampleOffsetLine((a.offset + b.offset) / 2, 1.5, true);
       for (let k = 0; k + 2 < pts.length; k += 4) {
         const p = pts[k] as Pose;
         const q = pts[k + 2] as Pose;
@@ -239,6 +290,28 @@ export class Renderer {
           alpha: 0.55,
         });
       }
+    }
+    return g;
+  }
+
+  /**
+   * Outlines of virtual devices. Each device has a frame like a phone case,
+   * and the shared edge of two neighbors has the same seam color.
+   */
+  private drawDevices(tiles: readonly TileRect[]): Graphics {
+    const g = new Graphics();
+    const bezel = 3;
+    tiles.forEach((t) => {
+      g.roundRect(t.x - bezel, t.y - bezel, t.w + 2 * bezel, t.h + 2 * bezel, 6).stroke({ width: 1.2, color: 0x8892a6, alpha: 0.7 });
+      g.rect(t.x, t.y, t.w, t.h).stroke({ width: 0.4, color: 0xffffff, alpha: 0.35 });
+    });
+    for (let i = 0; i + 1 < tiles.length; i++) {
+      const a = tiles[i] as TileRect;
+      const b = tiles[i + 1] as TileRect;
+      const x = a.x + a.w;
+      const y0 = Math.max(a.y, b.y);
+      const y1 = Math.min(a.y + a.h, b.y + b.h);
+      g.moveTo(x, y0).lineTo(x, y1).stroke({ width: 1, color: hex(seamColor(i)), alpha: 0.8 });
     }
     return g;
   }
@@ -278,7 +351,7 @@ export class Renderer {
   }
 
   private createCar(i: number): CarSprite {
-    const color = hex(playerColor(i));
+    const color = hex(playerColor(this.options.colors?.[i] ?? i));
     const body = new Container();
     const shape = new Graphics()
       .roundRect(-5, -2.5, 10, 5, 1.4)
@@ -304,6 +377,50 @@ export class Renderer {
     this.glowLayer.addChild(beam, halo);
 
     return { color, body, tail, beam, halo, trail: [], trailOpen: false };
+  }
+
+  /**
+   * Text next to a car, for example its place after the finish. null removes
+   * the text. The text lies on the lane in front of the car and reads along it.
+   */
+  setLabels(texts: readonly (string | null)[]): void {
+    this.labelTexts = [...texts];
+  }
+
+  private updateLabels(visuals: readonly CarVisual[]): void {
+    // Text height: most of one lane, so the texts of two lanes do not touch.
+    const laneWidth = this.geo.track.width / Math.max(1, this.lanes.length);
+    const height = Math.min(4.5, Math.max(2.5, laneWidth * 0.55));
+    const fontSize = 48;
+    visuals.forEach((v, i) => {
+      const text = this.labelTexts[i] ?? null;
+      let label = this.labels[i] ?? null;
+      if (!text || !v.pose) {
+        if (label) label.visible = false;
+        return;
+      }
+      if (!label) {
+        label = new Text({
+          text,
+          style: { fontFamily: 'system-ui, sans-serif', fontSize, fontWeight: '800', fill: this.cars[i]?.color ?? 0xffffff },
+          resolution: 2,
+        });
+        this.labels[i] = label;
+        this.labelLayer.addChild(label);
+      }
+      if (label.text !== text) label.text = text;
+      label.visible = true;
+      const k = height / fontSize;
+      // y up in the world: the text needs a second flip to be readable.
+      label.scale.set(k, -k);
+      const h = v.pose.heading;
+      const onScreen = this.root.rotation - h;
+      const upsideDown = Math.cos(onScreen) < 0;
+      label.rotation = upsideDown ? h + Math.PI : h;
+      label.anchor.set(upsideDown ? 1 : 0, 0.5);
+      const ahead = 8;
+      label.position.set(v.pose.x + ahead * Math.cos(h), v.pose.y + ahead * Math.sin(h));
+    });
   }
 
   /** Draw one frame. time is in seconds. */
@@ -352,7 +469,8 @@ export class Renderer {
 
     this.updateDots(dt);
     this.updateSparks(dt);
-    if (this.options.realScale) this.follow(visuals[0]?.pose ?? null, dt);
+    this.updateLabels(visuals);
+    if (this.options.view === 'follow') this.follow(visuals[0]?.pose ?? null, dt);
   }
 
   /** In real size the camera follows car 1, a little ahead of it. */

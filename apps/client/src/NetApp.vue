@@ -1,0 +1,75 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, shallowRef } from 'vue';
+import { Session } from './net/session.ts';
+import LobbyView from './ui/LobbyView.vue';
+import RaceView from './ui/RaceView.vue';
+import ResultView from './ui/ResultView.vue';
+import StartScreen from './ui/StartScreen.vue';
+
+/**
+ * URL options:
+ *   ?room=CODE  join this room
+ *   ?lag=80     artificial network delay in ms, with jitter (test for the rollback)
+ *   ?stats      overlay with clock offset, ping, rollbacks and hash checks
+ *   ?mmpx=0.15  size of a CSS pixel in mm (default 0.16)
+ */
+const query = new URLSearchParams(window.location.search);
+const lag = Math.max(0, Number.parseInt(query.get('lag') ?? '0', 10) || 0);
+const stats = query.has('stats');
+
+const session = shallowRef<Session | null>(null);
+
+function enter(code: string, name: string): void {
+  session.value?.stop();
+  const url = new URL(window.location.href);
+  url.searchParams.set('room', code);
+  window.history.replaceState(null, '', url);
+  const s = new Session(code, name, lag);
+  s.start();
+  session.value = s;
+}
+
+function leave(): void {
+  session.value?.stop();
+  session.value = null;
+  const url = new URL(window.location.href);
+  url.searchParams.delete('room');
+  window.history.replaceState(null, '', url);
+}
+
+const state = computed(() => session.value?.state ?? null);
+
+onBeforeUnmount(() => session.value?.stop());
+</script>
+
+<template>
+  <StartScreen v-if="!session || !state" :initial-code="query.get('room') ?? ''" @enter="enter" />
+  <template v-else>
+    <RaceView v-if="state.race && state.you" :key="state.race.raceId" :session="session" :race="state.race" :you="state.you" :stats="stats" />
+    <ResultView v-else-if="state.result" :session="session" />
+    <LobbyView v-else :session="session" @leave="leave" />
+    <div v-if="state.status !== 'open'" class="status">{{ state.status === 'connecting' ? 'Verbinde …' : 'Verbindung weg, versuche es wieder …' }}</div>
+    <div v-if="state.error" class="error">{{ state.error }}</div>
+  </template>
+</template>
+
+<style scoped>
+.status,
+.error {
+  position: fixed;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(16px, env(safe-area-inset-bottom));
+  background: var(--panel);
+  border: 1px solid var(--line);
+  padding: 8px 14px;
+  border-radius: 10px;
+  font-size: 14px;
+  z-index: 20;
+}
+.error {
+  bottom: auto;
+  top: max(16px, env(safe-area-inset-top));
+  border-color: #ff6b3d;
+}
+</style>

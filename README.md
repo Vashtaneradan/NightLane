@@ -4,14 +4,17 @@ Ein Slotbahn-Rennspiel für 2 bis 6 Handys. Die Handys liegen nebeneinander, und
 
 Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT.md).
 
-## Stand: Prototyp M0
+## Stand: M1 (Mehrspieler)
 
-M0 prüft das Fahrgefühl auf einem einzigen Gerät, noch ohne Server:
+- **Server** (`apps/server`): Cloudflare Worker mit einem Durable Object pro Raum. Raumcode mit 4 Zeichen, Lobby, Host, Wiederverbinden über ein Token.
+- **Uhrenabgleich** per Ping wie bei NTP, nur die schnellsten Antworten zählen.
+- **Rollback** auf jedem Gerät: die eigene Eingabe wirkt sofort, späte fremde Eingaben rechnen die letzten Ticks neu.
+- **Server ist verbindlich:** er nimmt Eingaben bis 100 ms zu spät an, schickt regelmäßig einen Hash seines Zustands und bei einer Abweichung einen Snapshot. Die Physikwerte sind Teil des Hashs.
+- **Vorlage „Eine Linie“** mit Kachelwahl, Lage per Pfeil (0°, 90°, 180°, 270°), Kontrollanzeige mit Kachelnummer und Pfeilen zu den Nachbarn.
+- **Strecke** als Runde über alle Geräte, ohne Lücke an den Kanten. Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
+- Countdown, 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
 
-- eindimensionale Fahrphysik mit Gas an/aus, Rutschanzeige und Abflug (`packages/shared`)
-- eine feste Teststrecke mit Haarnadel, Schikane und enger Kehre
-- Darstellung als Nachtstadt mit Lichtspuren (`apps/client`, Vue 3 und PixiJS)
-- Debug-Modus mit Tasten und Reglern zum Abstimmen der Physik
+Der Prototyp M0 für ein einzelnes Gerät ist weiter unter `?debug` erreichbar (siehe unten).
 
 ## Entwicklung
 
@@ -19,24 +22,45 @@ Voraussetzungen: Node.js 22.12 oder neuer und pnpm 10 (`corepack enable`).
 
 ```sh
 pnpm install
-pnpm dev        # Vite-Devserver, auch im WLAN erreichbar
-pnpm test       # Vitest für packages/shared
+pnpm dev        # Server (wrangler dev, Port 8787) und Client (Vite, Port 5173) zusammen
+pnpm test       # Vitest für packages/shared und apps/server
 pnpm typecheck
 pnpm build
 ```
 
-Danach `http://localhost:5173/` öffnen. Vom Handy aus geht es über die Netzwerk-Adresse, die Vite anzeigt.
+Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
 
-### Steuerung
+### Mehrspieler lokal testen
 
-| Eingabe | Wirkung |
+1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
+2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“.
+3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Link teilen“.
+4. Handys hochkant und bündig nebeneinanderlegen (quer geht in „Eine Linie“ nicht, der Pfeil dreht auf Handys nur um 180°). Jedes Gerät tippt in der Vorschau auf seine Kachel. Zeigt der große Pfeil am Rand nicht zur Oberkante der Vorlage, auf den Pfeil tippen. Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
+5. Der Host wählt mit „Andere Strecke“ eine der Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner.
+6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
+
+Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster ist dann ein Gerät.
+
+| URL-Option | Wirkung |
 |---|---|
-| Bildschirm drücken, Leertaste oder Pfeil hoch | Gas für Auto 1 |
-| loslassen | Motorbremse |
+| `?room=CODE` | direkt diesem Raum beitreten |
+| `?stats` | Anzeige mit FPS, Uhren-Offset, Ping, Rollbacks pro Sekunde, Hash-Prüfungen und Snapshots |
+| `?lag=80` | künstliche Latenz von 80 ms (Hin und Rück zusammen) mit Schwankung, um Rollback und Uhrenabgleich zu testen |
+| `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
 
-### Debug-Modus
+Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Ein Spurtausch pro Runde macht alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie.
 
-`?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren.
+Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), im Spurtausch noch keine Zusammenstöße, keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+
+### Deploy
+
+`pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
+
+## Prototyp M0 (ein Gerät, ohne Server)
+
+`?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
+
+`?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke). Mit B fahren Bots.
 
 `?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
 
@@ -44,6 +68,7 @@ Danach `http://localhost:5173/` öffnen. Vom Handy aus geht es über die Netzwer
 |---|---|
 | 1–6 | Gas für Auto 1–6 |
 | B | Bots fahren alle Autos außer Auto 1 |
+| V | nächste Strecke (nur mit `devices`) |
 | P | Pause |
 | N | ein Tick weiter (in der Pause) |
 | Z | Zeitlupe (¼) |
@@ -55,8 +80,10 @@ Im Debug-Panel lassen sich alle Werte der Physik mit Reglern ändern. Die Werte 
 ## Aufbau
 
 ```
-packages/shared   Simulation (deterministisch, ohne Math.sin/cos), Strecke, Spuren
-apps/client       Vite + Vue 3 (HUD, Debug-Panel) + PixiJS (Rennen)
+packages/shared   Simulation (deterministisch, ohne Math.sin/cos), Strecke, Spuren,
+                  Geräteanordnung, Protokoll, Uhrenabgleich, Rollback, Server-Simulation
+apps/server       Cloudflare Worker + Durable Object pro Raum
+apps/client       Vite + Vue 3 (Start, Lobby, HUD, Debug-Panel) + PixiJS (Rennen)
 ```
 
-Die Simulation in `packages/shared/src/sim` und die Streckendaten in `packages/shared/src/track` (außer `geometry.ts`) nutzen nur `+ - * /` und `Math.sqrt`. Ein Test prüft das. `geometry.ts` berechnet Positionen für die Anzeige und darf Trigonometrie nutzen.
+Der ganze Code in `packages/shared/src` außer `track/geometry.ts` nutzt nur `+ - * /` und `Math.sqrt`, keine Uhr und keinen Zufall. Ein Test prüft das. `geometry.ts` berechnet Positionen für die Anzeige und darf Trigonometrie nutzen.

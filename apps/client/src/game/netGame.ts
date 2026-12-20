@@ -1,0 +1,377 @@
+import {
+  RollbackSim,
+  createContext,
+  createWorld,
+  distance,
+  HISTORY_TICKS,
+  TICK_RATE,
+  TrackGeometry,
+  type InputChange,
+  type RaceSetup,
+  type SimContext,
+  type SimEvent,
+  type WorldState,
+} from '@nightlane/shared';
+import type { RaceMessage, Session } from '../net/session.ts';
+import { playerColor } from './colors.ts';
+import { formatTime, vibrate } from './game.ts';
+import { CarPresenter } from './presenter.ts';
+import { Renderer } from './renderer.ts';
+
+export interface NetHudState {
+  /** Seconds until the start, 0 after the start. */
+  countdown: number;
+  /** -1 when this device has no car. */
+  car: number;
+  color: string;
+  laps: number;
+  totalLaps: number;
+  lapTime: number;
+  bestLap: number;
+  crashes: number;
+  slip: number;
+  finished: boolean;
+  flash: { text: string; best: boolean } | null;
+  stats: NetStats;
+}
+
+export interface NetStats {
+  fps: number;
+  tick: number;
+  /** Server time minus local time, in ms. */
+  offset: number;
+  rtt: number;
+  rollbacksPerSec: number;
+  /** Hash checks with the server: equal and different. */
+  hashOk: number;
+  hashBad: number;
+  resyncs: number;
+}
+
+/** Shown corrections after a rollback decay with this rate (1/s), so other cars do not jump (KONZEPT.md, section 3.3). */
+const CORRECTION_DECAY = 12;
+/** Larger corrections are shown as a jump. */
+const MAX_CORRECTION_MM = 60;
+const SLIP_WARN = 0.5;
+
+/**
+ * The race on one device of many (KONZEPT.md, sections 3 and 7.4).
+ *
+ * All devices simulate all cars. Each device shows only its own tile of the
+ * world, at the same server time. So a car that leaves one screen comes into
+ * the next screen at the same moment.
+ */
+export class NetGame {
+  readonly ctx: SimContext;
+  private readonly sim: RollbackSim;
+  private readonly geo: TrackGeometry;
+  private readonly renderer: Renderer;
+  private readonly presenter: CarPresenter;
+  private readonly car: number;
+  private readonly tile: RaceSetup['tiles'][number] | undefined;
+  private seq = Date.now();
+  private gas = false;
+  private pointers = new Set<number>();
+  private corrections: number[];
+  private flash: { text: string; best: boolean; until: number } | null = null;
+  private slipWarned = false;
+  private pendingHashes: { tick: number; hash: string }[] = [];
+  /** Own inputs that the server has not confirmed yet: seq and tick. */
+  private readonly unconfirmed = new Map<number, number>();
+  private resyncAsked = 0;
+  private ended = false;
+  private time = 0;
+  private stats: NetStats = { fps: 0, tick: 0, offset: 0, rtt: 0, rollbacksPerSec: 0, hashOk: 0, hashBad: 0, resyncs: 0 };
+  private rollbackWindow = { at: 0, count: 0 };
+
+  onHud: ((hud: NetHudState) => void) | null = null;
+
+  constructor(
+    private readonly session: Session,
+    private readonly setup: RaceSetup,
+    you: string,
+  ) {
+    this.ctx = createContext(setup.track, setup.cars.length, { ...setup.params }, setup.laps);
+    this.sim = new RollbackSim(this.ctx, createWorld(this.ctx));
+    this.geo = new TrackGeometry(setup.track);
+    this.car = setup.cars.indexOf(you);
+    this.tile = setup.tiles.find((t) => t.player === you);
+    const colors = setup.cars.map((id) => session.state.lobby?.players.find((p) => p.id === id)?.color ?? 0);
+    this.renderer = new Renderer(this.geo, this.ctx.lanes, { view: this.tile ? 'tile' : 'fit', colors });
+    this.presenter = new CarPresenter(this.ctx, this.geo);
+    this.presenter.reset();
+    this.corrections = setup.cars.map(() => 0);
+  }
+
+  async mount(host: HTMLElement): Promise<void> {
+    await this.renderer.init(host);
+    this.updateView();
+    this.renderer.app.ticker.add((ticker) => this.frame(ticker.deltaMS));
+    host.addEventListener('pointerdown', this.onPointerDown);
+    host.addEventListener('contextmenu', (e) => e.preventDefault());
+    window.addEventListener('pointerup', this.onPointerUp);
+    window.addEventListener('pointercancel', this.onPointerUp);
+    window.addEventListener('keydown', this.onKeyDown);
+    window.addEventListener('keyup', this.onKeyUp);
+    window.addEventListener('blur', this.releaseAll);
+    window.addEventListener('resize', this.updateView);
+    screen.orientation?.addEventListener('change', this.updateView);
+    this.session.listenRace((m) => this.receive(m));
+  }
+
+  destroy(): void {
+    this.session.listenRace(null);
+    window.removeEventListener('pointerup', this.onPointerUp);
+    window.removeEventListener('pointercancel', this.onPointerUp);
+    window.removeEventListener('keydown', this.onKeyDown);
+    window.removeEventListener('keyup', this.onKeyUp);
+    window.removeEventListener('blur', this.releaseAll);
+    window.removeEventListener('resize', this.updateView);
+    screen.orientation?.removeEventListener('change', this.updateView);
+    this.renderer.destroy();
+  }
+
+  /** The device shows its tile, turned so that the world stays fixed on the table. */
+  private updateView = (): void => {
+    if (!this.tile) return;
+    this.renderer.setTileView({
+      cx: this.tile.x + this.tile.w / 2,
+      cy: this.tile.y + this.tile.h / 2,
+      rotation: this.session.effectiveRotation(),
+      mmPerPx: this.tile.mmPerPx,
+    });
+  };
+
+  // ----------------------------------------------------------------- input
+
+  private onPointerDown = (e: PointerEvent): void => {
+    this.pointers.add(e.pointerId);
+    this.setGas(true);
+    e.preventDefault();
+  };
+
+  private onPointerUp = (e: PointerEvent): void => {
+    this.pointers.delete(e.pointerId);
+    if (this.pointers.size === 0) this.setGas(false);
+  };
+
+  private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.code !== 'Space' && e.code !== 'ArrowUp') return;
+    e.preventDefault();
+    this.setGas(true);
+  };
+
+  private onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Space' || e.code === 'ArrowUp') this.setGas(false);
+  };
+
+  private releaseAll = (): void => {
+    this.pointers.clear();
+    this.setGas(false);
+  };
+
+  /** The own input counts at once on this device and goes to the server (KONZEPT.md, section 3.3). */
+  private setGas(on: boolean): void {
+    if (this.car < 0 || on === this.gas || this.ended) return;
+    this.gas = on;
+    // The tick of the input is the current server time, not the time of the last frame.
+    const exact = this.exactTick();
+    if (exact >= 0) this.handleEvents(this.sim.advanceTo(Math.floor(exact) + 1));
+    const change: InputChange = { car: this.car, tick: Math.max(0, Math.floor(exact) + 1), gas: on, seq: ++this.seq };
+    this.unconfirmed.set(change.seq, change.tick);
+    this.apply(change);
+    this.session.send({ t: 'input', seq: change.seq, tick: change.tick, gas: on });
+  }
+
+  // -------------------------------------------------------------- network
+
+  private receive(msg: RaceMessage): void {
+    if (msg.t === 'input') {
+      if (msg.car === this.car) this.unconfirmed.delete(msg.seq);
+      this.apply(msg);
+    } else if (msg.t === 'hash') {
+      this.pendingHashes.push({ tick: msg.tick, hash: msg.hash });
+      this.checkHashes();
+    } else if (msg.t === 'state') {
+      this.sim.load(msg.state, msg.inputs);
+      this.corrections.fill(0);
+      this.resyncAsked = 0;
+      this.pendingHashes = this.pendingHashes.filter((h) => h.tick > msg.state.tick);
+    }
+  }
+
+  /**
+   * The server ended the race. The cars roll out on this device only, with the
+   * gas off. Nothing goes to the server any more.
+   */
+  end(): void {
+    if (this.ended) return;
+    this.ended = true;
+    const tick = this.sim.tick + 1;
+    this.sim.state.cars.forEach((_, car) => {
+      this.sim.apply({ car, tick, gas: false, seq: -1 - car, n: Number.MAX_SAFE_INTEGER });
+    });
+  }
+
+  /** Apply an input. Other cars that move by the rollback get a short visual correction. */
+  private apply(change: InputChange): void {
+    const before = this.sim.state.cars.map((c) => (c.crashTicksLeft === 0 ? distance(this.ctx, c) : Number.NaN));
+    const rollbacks = this.sim.rollbacks;
+    if (this.sim.apply(change) === 'resync') {
+      this.askResync();
+      return;
+    }
+    if (this.sim.rollbacks === rollbacks) return;
+    this.rollbackWindow.count++;
+    this.sim.state.cars.forEach((c, i) => {
+      if (i === this.car || c.crashTicksLeft > 0) return;
+      const diff = (before[i] as number) - distance(this.ctx, c);
+      if (Math.abs(diff) < MAX_CORRECTION_MM) this.corrections[i] = (this.corrections[i] ?? 0) + diff;
+    });
+  }
+
+  /** Compare the own state with the hash of the server (KONZEPT.md, section 3.4). */
+  private checkHashes(): void {
+    const left: { tick: number; hash: string }[] = [];
+    // An own input that the server has not confirmed yet can still move. Until then, the state after it is not final.
+    let open = Infinity;
+    for (const tick of this.unconfirmed.values()) if (tick < open) open = tick;
+    for (const h of this.pendingHashes) {
+      if (h.tick > this.sim.tick || h.tick >= open) {
+        left.push(h);
+        continue;
+      }
+      const own = this.sim.hashAt(h.tick);
+      if (own === null) continue;
+      if (own === h.hash) {
+        this.stats.hashOk++;
+      } else {
+        this.stats.hashBad++;
+        this.askResync();
+      }
+    }
+    this.pendingHashes = left.filter((h) => h.tick > this.sim.tick - HISTORY_TICKS);
+  }
+
+  private askResync(): void {
+    const now = performance.now();
+    if (now - this.resyncAsked < 1000) return;
+    this.resyncAsked = now;
+    this.stats.resyncs++;
+    this.session.send({ t: 'resync' });
+  }
+
+  // ------------------------------------------------------------------ loop
+
+  private frame(deltaMs: number): void {
+    const dt = Math.min(deltaMs / 1000, 0.1);
+    this.time += dt;
+    const exact = this.exactTick();
+    let alpha = 0;
+    if (exact >= 0) {
+      // One tick ahead, to interpolate between the last two ticks.
+      const target = Math.floor(exact) + 1;
+      this.handleEvents(this.sim.advanceTo(target));
+      alpha = this.sim.tick === target ? exact - Math.floor(exact) : 0;
+      this.checkHashes();
+    }
+    this.warnSlip();
+
+    const decay = Math.exp(-CORRECTION_DECAY * dt);
+    const prev = this.sim.saved(this.sim.tick - 1);
+    const visuals = this.sim.state.cars.map((c, i) => {
+      const now = distance(this.ctx, c);
+      const p = prev?.cars[i];
+      const before = p ? distance(this.ctx, p) : now;
+      let d = c.crashTicksLeft === 0 && Math.abs(now - before) < 50 ? before + (now - before) * alpha : now;
+      this.corrections[i] = (this.corrections[i] ?? 0) * decay;
+      if (Math.abs(this.corrections[i] as number) < 0.05) this.corrections[i] = 0;
+      d += this.corrections[i] as number;
+      return this.presenter.visual(c, i, d, alpha);
+    });
+    this.renderer.setLabels(this.finishLabels());
+    this.renderer.render(visuals, this.time, dt);
+    this.updateStats();
+    this.onHud?.(this.hud(exact));
+  }
+
+  /** Place and name of each car in the finish, in the order of the finish ticks. */
+  private finishLabels(): (string | null)[] {
+    const cars = this.sim.state.cars;
+    const done = cars
+      .map((c, i) => ({ i, tick: c.lapStartTick, in: c.laps >= this.setup.laps }))
+      .filter((c) => c.in)
+      .sort((a, b) => a.tick - b.tick || a.i - b.i);
+    const out: (string | null)[] = cars.map(() => null);
+    done.forEach((c, k) => {
+      const name = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[c.i])?.name ?? '';
+      out[c.i] = `${k + 1}. ${name}`.trim();
+    });
+    return out;
+  }
+
+  /** Current server time as a tick with fraction. Negative before the start. */
+  private exactTick(): number {
+    return ((this.session.serverNow() - this.setup.startAt) * TICK_RATE) / 1000;
+  }
+
+  private handleEvents(events: SimEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'crash') {
+        this.presenter.crashed(e.car);
+        if (e.car === this.car) vibrate(60);
+      } else if (e.type === 'lap' && e.car === this.car) {
+        this.flash = { text: formatTime(e.lapTicks / TICK_RATE), best: e.best, until: this.time + 1.6 };
+      }
+    }
+  }
+
+  /** Short vibration when the own car starts to slip. Android only. */
+  private warnSlip(): void {
+    const car = this.sim.state.cars[this.car];
+    if (!car) return;
+    if (!this.slipWarned && car.slip >= SLIP_WARN && car.crashTicksLeft === 0) {
+      this.slipWarned = true;
+      vibrate(25);
+    } else if (this.slipWarned && car.slip < SLIP_WARN * 0.6) {
+      this.slipWarned = false;
+    }
+  }
+
+  private updateStats(): void {
+    const s = this.stats;
+    s.fps = Math.round(this.renderer.app.ticker.FPS);
+    s.tick = this.sim.tick;
+    s.offset = this.session.clock.offset;
+    s.rtt = this.session.clock.rtt;
+    if (this.time - this.rollbackWindow.at >= 1) {
+      s.rollbacksPerSec = this.rollbackWindow.count / (this.time - this.rollbackWindow.at);
+      this.rollbackWindow = { at: this.time, count: 0 };
+    }
+  }
+
+  private hud(exact: number): NetHudState {
+    const car = this.sim.state.cars[this.car];
+    const flash = this.flash && this.flash.until > this.time ? { text: this.flash.text, best: this.flash.best } : null;
+    const colorIndex = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car])?.color ?? 0;
+    return {
+      countdown: exact < 0 ? -exact / TICK_RATE : 0,
+      car: this.car,
+      color: playerColor(colorIndex),
+      laps: car?.laps ?? 0,
+      totalLaps: this.setup.laps,
+      lapTime: car ? Math.max(0, this.sim.tick - car.lapStartTick) / TICK_RATE : 0,
+      bestLap: car ? car.bestLapTicks / TICK_RATE : 0,
+      crashes: car?.crashes ?? 0,
+      slip: car?.slip ?? 0,
+      finished: car ? car.laps >= this.setup.laps : false,
+      flash,
+      stats: { ...this.stats },
+    };
+  }
+
+  /** Copy of the current state, for tests in the browser console. */
+  snapshot(): WorldState {
+    return structuredClone(this.sim.state);
+  }
+}

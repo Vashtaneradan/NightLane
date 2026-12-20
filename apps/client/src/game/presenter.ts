@@ -1,0 +1,103 @@
+import { crashTicks, curvatureAt, distance, TICK_RATE, type CarState, type Lane, type SimContext, type TrackGeometry } from '@nightlane/shared';
+import type { CarVisual } from './renderer.ts';
+
+/** Speed of the flight after a crash decays with this rate (1/s). Display only. */
+const FLIGHT_DECAY = 3;
+const SPARK_TIME = 0.35;
+const RESPAWN_BLINK = 0.45;
+/** Distance between two points of the light trail along the lane, in mm. */
+const TRAIL_STEP = 2.5;
+/** Distance from the car center to the rear, in mm. */
+const CAR_REAR = 4.5;
+
+/**
+ * Turns the simulation state of a car into what the renderer shows: position,
+ * light trail and the flight after a crash. Used by the single-device
+ * prototype and by the race over many devices.
+ */
+export class CarPresenter {
+  private sparked: boolean[] = [];
+  /** Lane distance of the last light trail point of each car. */
+  private trailDist: number[] = [];
+
+  constructor(
+    private readonly ctx: SimContext,
+    private readonly geo: TrackGeometry,
+  ) {}
+
+  reset(): void {
+    this.sparked = this.ctx.lanes.map(() => false);
+    this.trailDist = this.ctx.lanes.map(() => Number.NaN);
+  }
+
+  /** Call at a crash, so the next flight makes sparks again. */
+  crashed(car: number): void {
+    this.sparked[car] = false;
+  }
+
+  /**
+   * Position and look of a car in this frame.
+   * d is the shown lane distance (laps · lane length + s), alpha the part of the next tick.
+   */
+  visual(car: CarState, i: number, d: number, alpha: number): CarVisual {
+    const lane = this.ctx.lanes[car.lane] as Lane;
+    const braking = !car.gas && car.v > 20;
+
+    if (car.crashTicksLeft === 0) {
+      return {
+        pose: this.geo.lanePose(lane, d),
+        alpha: 1,
+        slip: car.slip,
+        gas: car.gas,
+        braking,
+        trail: true,
+        trailPoints: this.trailPoints(lane, i, d),
+      };
+    }
+
+    const total = crashTicks(this.ctx.params);
+    const t = Math.max(0, (total - car.crashTicksLeft + alpha) / TICK_RATE);
+    const remaining = car.crashTicksLeft / TICK_RATE;
+    const start = this.geo.lanePose(lane, car.crashS);
+
+    // In the last moment before the respawn, the car blinks at the crash point.
+    if (remaining < RESPAWN_BLINK) {
+      const on = Math.floor(t * 14) % 2 === 0;
+      this.trailDist[i] = distance(this.ctx, car) - TRAIL_STEP;
+      return { pose: start, alpha: on ? 0.9 : 0.15, slip: 0, gas: false, braking: false, trail: false, trailPoints: [] };
+    }
+
+    // The car flies out on the tangent and spins (KONZEPT.md, section 4.2 and 8.3).
+    const flown = (car.crashV * (1 - Math.exp(-FLIGHT_DECAY * t))) / FLIGHT_DECAY;
+    const k = curvatureAt(lane, car.crashS);
+    const spinDir = k >= 0 ? -1 : 1;
+    const pose = {
+      x: start.x + flown * Math.cos(start.heading),
+      y: start.y + flown * Math.sin(start.heading),
+      heading: start.heading + spinDir * 4 * (1 - Math.exp(-3 * t)),
+    };
+    let sparks: { x: number; y: number } | undefined;
+    if (!this.sparked[i] && t >= SPARK_TIME) {
+      this.sparked[i] = true;
+      sparks = { x: pose.x, y: pose.y };
+    }
+    const fade = Math.min(1, Math.max(0, (remaining - RESPAWN_BLINK) / 0.3));
+    // During the flight one trail point per frame is sufficient.
+    const rear = { x: pose.x - CAR_REAR * Math.cos(pose.heading), y: pose.y - CAR_REAR * Math.sin(pose.heading) };
+    return { pose, alpha: fade, slip: 0.6, gas: false, braking: false, trail: fade > 0.5, trailPoints: [rear], sparks };
+  }
+
+  /** Light trail points along the lane since the last frame, so the trail follows the curves at each frame rate. */
+  private trailPoints(lane: Lane, i: number, d: number): { x: number; y: number }[] {
+    const last = this.trailDist[i] ?? Number.NaN;
+    const points: { x: number; y: number }[] = [];
+    let from = Number.isNaN(last) || d < last || d - last > 80 ? d - TRAIL_STEP : last;
+    from = Math.floor(from / TRAIL_STEP) * TRAIL_STEP;
+    for (let x = from + TRAIL_STEP; x <= d; x += TRAIL_STEP) {
+      const p = this.geo.lanePose(lane, x - CAR_REAR);
+      points.push({ x: p.x, y: p.y });
+      this.trailDist[i] = x;
+    }
+    return points;
+  }
+}
