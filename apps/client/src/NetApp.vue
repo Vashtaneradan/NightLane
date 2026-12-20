@@ -5,6 +5,7 @@ import { WakeLock } from './net/wakeLock.ts';
 import LobbyView from './ui/LobbyView.vue';
 import RaceView from './ui/RaceView.vue';
 import ResultView from './ui/ResultView.vue';
+import SoundButton from './ui/SoundButton.vue';
 import StartScreen from './ui/StartScreen.vue';
 
 /**
@@ -43,6 +44,8 @@ function leave(): void {
 }
 
 const state = computed(() => session.value?.state ?? null);
+/** The race screen is the gas pedal, so it has no sound button. */
+const racing = computed(() => !!(state.value?.race && state.value.you));
 
 onBeforeUnmount(() => {
   wakeLock.stop();
@@ -59,6 +62,7 @@ onBeforeUnmount(() => {
     <div v-if="state.status !== 'open'" class="status">{{ state.status === 'connecting' ? 'Verbinde …' : 'Verbindung weg, versuche es wieder …' }}</div>
     <div v-if="state.error" class="error">{{ state.error }}</div>
   </template>
+  <SoundButton v-if="!racing" />
 </template>
 
 <style scoped>

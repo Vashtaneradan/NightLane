@@ -9,7 +9,8 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview --host",
     "typecheck": "vue-tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "soundlab": "node scripts/build-soundlab.mjs"
   },
   "dependencies": {
     "@nightlane/shared": "workspace:*",
