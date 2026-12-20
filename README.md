@@ -47,10 +47,19 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 | `?stats` | Anzeige mit FPS, Uhren-Offset, Ping, Rollbacks pro Sekunde, Hash-Prüfungen und Snapshots |
 | `?lag=80` | künstliche Latenz von 80 ms (Hin und Rück zusammen) mit Schwankung, um Rollback und Uhrenabgleich zu testen |
 | `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
+| `?soundlab` | Klanglabor: alle Töne zum Durchhören und Abstimmen (siehe unten) |
 
 Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
 
 Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+
+### Sound
+
+Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jedes Handy spielt den Antrieb seines eigenen Gleiters (jeder Gleiter klingt anders, bei der Wahl in der Lobby kurz zum Anhören), dazu Rutschen, Abflug mit Funken, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol oben rechts (Startseite, Lobby, Ergebnis) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
+
+`?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der elf Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
+
+Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web Audio, wann was klingt, und hat Tests (`pnpm test`).
 
 ### Deploy
 

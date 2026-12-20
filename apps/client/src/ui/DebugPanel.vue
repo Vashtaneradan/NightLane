@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue';
 import { DEFAULT_PARAMS, PARAM_INFO, type PhysicsParams } from '@nightlane/shared';
 import type { HudState } from '../game/game.ts';
+import SoundControls from './SoundControls.vue';
 
 const props = defineProps<{ hud: HudState; params: PhysicsParams }>();
 const emit = defineEmits<{
@@ -103,6 +104,8 @@ function changed(key: keyof PhysicsParams): boolean {
       <button @click="emit('defaults')">Standardwerte</button>
       <button @click="copy">{{ copied ? 'Kopiert' : 'Werte kopieren' }}</button>
     </div>
+
+    <SoundControls />
 
     <p class="keys">
       Gas: 1–{{ hud.cars.length }} oder Leertaste/Maus · B Bots · P Pause · N Schritt · Z Zeitlupe · R Neustart · H Panel

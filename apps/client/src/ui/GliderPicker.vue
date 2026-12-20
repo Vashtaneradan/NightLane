@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue';
+import { sound } from '../audio/engine.ts';
 import { VEHICLES } from '../game/vehicles.ts';
 import GliderIcon from './GliderIcon.vue';
 
@@ -17,6 +18,12 @@ async function reveal(): Promise<void> {
 }
 onMounted(reveal);
 watch(() => props.selected, reveal);
+
+/** Choose a glider and play a short rev of its drive sound (KONZEPT.md, section 8.6). */
+function choose(i: number): void {
+  sound.preview(i);
+  emit('choose', i);
+}
 </script>
 
 <template>
@@ -35,7 +42,8 @@ watch(() => props.selected, reveal);
         :aria-pressed="i === selected"
         :aria-label="v.name"
         :title="v.name"
-        @click="emit('choose', i)"
+        data-sound=""
+        @click="choose(i)"
       >
         <GliderIcon :vehicle="i" :color="color" />
       </button>
