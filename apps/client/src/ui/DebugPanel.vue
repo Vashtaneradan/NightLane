@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { DEFAULT_PARAMS, PARAM_INFO, type PhysicsParams } from '@nightlane/shared';
+import { DEFAULT_PARAMS, GLIDER_STATS, PARAM_INFO, STANDARD_WEIGHT, type PhysicsParams } from '@nightlane/shared';
 import type { HudState } from '../game/game.ts';
+import { VEHICLES } from '../game/vehicles.ts';
+import { GLIDER_INFO, GLIDER_KEYS, type GliderTuning } from './params.ts';
 import SoundControls from './SoundControls.vue';
 
-const props = defineProps<{ hud: HudState; params: PhysicsParams; gap?: number | null }>();
+const props = defineProps<{ hud: HudState; params: PhysicsParams; gliders: GliderTuning; ownVehicle: number; gap?: number | null }>();
 const emit = defineEmits<{
   param: [key: keyof PhysicsParams, value: number];
+  gliders: [tuning: GliderTuning];
   gap: [mm: number];
   defaults: [];
   restart: [];
@@ -15,6 +18,27 @@ const emit = defineEmits<{
 
 const keys = Object.keys(PARAM_INFO) as (keyof PhysicsParams)[];
 const copied = ref(false);
+
+// Glider properties (KONZEPT.md, section 8.9). The panel shows one glider, first the glider of car 1.
+const chosen = ref(props.ownVehicle);
+const glider = computed(() => props.gliders.stats[chosen.value]);
+type GliderKey = (typeof GLIDER_KEYS)[number];
+
+function setGlider(key: GliderKey, value: number): void {
+  const stats = props.gliders.stats.map((g, i) => (i === chosen.value ? { ...g, [key]: value } : g));
+  emit('gliders', { on: props.gliders.on, stats });
+}
+
+function setGliderOn(on: boolean): void {
+  emit('gliders', { on, stats: props.gliders.stats });
+}
+
+function gliderChanged(key: GliderKey): boolean {
+  return glider.value?.[key] !== GLIDER_STATS[chosen.value]?.[key];
+}
+
+/** Motor force of the chosen glider with the current physics values, in mm/s². */
+const gliderAccel = computed(() => (glider.value ? (props.params.motorAccel * STANDARD_WEIGHT) / glider.value.weight : 0));
 const me = computed(() => props.hud.cars[0]);
 
 /** Curve speed for a radius in mm with the current grip limit. */
@@ -28,7 +52,8 @@ const topSpeed = computed(() => {
 });
 
 async function copy(): Promise<void> {
-  const json = JSON.stringify(props.params, null, 2);
+  const gliders = props.gliders.stats.map((g, i) => ({ name: VEHICLES[i]?.name ?? '', ...g }));
+  const json = JSON.stringify({ params: props.params, gliders: { on: props.gliders.on, stats: gliders } }, null, 2);
   try {
     await navigator.clipboard.writeText(json);
   } catch {
@@ -101,6 +126,30 @@ function changed(key: keyof PhysicsParams): boolean {
         />
         <output>{{ params[key] }}</output>
       </label>
+    </section>
+
+    <section class="tuning gliders">
+      <div class="ghead">
+        <label class="check"><input type="checkbox" :checked="gliders.on" @change="setGliderOn(($event.target as HTMLInputElement).checked)" /> Gleiter-Eigenschaften</label>
+        <select v-model.number="chosen" :disabled="!gliders.on">
+          <option v-for="(v, i) in VEHICLES" :key="v.id" :value="i">{{ i + 1 }} {{ v.name }}{{ i === ownVehicle ? ' (Auto 1)' : '' }}</option>
+        </select>
+      </div>
+      <template v-if="gliders.on && glider">
+        <label v-for="key in GLIDER_KEYS" :key="key" :class="{ changed: gliderChanged(key) }">
+          <span>{{ GLIDER_INFO[key].label }}</span>
+          <input
+            type="range"
+            :min="GLIDER_INFO[key].min"
+            :max="GLIDER_INFO[key].max"
+            :step="GLIDER_INFO[key].step"
+            :value="glider[key]"
+            @input="setGlider(key, Number(($event.target as HTMLInputElement).value))"
+          />
+          <output>{{ glider[key] }}</output>
+        </label>
+        <p class="derived">Motorkraft {{ gliderAccel.toFixed(0) }} mm/s². Werte bei Standard-Physik, die Regler oben ändern alle Gleiter gleich.</p>
+      </template>
     </section>
 
     <p class="derived">
@@ -184,6 +233,31 @@ header {
 }
 .tuning output {
   text-align: right;
+}
+.gliders {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+.ghead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+.tuning label.check {
+  display: flex;
+  gap: 6px;
+}
+.tuning label.check input {
+  width: auto;
+}
+select {
+  background: rgba(143, 163, 199, 0.15);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: inherit;
 }
 .derived,
 .keys {
