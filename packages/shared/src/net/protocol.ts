@@ -21,6 +21,13 @@ export const HASH_INTERVAL_TICKS = 30;
 export const FINISH_GRACE_MS = 20000;
 /** Longest name of a player. */
 export const MAX_NAME_LENGTH = 16;
+/** Number of gliders to choose from (KONZEPT.md, section 8.8). The client has their shapes. */
+export const VEHICLE_COUNT = 11;
+
+/** True for a valid glider number, 0 to VEHICLE_COUNT - 1. */
+export function isVehicle(n: unknown): n is number {
+  return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < VEHICLE_COUNT;
+}
 
 export type Phase = 'lobby' | 'race' | 'result';
 
@@ -46,6 +53,8 @@ export interface PlayerInfo {
   name: string;
   /** Player color index, 0 to 5. */
   color: number;
+  /** Chosen glider, 0 to VEHICLE_COUNT - 1. Without a choice, the server sends the color index. */
+  vehicle: number;
   connected: boolean;
   host: boolean;
   /** Chosen tile, or null when the device has not chosen one yet. */
@@ -100,7 +109,7 @@ export interface ResultRow {
 }
 
 export type ClientMessage =
-  | { t: 'join'; name: string; token?: string | undefined }
+  | { t: 'join'; name: string; token?: string | undefined; vehicle?: number | undefined }
   | { t: 'ping'; c: number }
   | { t: 'tile'; tile: number | null; rotation: Rotation; widthPx: number; heightPx: number; mmPerPx: number }
   | { t: 'template'; template: Template }
@@ -108,6 +117,8 @@ export type ClientMessage =
   | { t: 'track' }
   /** New name of this player, in the lobby. */
   | { t: 'name'; name: string }
+  /** New glider of this player, in the lobby. */
+  | { t: 'vehicle'; vehicle: number }
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }

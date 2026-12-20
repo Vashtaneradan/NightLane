@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { VEHICLE_COUNT } from '@nightlane/shared';
 import { VEHICLES, VEHICLE_UNIT, vehicle } from './vehicles.ts';
 
 const ARGS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, Z: 0 };
@@ -35,6 +36,8 @@ function points(d: string): { x: number; y: number }[] {
 describe('vehicles', () => {
   it('has eleven gliders with different ids and names', () => {
     expect(VEHICLES).toHaveLength(11);
+    // The server checks the choice against this number.
+    expect(VEHICLES).toHaveLength(VEHICLE_COUNT);
     expect(new Set(VEHICLES.map((v) => v.id)).size).toBe(11);
     expect(new Set(VEHICLES.map((v) => v.name)).size).toBe(11);
   });
