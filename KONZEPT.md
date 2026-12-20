@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit geplanten Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -688,7 +688,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 
 **Gemeinsame Regeln:**
 
-- **Gleiche Physik für alle.** Die Form ist reine Optik. Alle Fahrzeuge fahren, rutschen und fliegen gleich. So bleibt das Rennen fair.
+- **Eigenschaften:** Heute fahren, rutschen und fliegen noch alle Gleiter gleich, die Form ist reine Optik. Geplant sind eigene Eigenschaften pro Gleiter (8.9).
 - **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
@@ -714,6 +714,53 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel gezeichnet. Der Server prüft nur die Nummer (`VEHICLE_COUNT`) und schickt jedem Gerät den Gleiter jeder Person. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
 
 **Wie die Auswahl entstanden ist:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite heißt jetzt Feder. Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
+
+### 8.9 Eigenschaften der Gleiter
+
+**Stand: erste Version, noch nicht eingebaut (Dezember 2026).** Die Werte können sich nach Tests auf echten Geräten noch ändern. Darum sollen sie im Debug-Panel pro Gleiter einstellbar sein.
+
+Jeder Gleiter hat vier Werte:
+
+- **Gewicht** (Stern = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: Grundton ≈ 188 Hz − Gewicht. Die Stimmen aus 8.6 liegen schon fast so (höchstens 3 Hz daneben).
+- **Höchstgeschwindigkeit** (`maxSpeed`), 316 bis 372 mm/s. Wirkt vor allem auf langen Strecken mit vielen Geräten.
+- **Grip** (Haftgrenze `grip`), 1236 bis 1364 mm/s². Wirkt vor allem auf kleinen, engen Strecken.
+- **Body:** Schildpunkte, 1 bis 5.
+
+**Body-Regel:**
+
+- Jeder Abflug und jeder Zusammenstoß kostet einen Schildpunkt. Eine Runde ohne Abflug lädt einen Punkt nach.
+- Ist der Schild leer, macht der nächste Abflug den Gleiter **angeschlagen**: Nach der normalen Pause von 1,5 s fährt er mit 10 % weniger Höchstgeschwindigkeit und 10 % weniger Grip weiter, raucht, und sein Antrieb flackert. Nach zwei Runden ohne Abflug ist er repariert, und der Schild ist wieder voll. Ein weiterer Abflug zählt die zwei Runden neu.
+- Warum auch weniger Grip: Ein Gleiter, der nur langsamer fährt, fliegt auch seltener raus. In der Simulation war ein Gleiter mit Body 1 dann nicht langsamer als einer mit Body 5. Mit weniger Grip spart Body 5 einem wilden Fahrer etwa 0,5 bis 0,9 s pro Rennen.
+- Verworfen: Totalschaden mit 3 s Pause und Ausfall aus dem Rennen (wer ausfällt, schaut nur noch zu).
+
+**Werte (erste Version):**
+
+| Nr. | Name | Rolle | Gewicht | Beschleunigung (mm/s²) | Höchstgeschw. (mm/s) | Grip (mm/s²) | Body |
+|---|---|---|---|---|---|---|---|
+| 1 | Nadel | Sprinter | 82 | 1098 | 372 | 1236 | 2 |
+| 2 | Zwilling | Robuster Allrounder | 115 | 783 | 348 | 1316 | 4 |
+| 3 | Sichel | Kurvenläufer | 120 | 750 | 332 | 1348 | 4 |
+| 4 | Komet | Langstreckler | 104 | 865 | 356 | 1284 | 4 |
+| 5 | Dreizack | Panzer | 135 | 667 | 364 | 1332 | 5 |
+| 6 | Stern | Maßstab | 100 | 900 | 340 | 1300 | 3 |
+| 7 | Feder | Glaskanone | 75 | 1200 | 340 | 1252 | 1 |
+| 8 | Hammer | Brecher | 128 | 703 | 372 | 1316 | 4 |
+| 9 | Zange | Klammer | 110 | 818 | 316 | 1364 | 2 |
+| 10 | Sense | Klinge | 92 | 978 | 332 | 1316 | 1 |
+| 11 | Vierling | Drohne | 86 | 1047 | 324 | 1316 | 2 |
+
+Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
+
+**Nachgerechnet:** Jeder Gleiter ist mit der Simulation aus `packages/shared` 5 Runden auf 15 Strecken gefahren (2 Handys bis 4 iPads, mit Acht, Brücke und Steilkurven), mit vier Fahrertypen: Profi (am Limit, ohne Abflug), sauber (mit Abstand zur Haftgrenze), wild (etwa 2 Abflüge pro Rennen) und sehr wild (3 bis 5). Profis sind mit Nadel und Hammer am schnellsten, wilde Fahrer mit Zange und Sichel. In einer Mischung aus 65 % sauberen und 35 % wilden Fahrern liegt jeder Gleiter innerhalb von ±0,6 % vom Schnitt. Kein Gleiter ist überall vorne.
+
+**Zusammenspiel:**
+
+- **Fahrhilfe** (4.2) bleibt wie sie ist: +25 mm/s² pro Abflug, höchstens +100. Das sind bei allen Gleitern 7 bis 8 % mehr Grip. Auch ein angeschlagener Gleiter bekommt sie.
+- **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
+- **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
+- **Lobby:** Balken für Gewicht, Beschleunigung, Höchstgeschwindigkeit, Grip und Body unter der Gleiterwahl. Ein Schalter „Gleiter-Eigenschaften“ neben den Streckenelementen: Aus heißt, alle fahren wie der Stern, ohne Schild.
+- **Rennen:** Das eigene Handy zeigt die Schildpunkte neben der Rutschanzeige.
+- **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 
 ---
 
@@ -767,7 +814,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Acht auch bei „Zwei Linien“ mit ungerader Zahl.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
-- Gleiter mit eigenen Eigenschaften (zum Beispiel Beschleunigung, Höchstgeschwindigkeit, Haftung). Heute unterscheiden sie sich nur in Form und Klang.
+- Eigenschaften der Gleiter einbauen (8.9). Die Werte sind eine erste Version und können sich nach Tests noch ändern.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Wisch-Kalibrierung für freie Anordnungen (6.5, optional).
 
