@@ -37,7 +37,7 @@ Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` st
 
 1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
 2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“. Den Namen kann man auch später in der Lobby ändern (auf den Namen tippen).
-3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Link teilen“.
+3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Einladen“ antippen und den QR-Code scannen.
 4. Handys hochkant, aufrecht und bündig nebeneinanderlegen (quer geht in „Eine Linie“ nicht). Bei „Zwei Linien“ liegt die erste Hälfte oben, der Rest darunter. Jedes Gerät tippt in der Vorschau auf seine Kachel. Ist sie schon belegt, tauschen die beiden Geräte die Plätze. Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
 5. Der Host wählt mit „Andere Strecke“ eine der Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
 6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Oben links steht „Im Ziel“. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
