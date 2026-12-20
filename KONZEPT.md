@@ -99,7 +99,7 @@ nightlane/
 - Ping-Messung wie bei NTP: Der Client schickt `t0`, der Server antwortet mit seiner Zeit `ts`, der Client empfängt bei `t1`.
 - Offset = `ts - (t0 + t1) / 2`, Laufzeit = `t1 - t0`.
 - Viele Messungen, davon nur die mit der **kürzesten Laufzeit** verwenden (die sind am genauesten). Danach in regelmäßigen Abständen nachmessen, um Drift auszugleichen.
-- Ziel: **unter 10 ms Abweichung**. Das entspricht bei Höchstgeschwindigkeit etwa 3 px.
+- Ziel: **unter 10 ms Abweichung**. Bei Höchstgeschwindigkeit (ca. 340 mm/s) fährt ein Auto in 10 ms etwa 3,4 mm weit. Bei 0,16 mm pro CSS-Pixel sind das rund 20 px. So weit springt ein Auto höchstens, wenn es von einem Display auf das nächste wechselt.
 
 ### 3.3 Rollback
 
@@ -113,6 +113,9 @@ nightlane/
 - Der Server entscheidet endgültig über Positionen, Abflüge, Rundenzeiten und Platzierung.
 - Er nimmt verspätete Eingaben **bis etwa 100 ms** an. Ältere Eingaben werden auf den frühesten noch erlaubten Zeitpunkt verschoben.
 - Der Server schickt regelmäßig einen **Prüfwert (Hash) des Zustands**. Weicht ein Client ab, bekommt er einen vollständigen Snapshot.
+- Die **Physikwerte** kommen mit der Strecke vom Server und sind Teil des Hashs. Ein Gerät mit anderen Werten (z. B. aus dem Debug-Panel) fällt so sofort auf.
+- **Umsetzung in M1:** Der Server hält einen endgültigen Zustand, der 12 Ticks (100 ms) hinter der aktuellen Zeit liegt. Jede Eingabe, die rechtzeitig ankommt, liegt damit noch vor ihm, und der Server braucht selbst keinen Rollback. Eine spätere Eingabe verschiebt er auf den frühesten offenen Tick und schickt sie mit diesem Tick an alle, auch an das eigene Gerät. Eine Ordnungsnummer vom Server legt fest, in welcher Reihenfolge zwei Eingaben im selben Tick gelten.
+- Ein Gerät vergleicht den Hash erst, wenn der Server alle eigenen Eingaben bis zu diesem Tick bestätigt hat. Vorher kann sich die eigene Eingabe noch verschieben.
 
 ### 3.5 Determinismus
 
@@ -125,18 +128,21 @@ nightlane/
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| C → S | `join` | Name, Farbe, Fahrzeug, Reconnect-Token |
+| C → S | `join` | Name, Reconnect-Token (Farbe und Fahrzeug folgen in M2 und M4) |
 | C → S | `ping` | Client-Zeit |
-| C → S | `input` | Gas an/aus, Tick |
+| C → S | `input` | Gas an/aus, Tick, laufende Nummer des Geräts |
 | C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
+| C → S | `start` / `lobby` | Host startet das Rennen bzw. geht nach dem Ergebnis zurück zur Lobby |
+| C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
+| S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Kachelbelegung, Host |
-| S → C | `track` | Strecke, Krümmungstabellen, Gerätelayout |
-| S → C | `countdown` | Startzeit in Server-Zeit |
-| S → C | `inputs` | gesammelte Eingaben aller Spieler |
-| S → C | `state` | Snapshot + Hash |
-| S → C | `pause` / `resume` | bei Verbindungsabbruch |
-| S → C | `result` | Platzierung, beste Runde, Abflüge |
+| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Kachelbelegung, Host, ob die Strecke passt |
+| S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
+| S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
+| S → C | `hash` | Tick und Hash des endgültigen Zustands |
+| S → C | `state` | Snapshot und offene Eingaben |
+| S → C | `pause` / `resume` | bei Verbindungsabbruch (M2) |
+| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge |
 
 ---
 
@@ -285,7 +291,9 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
-Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen.
+Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
+
+**Hinweis aus M1 zu quer liegenden Handys:** In „Eine Linie“ läuft die Runde zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen, mit Kurvenradius und Rand mindestens etwa 110 mm. Ein quer liegendes Handy ist nur etwa 62–75 mm hoch. Darum passt in „Eine Linie“ keine Runde, sobald ein Handy quer liegt, und die Lobby sagt das mit dem Hinweis „Leg die Handys hochkant“. Quer liegende Handys werden erst mit „Zwei Linien“ (M3) sinnvoll, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann. Alternativ wäre eine schmalere Fahrbahn für 2–3 Spieler denkbar. Das ist noch offen.
 
 **Hochkant und quer gemischt** (Beispiel „Eine Linie“):
 
@@ -696,7 +704,7 @@ M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt,
 | **Maßstab unbekannter Android-Geräte** | Standardwert 0,16 mm/px, optionaler Kartenabgleich. Gerätetabelle nach Tests ergänzen. |
 | **Handys liegen nicht exakt** | Kontrollanzeige mit Kachelnummer und Pfeil zum Nachbarn, Hinweis „Handys bündig aneinanderlegen“ in der Lobby. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
 | **Eigenheiten von iOS** | Früh auf echten iPhones testen (Vollbild, Wake Lock, Audio, Gesten). PWA-Empfehlung. |
-| **Uhrenabgleich** | Ziel unter 10 ms Abweichung (≈ 3 px). Viele Pings, nur die schnellsten werten, regelmäßig nachmessen. |
+| **Uhrenabgleich** | Ziel unter 10 ms Abweichung (≈ 3,4 mm, rund 20 px). Viele Pings, nur die schnellsten werten, regelmäßig nachmessen. |
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |
 | **Kreuzungen machen das Rennen zu chaotisch** | Host kann Elemente abschalten, höchstens zwei Kreuzungen, Feintuning der Kreuzungsfläche im Prototyp. |
 | **Verschiedene Display-Größen und Ränder** | Rechnen in mm, Strecke mit Abstand zu abgerundeten Ecken und Notch. |

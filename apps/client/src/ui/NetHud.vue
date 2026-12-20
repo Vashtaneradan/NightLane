@@ -1,0 +1,140 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import { formatTime } from '../game/game.ts';
+import type { NetHudState } from '../game/netGame.ts';
+
+const props = defineProps<{ hud: NetHudState; stats: boolean }>();
+
+const count = computed(() => Math.ceil(props.hud.countdown));
+
+function slipColor(color: string, slip: number): string {
+  const p = Math.round(Math.min(1, slip) * 100);
+  return `color-mix(in oklab, #ff2a2a ${p}%, ${color})`;
+}
+</script>
+
+<template>
+  <div class="hud">
+    <div v-if="hud.car >= 0" class="me">
+      <div class="lap">Runde {{ Math.min(hud.laps + 1, hud.totalLaps) }}/{{ hud.totalLaps }}</div>
+      <div class="time">{{ formatTime(hud.lapTime) }}</div>
+      <div class="small">
+        <span v-if="hud.bestLap > 0">Beste {{ formatTime(hud.bestLap) }}</span>
+        <span>Abflüge {{ hud.crashes }}</span>
+      </div>
+    </div>
+
+    <div v-if="hud.countdown > 0" class="countdown" :style="{ color: hud.color }">{{ count }}</div>
+    <div v-else-if="hud.finished" class="finish" :style="{ color: hud.color }">Im Ziel</div>
+    <div v-else-if="hud.flash" class="flash" :class="{ best: hud.flash.best }">{{ hud.flash.text }}</div>
+
+    <div v-if="hud.car >= 0" class="slip">
+      <i :style="{ width: `${hud.slip * 100}%`, background: slipColor(hud.color, hud.slip) }" />
+    </div>
+
+    <dl v-if="stats" class="stats">
+      <dt>FPS</dt>
+      <dd>{{ hud.stats.fps }}</dd>
+      <dt>Tick</dt>
+      <dd>{{ hud.stats.tick }}</dd>
+      <dt>Uhr</dt>
+      <dd>{{ hud.stats.offset.toFixed(1) }} ms</dd>
+      <dt>Ping</dt>
+      <dd>{{ Number.isFinite(hud.stats.rtt) ? hud.stats.rtt.toFixed(0) : '–' }} ms</dd>
+      <dt>Rollback/s</dt>
+      <dd>{{ hud.stats.rollbacksPerSec.toFixed(1) }}</dd>
+      <dt>Hash</dt>
+      <dd>{{ hud.stats.hashOk }} ok · {{ hud.stats.hashBad }} ✕</dd>
+      <dt>Snapshots</dt>
+      <dd>{{ hud.stats.resyncs }}</dd>
+    </dl>
+  </div>
+</template>
+
+<style scoped>
+.hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom))
+    max(14px, env(safe-area-inset-left));
+}
+.me {
+  line-height: 1.15;
+  text-shadow: 0 1px 6px #000;
+}
+.lap {
+  font-size: 13px;
+  color: var(--muted);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.time {
+  font-size: 24px;
+  font-weight: 700;
+}
+.small {
+  display: flex;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.countdown,
+.finish,
+.flash {
+  position: absolute;
+  top: 30%;
+  left: 50%;
+  transform: translateX(-50%);
+  font-weight: 800;
+  text-shadow: 0 0 24px currentColor;
+}
+.countdown {
+  font-size: 120px;
+}
+.finish {
+  font-size: 40px;
+}
+.flash {
+  font-size: 30px;
+  text-shadow: 0 0 18px rgba(255, 255, 255, 0.35);
+}
+.flash.best {
+  color: var(--good);
+}
+.slip {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(143, 163, 199, 0.15);
+  overflow: hidden;
+}
+.slip i {
+  display: block;
+  height: 100%;
+  border-radius: 3px;
+}
+.stats {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  top: max(10px, env(safe-area-inset-top));
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 2px 10px;
+  margin: 0;
+  padding: 6px 10px;
+  font-size: 11px;
+  background: rgba(5, 8, 15, 0.7);
+  border-radius: 8px;
+}
+.stats dt {
+  color: var(--muted);
+}
+.stats dd {
+  margin: 0;
+  text-align: right;
+}
+</style>

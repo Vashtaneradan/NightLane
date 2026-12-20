@@ -1,0 +1,264 @@
+import { reactive } from 'vue';
+import {
+  ClockSync,
+  DEFAULT_MM_PER_PX,
+  type ClientMessage,
+  type RaceSetup,
+  type Rotation,
+  type ServerMessage,
+} from '@nightlane/shared';
+import { Connection, type ConnectionStatus } from './connection.ts';
+
+export type LobbyMessage = Extract<ServerMessage, { t: 'lobby' }>;
+export type ResultMessage = Extract<ServerMessage, { t: 'result' }>;
+/** Messages that the race view handles. */
+export type RaceMessage = Extract<ServerMessage, { t: 'input' | 'hash' | 'state' }>;
+
+export interface SessionState {
+  code: string;
+  status: ConnectionStatus;
+  you: string | null;
+  lobby: LobbyMessage | null;
+  race: RaceSetup | null;
+  result: ResultMessage | null;
+  error: string | null;
+  /** Own tile choice (KONZEPT.md, section 6.2). */
+  tile: number | null;
+  rotation: Rotation;
+  /** Clock sync, for the debug overlay. */
+  clock: { offset: number; rtt: number; count: number };
+}
+
+/** Pings right after the connect, then one ping each interval (KONZEPT.md, section 3.2). */
+const PING_BURST = 20;
+const PING_BURST_MS = 50;
+const PING_MS = 1000;
+
+const NAME_KEY = 'nightlane.name';
+const MMPX_KEY = 'nightlane.mmPerPx';
+
+export function savedName(): string {
+  return storage.get(NAME_KEY) ?? '';
+}
+
+/**
+ * Connection of this device to a room: lobby state, clock sync and the
+ * messages of the race.
+ */
+export class Session {
+  readonly state: SessionState;
+  readonly clock = new ClockSync();
+  private readonly conn: Connection;
+  private pingTimer: ReturnType<typeof setTimeout> | null = null;
+  private pings = 0;
+  private raceQueue: RaceMessage[] = [];
+  private raceListener: ((msg: RaceMessage) => void) | null = null;
+  /** Orientation of the browser when the device chose its rotation, in degrees. */
+  private angleAtChoice = orientationAngle();
+  private sentSize: { w: number; h: number } | null = null;
+  private needScreen = false;
+
+  constructor(
+    code: string,
+    private readonly name: string,
+    lagMs = 0,
+  ) {
+    this.state = reactive<SessionState>({
+      code,
+      status: 'connecting',
+      you: null,
+      lobby: null,
+      race: null,
+      result: null,
+      error: null,
+      tile: null,
+      rotation: 0,
+      clock: { offset: 0, rtt: Infinity, count: 0 },
+    });
+    storage.set(NAME_KEY, name);
+    this.conn = new Connection(code, lagMs);
+    this.conn.onStatus = (s) => {
+      this.state.status = s;
+    };
+    this.conn.onOpen = () => {
+      this.send({ t: 'join', name: this.name, token: storage.get(tokenKey(code)) ?? undefined });
+      this.pings = 0;
+      this.schedulePing(0);
+    };
+    this.conn.onMessage = (msg) => this.receive(msg);
+  }
+
+  start(): void {
+    this.conn.connect();
+    window.addEventListener('resize', this.onResize);
+  }
+
+  stop(): void {
+    this.conn.close();
+    if (this.pingTimer) clearTimeout(this.pingTimer);
+    window.removeEventListener('resize', this.onResize);
+  }
+
+  send(msg: ClientMessage): void {
+    this.conn.send(msg);
+  }
+
+  /** Server time now, in ms. */
+  serverNow(): number {
+    return this.clock.serverTime(performance.now());
+  }
+
+  /** The race view gets the race messages, also those that came before it started. */
+  listenRace(listener: ((msg: RaceMessage) => void) | null): void {
+    this.raceListener = listener;
+    if (listener) {
+      const queued = this.raceQueue;
+      this.raceQueue = [];
+      for (const m of queued) listener(m);
+    }
+  }
+
+  // --------------------------------------------------------- tile choice
+
+  chooseTile(tile: number | null): void {
+    this.state.tile = tile;
+    this.sendTile();
+  }
+
+  /** Turn the arrow "this side points up" by a quarter turn clockwise. */
+  rotate(): void {
+    this.state.rotation = ((this.state.rotation + 1) % 4) as Rotation;
+    this.sendTile();
+  }
+
+  /**
+   * Rotation for the display now. When the browser turns its view after the
+   * choice (a phone flat on the table, KONZEPT.md, section 6.2), the game
+   * turns back, so the world stays fixed on the table.
+   */
+  effectiveRotation(): Rotation {
+    const turned = Math.round((orientationAngle() - this.angleAtChoice) / 90);
+    return ((((this.state.rotation - turned) % 4) + 4) % 4) as Rotation;
+  }
+
+  private sendTile(): void {
+    this.angleAtChoice = orientationAngle();
+    this.sentSize = { w: window.innerWidth, h: window.innerHeight };
+    this.send({
+      t: 'tile',
+      tile: this.state.tile,
+      rotation: this.state.rotation,
+      widthPx: this.sentSize.w,
+      heightPx: this.sentSize.h,
+      mmPerPx: mmPerPx(),
+    });
+  }
+
+  private onResize = (): void => {
+    if (!this.sentSize || this.state.race) return;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    // A turned browser view keeps the old size. Other changes (address bar) are sent.
+    const flipped = w > h !== this.sentSize.w > this.sentSize.h;
+    if (!flipped && (w !== this.sentSize.w || h !== this.sentSize.h)) this.sendTile();
+  };
+
+  // ------------------------------------------------------------- messages
+
+  private receive(msg: ServerMessage): void {
+    switch (msg.t) {
+      case 'pong':
+        this.clock.add(msg.c, msg.s, performance.now());
+        this.state.clock = { offset: this.clock.offset, rtt: this.clock.rtt, count: this.clock.count };
+        break;
+      case 'welcome':
+        this.state.you = msg.you;
+        storage.set(tokenKey(this.state.code), msg.token);
+        this.state.error = null;
+        this.needScreen = true;
+        break;
+      case 'lobby': {
+        this.state.lobby = msg;
+        const me = msg.players.find((p) => p.id === this.state.you);
+        if (me) {
+          this.state.tile = me.tile;
+          this.state.rotation = me.rotation;
+          // After the join: keep the tile that the server knows, send the screen size.
+          if (this.needScreen && msg.phase !== 'race') this.sendTile();
+          this.needScreen = false;
+        }
+        if (msg.phase === 'lobby') {
+          this.state.race = null;
+          this.state.result = null;
+        }
+        break;
+      }
+      case 'race':
+        this.raceQueue = [];
+        this.state.result = null;
+        this.state.race = { ...msg };
+        break;
+      case 'result':
+        this.state.race = null;
+        this.state.result = msg;
+        break;
+      case 'error':
+        this.state.error = msg.message;
+        setTimeout(() => {
+          if (this.state.error === msg.message) this.state.error = null;
+        }, 4000);
+        break;
+      case 'input':
+      case 'hash':
+      case 'state':
+        if (this.raceListener) this.raceListener(msg);
+        else this.raceQueue.push(msg);
+        break;
+    }
+  }
+
+  private schedulePing(delay: number): void {
+    if (this.pingTimer) clearTimeout(this.pingTimer);
+    this.pingTimer = setTimeout(() => {
+      this.send({ t: 'ping', c: performance.now() });
+      this.pings++;
+      this.schedulePing(this.pings < PING_BURST ? PING_BURST_MS : PING_MS);
+    }, delay);
+  }
+}
+
+function tokenKey(code: string): string {
+  return `nightlane.token.${code}`;
+}
+
+/** Size of a CSS pixel in mm: ?mmpx=0.15, a saved value, or the default (KONZEPT.md, section 6.3). */
+export function mmPerPx(): number {
+  const fromUrl = Number.parseFloat(new URLSearchParams(location.search).get('mmpx') ?? '');
+  if (Number.isFinite(fromUrl) && fromUrl > 0.05 && fromUrl < 0.5) return fromUrl;
+  const saved = Number.parseFloat(storage.get(MMPX_KEY) ?? '');
+  if (Number.isFinite(saved) && saved > 0.05 && saved < 0.5) return saved;
+  return DEFAULT_MM_PER_PX;
+}
+
+/** Angle of the browser view in degrees, 0 to 359. */
+export function orientationAngle(): number {
+  const a = screen.orientation?.angle ?? (window as { orientation?: number }).orientation ?? 0;
+  return ((a % 360) + 360) % 360;
+}
+
+const storage = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(key);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string): void {
+    try {
+      localStorage.setItem(key, value);
+    } catch {
+      // Private mode: the value is lost on reload.
+    }
+  },
+};

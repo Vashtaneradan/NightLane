@@ -67,9 +67,27 @@ const TRAIL_RUN = 6;
  */
 export const MM_PER_CSS_PX = 0.16;
 
+/**
+ * fit: the whole track fits into the screen.
+ * follow: real mm, the camera follows car 1.
+ * tile: real mm, the screen shows its own tile of the device layout (setTileView).
+ */
+export type ViewMode = 'fit' | 'follow' | 'tile';
+
 export interface RendererOptions {
-  /** Show the world in real mm and let the camera follow car 1. */
-  realScale: boolean;
+  view: ViewMode;
+  /** Player color index of each car. Default: the car index. */
+  colors?: readonly number[] | undefined;
+}
+
+/** Area of the world that one device shows (KONZEPT.md, section 7.4). */
+export interface TileView {
+  /** Center of the tile in world mm. */
+  cx: number;
+  cy: number;
+  /** Screen direction of world north, in clockwise quarter turns (see Rotation in the layout). */
+  rotation: number;
+  mmPerPx: number;
 }
 
 function hex(color: string): number {
@@ -92,11 +110,12 @@ export class Renderer {
   private readonly bounds: Bounds;
   private scale = 1;
   private camera: { x: number; y: number } | null = null;
+  private tileView: TileView | null = null;
 
   constructor(
     private readonly geo: TrackGeometry,
     private readonly lanes: readonly Lane[],
-    private readonly options: RendererOptions = { realScale: false },
+    private readonly options: RendererOptions = { view: 'fit' },
   ) {
     this.bounds = geo.bounds(12);
     // The glow does not need full resolution.
@@ -150,6 +169,12 @@ export class Renderer {
     this.app.renderer.on('resize', () => this.layout());
   }
 
+  /** Show the tile of this device. Call again when the screen turns. */
+  setTileView(view: TileView): void {
+    this.tileView = view;
+    if (this.app.renderer) this.layout();
+  }
+
   /** Remove light trails and sparks, for example after a restart. */
   reset(): void {
     for (const car of this.cars) {
@@ -172,7 +197,18 @@ export class Renderer {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
     this.root.position.set(w / 2, h / 2);
-    if (this.options.realScale) {
+    if (this.options.view === 'tile') {
+      const v = this.tileView ?? { cx: 0, cy: 0, rotation: 0, mmPerPx: MM_PER_CSS_PX };
+      this.scale = 1 / v.mmPerPx;
+      this.root.pivot.set(v.cx, v.cy);
+      // y up in the world: north is the top edge of the screen at rotation 0.
+      // Each quarter turn turns the world clockwise on the screen.
+      this.root.scale.set(this.scale, -this.scale);
+      this.root.rotation = (v.rotation * Math.PI) / 2;
+      this.blur.strength = Math.max(2, this.scale * 1.6);
+      return;
+    }
+    if (this.options.view === 'follow') {
       this.scale = 1 / MM_PER_CSS_PX;
       this.root.scale.set(this.scale, -this.scale);
       this.root.rotation = 0;
@@ -278,7 +314,7 @@ export class Renderer {
   }
 
   private createCar(i: number): CarSprite {
-    const color = hex(playerColor(i));
+    const color = hex(playerColor(this.options.colors?.[i] ?? i));
     const body = new Container();
     const shape = new Graphics()
       .roundRect(-5, -2.5, 10, 5, 1.4)
@@ -352,7 +388,7 @@ export class Renderer {
 
     this.updateDots(dt);
     this.updateSparks(dt);
-    if (this.options.realScale) this.follow(visuals[0]?.pose ?? null, dt);
+    if (this.options.view === 'follow') this.follow(visuals[0]?.pose ?? null, dt);
   }
 
   /** In real size the camera follows car 1, a little ahead of it. */
