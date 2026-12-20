@@ -107,6 +107,35 @@ export class SoundEngine {
   }
 
   /**
+   * A short rev of a glider's drive, about 1.3 s: "this is how your glider
+   * sounds". A new preview stops the one before.
+   */
+  preview(glider: number): void {
+    this.stopPreview?.();
+    if (!this.active) return;
+    const drive = this.createDrive(gliderVoice(glider));
+    if (!drive) return;
+    const steps: [number, number, boolean][] = [
+      [0, 0, true],
+      [120, 0.35, true],
+      [350, 0.75, true],
+      [650, 0.6, false],
+      [950, 0.25, false],
+    ];
+    const timers = steps.map(([ms, speed, gas]) => setTimeout(() => drive.update({ speed, gas, power: 1 }), ms));
+    const stop = (): void => {
+      timers.forEach(clearTimeout);
+      clearTimeout(end);
+      drive.stop(0.25);
+      if (this.stopPreview === stop) this.stopPreview = null;
+    };
+    const end = setTimeout(stop, 1100);
+    this.stopPreview = stop;
+  }
+
+  private stopPreview: (() => void) | null = null;
+
+  /**
    * Output for the race sound of one glider. The drive starts at the first
    * frame after the first tap, so a race that starts before it is not silent
    * for the rest of the race.

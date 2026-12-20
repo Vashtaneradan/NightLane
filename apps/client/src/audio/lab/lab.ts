@@ -335,6 +335,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   gliderSel.addEventListener('change', () => {
     state.glider = Number(gliderSel.value);
     state.voice = gliderVoice(state.glider);
+    if (!race.running && !freeOn) engine.preview(state.glider);
     showVoice();
     voiceChanged();
     race.redraw();

@@ -106,17 +106,18 @@ export class NetGame {
     this.tile = setup.tiles.find((t) => t.player === you);
     const players = setup.cars.map((id) => session.state.lobby?.players.find((p) => p.id === id));
     const colors = players.map((p) => p?.color ?? 0);
+    const vehicles = players.map((p, i) => p?.vehicle ?? colors[i] ?? 0);
     this.renderer = new Renderer(this.geo, this.ctx.lanes, {
       view: this.tile ? 'tile' : 'fit',
       colors,
-      vehicles: players.map((p, i) => p?.vehicle ?? colors[i] ?? 0),
+      vehicles,
       own: this.car >= 0 ? this.car : undefined,
     });
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
     this.corrections = setup.cars.map(() => 0);
-    // Until there is a choice of gliders in the lobby (M4), the color chooses the glider and its drive sound.
-    this.sound = new RaceSound(sound.raceOutput(this.car >= 0 ? (colors[this.car] ?? 0) : 0), setup.laps);
+    // The drive sound belongs to the own glider (KONZEPT.md, section 8.6).
+    this.sound = new RaceSound(sound.raceOutput(this.car >= 0 ? (vehicles[this.car] ?? 0) : 0), setup.laps);
   }
 
   async mount(host: HTMLElement): Promise<void> {
