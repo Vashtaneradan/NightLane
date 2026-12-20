@@ -31,8 +31,8 @@ import { CarPresenter } from '../../game/presenter.ts';
 import { vehicle, VEHICLE_UNIT, type Vehicle } from '../../game/vehicles.ts';
 import { GLIDER_VOICES, gliderVoice, type DriveInput, type DriveVoice, type GliderVoice, type SlipVoice } from '../drive.ts';
 import { COLLISION_STYLES, CRASH_STYLES, STYLE_LABELS, type CollisionStyle, type CrashStyle, type EffectName, type EffectOptions } from '../effects.ts';
-import type { SoundEngine } from '../engine.ts';
-import { inCrossing, RaceSound, type RaceSoundOutput } from '../raceSound.ts';
+import { CarChannel, type SoundEngine } from '../engine.ts';
+import { inCrossing, presenceAt, RaceSound, type RaceSoundOutput } from '../raceSound.ts';
 import { LAB_CSS } from './labStyle.ts';
 
 const LAPS = 5;
@@ -41,12 +41,27 @@ const COUNTDOWN = 3;
 /** Time after the own finish until FINISH, when the other glider is slower. */
 const FINISH_WAIT = 4;
 
+/**
+ * What the lab plays: only the own glider, both gliders, or what one of the
+ * three phones plays (each glider sounds on the phone that shows it).
+ */
+export type Listen = 'own' | 'all' | 'phone1' | 'phone2' | 'phone3';
+
+const LISTEN: { value: Listen; label: string }[] = [
+  { value: 'own', label: 'nur mein Gleiter' },
+  { value: 'all', label: 'beide Gleiter' },
+  { value: 'phone1', label: 'wie Handy 1' },
+  { value: 'phone2', label: 'wie Handy 2' },
+  { value: 'phone3', label: 'wie Handy 3' },
+];
+
 /** Saved state of the lab, for a reload. */
 export interface LabState {
   glider: number;
   voice: GliderVoice;
   driver: 'bot' | 'me';
   caution: number;
+  listen: Listen;
 }
 
 interface Slider {
@@ -121,8 +136,41 @@ const VOLUMES: { key: 'master' | 'drive' | 'effects' | 'ui'; label: string }[] =
   { key: 'ui', label: 'Menü-Klicks' },
 ];
 
-/** Drive and slip voice for the lab, with a glider voice that can change at any time. */
+/** Race sound output of the lab: each glider through a channel with its own voice, which can change at any time. */
 class LabOutput implements RaceSoundOutput {
+  private readonly channels = new Map<number, CarChannel>();
+
+  constructor(
+    private readonly engine: SoundEngine,
+    private readonly voice: (car: number) => GliderVoice,
+  ) {}
+
+  play(name: EffectName, options?: EffectOptions): void {
+    this.engine.play(name, options);
+  }
+
+  car(index: number): CarChannel {
+    let channel = this.channels.get(index);
+    if (!channel) {
+      channel = new CarChannel(this.engine, this.voice(index));
+      this.channels.set(index, channel);
+    }
+    return channel;
+  }
+
+  /** Use the current glider voices at once. */
+  refresh(): void {
+    for (const [i, channel] of this.channels) channel.setVoice(this.voice(i));
+  }
+
+  stop(): void {
+    for (const channel of this.channels.values()) channel.stop();
+    this.channels.clear();
+  }
+}
+
+/** Drive and slip voice for the free drive, with a glider voice that can change at any time. */
+class LabVoice {
   private drive: DriveVoice | null = null;
   private slip: SlipVoice | null = null;
   private last: DriveInput | null = null;
@@ -131,10 +179,6 @@ class LabOutput implements RaceSoundOutput {
     private readonly engine: SoundEngine,
     private readonly voice: () => GliderVoice,
   ) {}
-
-  play(name: EffectName, options?: EffectOptions): void {
-    this.engine.play(name, options);
-  }
 
   setDrive(input: DriveInput): void {
     this.drive ??= this.engine.createDrive(this.voice());
@@ -177,6 +221,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
     voice: { ...gliderVoice(saved?.glider ?? 0), ...(saved?.voice ?? {}) },
     driver: saved?.driver === 'me' ? 'me' : 'bot',
     caution: typeof saved?.caution === 'number' ? saved.caution : 1.45,
+    listen: LISTEN.some((l) => l.value === saved?.listen) ? (saved?.listen as Listen) : 'own',
   };
   const changed = (): void => onState?.({ ...state, voice: { ...state.voice } });
 
@@ -208,6 +253,12 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   const driverBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-driver]')];
   const caution = $<HTMLInputElement>('#lab-caution');
   const gliderSel = $<HTMLSelectElement>('#lab-glider');
+  const listenSel = $<HTMLSelectElement>('#lab-listen');
+  listenSel.value = state.listen;
+  listenSel.addEventListener('change', () => {
+    state.listen = listenSel.value as Listen;
+    changed();
+  });
 
   startBtn.addEventListener('click', () => {
     engine.unlock();
@@ -234,7 +285,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   });
 
   // ----------------------------------------------------------- free drive
-  const free = new LabOutput(engine, () => state.voice);
+  const free = new LabVoice(engine, () => state.voice);
   const freeBtn = $<HTMLButtonElement>('#lab-free');
   const freeGas = $<HTMLButtonElement>('#lab-free-gas');
   const freeSpeed = $<HTMLInputElement>('#lab-free-speed');
@@ -472,6 +523,8 @@ class LabRace {
   private trails: { x: number; y: number; t: number }[][] = [];
   private sparks: { x: number; y: number; vx: number; vy: number; t: number }[] = [];
   private wasInCrossing = false;
+  /** Position of each car in the last frame, in mm, for the sound per phone. */
+  private poses: ({ x: number; y: number } | null)[] = [];
   private background: HTMLCanvasElement | null = null;
   private view = { scale: 1, ox: 0, oy: 0, w: 0, h: 0, dpr: 1 };
   private readonly resize: ResizeObserver;
@@ -495,7 +548,8 @@ class LabRace {
     this.geo = new TrackGeometry(track);
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
-    this.out = new LabOutput(engine, () => this.state().voice);
+    // The own glider has the voice from the sliders, the other glider the voice of the next glider.
+    this.out = new LabOutput(engine, (car) => (car === 0 ? this.state().voice : gliderVoice(this.state().glider + car)));
     this.sound = new RaceSound(this.out, LAPS);
     this.reset();
     this.resize = new ResizeObserver(() => this.redraw());
@@ -538,6 +592,34 @@ class LabRace {
     this.accumulator = 0;
     this.ownFinishAt = 0;
     this.wasInCrossing = false;
+    this.poses = this.world.cars.map(() => null);
+  }
+
+  /** The phone that the lab plays like, or null. */
+  private listenTile(): TileRect | null {
+    const listen = this.state().listen;
+    if (listen === 'own' || listen === 'all') return null;
+    return this.tiles[Number(listen.slice(5)) - 1] ?? null;
+  }
+
+  /** Volume of car i at point p, for the chosen way to listen. */
+  private presence(i: number, p: { x: number; y: number } | null): number {
+    const listen = this.state().listen;
+    if (listen === 'own') return i === 0 ? 1 : 0;
+    if (listen === 'all') return 1;
+    const tile = this.listenTile();
+    return tile && p ? presenceAt(p.x, p.y, tile) : 0;
+  }
+
+  /** Volume of an event, from where it happens. A crash sounds where the glider leaves the track and where it hits the ground. */
+  private eventPresence(e: SimEvent): number {
+    const car = this.world.cars[e.car];
+    if (!car) return 0;
+    const lane = this.ctx.lanes[car.lane] as Lane;
+    if (e.type === 'crash') {
+      return Math.max(this.presence(e.car, this.geo.lanePose(lane, e.s)), this.presence(e.car, this.presenter.impactPoint(lane, e.s, e.v)));
+    }
+    return this.presence(e.car, this.geo.lanePose(lane, e.type === 'respawn' ? e.s : car.s));
   }
 
   /** Color of the other glider: the next player color. */
@@ -597,7 +679,16 @@ class LabRace {
     const own = this.world.cars[0];
     if (this.phase !== 'idle' && own) {
       const lane = this.ctx.lanes[own.lane] as Lane;
-      this.sound.frame(this.time, { car: own, lane, maxSpeed: this.ctx.params.maxSpeed }, countdown);
+      this.sound.frame(
+        this.time,
+        this.world.cars.map((car, i) => ({
+          car,
+          lane: this.ctx.lanes[car.lane] as Lane,
+          maxSpeed: this.ctx.params.maxSpeed,
+          presence: this.presence(i, this.poses[i] ?? null),
+        })),
+        countdown,
+      );
       const inside = own.crashTicksLeft === 0 && inCrossing(lane, own.s);
       if (inside && !this.wasInCrossing) this.addLog('Kreuzung');
       this.wasInCrossing = inside;
@@ -625,7 +716,7 @@ class LabRace {
   }
 
   private handle(events: SimEvent[]): void {
-    this.sound.events(events, 0, this.world.cars, this.ctx.params.maxSpeed);
+    this.sound.events(events, (e) => this.eventPresence(e), this.world.cars, this.ctx.params.maxSpeed);
     for (const e of events) {
       if (e.type === 'crash') this.presenter.crashed(e.car);
       if (e.car !== 0) continue;
@@ -812,12 +903,24 @@ class LabRace {
     g.drawImage(this.background, 0, 0);
     g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
     const colors = [this.accent(), this.rivalColor()];
+    const listened = this.listenTile();
+    if (listened) {
+      const [x0, y0] = this.px(listened.x, listened.y + listened.h);
+      const [x1, y1] = this.px(listened.x + listened.w, listened.y);
+      g.strokeStyle = this.accent();
+      g.lineWidth = 2;
+      g.strokeRect(x0 + 2, y0 + 2, x1 - x0 - 4, y1 - y0 - 4);
+      g.fillStyle = this.accent();
+      g.font = '600 12px system-ui, sans-serif';
+      g.fillText('hier hörst du zu', x0 + 8, y1 - 10);
+    }
 
     this.world.cars.forEach((car, i) => {
       const now = distanceOf(this.ctx, car);
       const prev = this.prevDist[i] ?? now;
       const d = car.crashTicksLeft === 0 && Math.abs(now - prev) < 50 ? prev + (now - prev) * alpha : now;
       const vis = this.presenter.visual(car, i, d, alpha);
+      this.poses[i] = vis.pose ? { x: vis.pose.x, y: vis.pose.y } : null;
       const trail = this.trails[i] as { x: number; y: number; t: number }[];
       if (vis.trail) for (const p of vis.trailPoints) trail.push({ ...p, t: this.time });
       while (trail.length && this.time - (trail[0] as { t: number }).t > 0.5) trail.shift();
@@ -954,7 +1057,7 @@ function template(): string {
   return `
   <div class="wrap">
     <header>
-      <h1>NightLane Klanglabor<small>Alle Töne entstehen live im Browser mit Web Audio, ohne Audiodateien. Jedes Handy spielt im Spiel nur seinen eigenen Gleiter.</small></h1>
+      <h1>NightLane Klanglabor<small>Alle Töne entstehen live im Browser mit Web Audio, ohne Audiodateien. Im Spiel spielt jedes Handy die Gleiter, die gerade auf seinem Bildschirm fahren.</small></h1>
     </header>
 
     <div class="unlock" role="status">
@@ -979,6 +1082,7 @@ function template(): string {
             <button type="button" data-driver="me" aria-pressed="false">Ich</button>
           </div>
         </div>
+        <label class="slider"><span>Ton</span><select id="lab-listen" aria-label="Welche Gleiter du hörst">${LISTEN.map((l) => `<option value="${l.value}">${l.label}</option>`).join('')}</select><output></output></label>
         <label class="slider"><span>Fahrstil Bot</span><input id="lab-caution" type="range" min="0.9" max="1.7" step="0.01" aria-label="Fahrstil von vorsichtig bis riskant" /><output class="muted">riskant →</output></label>
         <button id="lab-gas" type="button" class="gas" data-sound="">GAS halten (oder Leertaste)</button>
         <div class="meters">

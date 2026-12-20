@@ -34,6 +34,8 @@ export interface EffectOptions {
   style?: string;
   /** For crash: the collision sound plays at the same time, so the flight before the impact is quieter. */
   afterCollision?: boolean;
+  /** Volume of this sound on this device, 0 to 1 (default 1): lower when the glider is at the edge of the screen. */
+  gain?: number;
 }
 
 /** Level of the flight before the impact when a collision sound plays at the same time. */

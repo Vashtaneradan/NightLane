@@ -14,12 +14,12 @@ import {
   type WorldState,
 } from '@nightlane/shared';
 import { sound } from '../audio/engine.ts';
-import { RaceSound } from '../audio/raceSound.ts';
+import { presenceAt, RaceSound } from '../audio/raceSound.ts';
 import type { RaceMessage, Session } from '../net/session.ts';
 import { playerColor, playerColorName } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
 import { CarPresenter } from './presenter.ts';
-import { Renderer } from './renderer.ts';
+import { Renderer, type CarVisual } from './renderer.ts';
 
 export interface NetHudState {
   /** Seconds until the start, 0 after the start. */
@@ -96,7 +96,7 @@ export class NetGame {
   private time = 0;
   private stats: NetStats = { fps: 0, tick: 0, offset: 0, rtt: 0, rollbacksPerSec: 0, hashOk: 0, hashBad: 0, resyncs: 0 };
   private rollbackWindow = { at: 0, count: 0 };
-  /** Sound of the own car. Each device plays only its own car (KONZEPT.md, section 8.6). */
+  /** Sound of the gliders on the screen of this device (KONZEPT.md, section 8.6). */
   private readonly sound: RaceSound;
 
   onHud: ((hud: NetHudState) => void) | null = null;
@@ -123,8 +123,8 @@ export class NetGame {
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
     this.corrections = setup.cars.map(() => 0);
-    // The drive sound belongs to the own glider (KONZEPT.md, section 8.6).
-    this.sound = new RaceSound(sound.raceOutput(this.car >= 0 ? (vehicles[this.car] ?? 0) : 0), setup.laps);
+    // Each glider sounds on the device that shows it, with the voice of its glider (KONZEPT.md, section 8.6).
+    this.sound = new RaceSound(sound.raceOutput(vehicles), setup.laps);
   }
 
   async mount(host: HTMLElement): Promise<void> {
@@ -309,12 +309,6 @@ export class NetGame {
       this.checkHashes();
     }
     this.warnSlip();
-    const own = this.sim.state.cars[this.car];
-    this.sound.frame(
-      this.time,
-      own ? { car: own, lane: this.ctx.lanes[own.lane] as Lane, maxSpeed: this.ctx.params.maxSpeed } : null,
-      exact < 0 ? -exact / TICK_RATE : 0,
-    );
 
     const decay = Math.exp(-CORRECTION_DECAY * dt);
     const prev = this.sim.saved(this.sim.tick - 1);
@@ -328,6 +322,16 @@ export class NetGame {
       d += this.corrections[i] as number;
       return this.presenter.visual(c, i, d, alpha);
     });
+    this.sound.frame(
+      this.time,
+      this.sim.state.cars.map((car, i) => ({
+        car,
+        lane: this.ctx.lanes[car.lane] as Lane,
+        maxSpeed: this.ctx.params.maxSpeed,
+        presence: this.presence((visuals[i] as CarVisual).pose),
+      })),
+      exact < 0 ? -exact / TICK_RATE : 0,
+    );
     this.renderer.setLabels(this.finishLabels());
     this.renderer.render(visuals, this.time, dt);
     this.updateStats();
@@ -354,8 +358,27 @@ export class NetGame {
     return ((this.session.serverNow() - this.setup.startAt) * TICK_RATE) / 1000;
   }
 
+  /**
+   * Volume of a point on this device. Only a device with a tile plays the
+   * gliders; a device that shows the whole track plays only the start lights and FINISH.
+   */
+  private presence(p: { x: number; y: number } | null): number {
+    return this.tile && p ? presenceAt(p.x, p.y, this.tile) : 0;
+  }
+
+  /** Volume of an event on this device. A crash sounds where the glider leaves the track and where it hits the ground. */
+  private eventPresence(e: SimEvent): number {
+    const car = this.sim.state.cars[e.car];
+    if (!car) return 0;
+    const lane = this.ctx.lanes[car.lane] as Lane;
+    if (e.type === 'crash') {
+      return Math.max(this.presence(this.geo.lanePose(lane, e.s)), this.presence(this.presenter.impactPoint(lane, e.s, e.v)));
+    }
+    return this.presence(this.geo.lanePose(lane, e.type === 'respawn' ? e.s : car.s));
+  }
+
   private handleEvents(events: SimEvent[]): void {
-    this.sound.events(events, this.car, this.sim.state.cars, this.ctx.params.maxSpeed);
+    this.sound.events(events, (e) => this.eventPresence(e), this.sim.state.cars, this.ctx.params.maxSpeed);
     for (const e of events) {
       if (e.type === 'crash') {
         this.presenter.crashed(e.car);
