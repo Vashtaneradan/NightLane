@@ -1,0 +1,445 @@
+/**
+ * Logic of one room: lobby, tile choice, race and result (KONZEPT.md, section 5).
+ *
+ * This class does not use Cloudflare APIs. The Durable Object in room.ts gives
+ * it the connections and the clock, so the tests can run it in Node.
+ */
+import {
+  AuthoritySim,
+  COUNTDOWN_MS,
+  createContext,
+  createWorld,
+  DEFAULT_MM_PER_PX,
+  DEFAULT_PARAMS,
+  FINISH_GRACE_MS,
+  HASH_INTERVAL_TICKS,
+  lineLayout,
+  lineTrack,
+  MAX_DEVICES,
+  MAX_NAME_LENGTH,
+  RACE_LAPS,
+  TICK_RATE,
+  TOLERANCE_TICKS,
+  type ClientMessage,
+  type DeviceSetup,
+  type Phase,
+  type PlayerInfo,
+  type RaceSetup,
+  type ResultRow,
+  type Rotation,
+  type ServerMessage,
+  type Template,
+  type TrackPlan,
+} from '@nightlane/shared';
+
+/** One WebSocket connection. */
+export interface Conn {
+  send(msg: ServerMessage): void;
+  /** Player of this connection, after the join. */
+  playerId: string | null;
+}
+
+export interface RoomEnv {
+  /** Server time in ms. */
+  now(): number;
+  /** Random token, also used as player id. */
+  randomId(): string;
+  /** Called after each change of the lobby, so the room can save it. */
+  persist(data: RoomData): void;
+}
+
+interface Player extends Omit<PlayerInfo, 'position'> {
+  token: string;
+  /** Order of the join. */
+  joined: number;
+}
+
+/** Lobby data that the Durable Object saves. A running race is not saved. */
+export interface RoomData {
+  code: string;
+  template: Template;
+  players: Player[];
+  joinCounter: number;
+  raceCounter: number;
+}
+
+interface Race {
+  setup: RaceSetup;
+  sim: AuthoritySim;
+  lastHashTick: number;
+  finishTicks: number[];
+  firstFinishAt: number;
+}
+
+export class RoomCore {
+  private data: RoomData;
+  private phase: Phase = 'lobby';
+  private race: Race | null = null;
+  private lastResult: ServerMessage | null = null;
+  private readonly conns = new Set<Conn>();
+
+  constructor(
+    code: string,
+    private readonly env: RoomEnv,
+    saved?: RoomData,
+  ) {
+    this.data = saved ?? { code, template: 'line', players: [], joinCounter: 0, raceCounter: 0 };
+    // After a restart nobody is connected until the sockets are attached again.
+    for (const p of this.data.players) p.connected = false;
+  }
+
+  get code(): string {
+    return this.data.code;
+  }
+
+  get running(): boolean {
+    return this.race !== null;
+  }
+
+  playerCount(): number {
+    return this.data.players.filter((p) => p.connected).length;
+  }
+
+  /** Attach a connection after a hibernation of the Durable Object. */
+  attach(conn: Conn): void {
+    this.conns.add(conn);
+    const p = this.player(conn.playerId);
+    if (p) p.connected = true;
+  }
+
+  open(conn: Conn): void {
+    this.conns.add(conn);
+  }
+
+  close(conn: Conn): void {
+    this.conns.delete(conn);
+    const p = this.player(conn.playerId);
+    if (!p) return;
+    // The same player can have a newer connection (reload).
+    if ([...this.conns].some((c) => c.playerId === p.id)) return;
+    p.connected = false;
+    if (this.race) {
+      const car = this.race.setup.cars.indexOf(p.id);
+      // A car without a device rolls out (pause and resume follow in M2).
+      if (car >= 0) this.input(car, Number.NaN, false, -1);
+      if (!this.data.players.some((q) => q.connected && this.race?.setup.cars.includes(q.id))) this.finishRace();
+    }
+    this.fixHost();
+    this.changed();
+  }
+
+  message(conn: Conn, msg: ClientMessage): void {
+    if (msg.t === 'ping') {
+      conn.send({ t: 'pong', c: msg.c, s: this.env.now() });
+      return;
+    }
+    if (msg.t === 'join') {
+      this.join(conn, msg.name, msg.token);
+      return;
+    }
+    const p = this.player(conn.playerId);
+    if (!p) {
+      conn.send({ t: 'error', message: 'Erst beitreten.' });
+      return;
+    }
+    switch (msg.t) {
+      case 'tile':
+        this.setTile(conn, p, msg);
+        break;
+      case 'template':
+        // M1 has only the template "Eine Linie". "Zwei Linien" follows in M3.
+        if (p.host && msg.template === 'line') this.data.template = msg.template;
+        this.changed();
+        break;
+      case 'start':
+        if (!p.host) conn.send({ t: 'error', message: 'Nur der Host kann starten.' });
+        else this.startRace(conn);
+        break;
+      case 'lobby':
+        if (p.host && this.phase === 'result') {
+          this.phase = 'lobby';
+          this.lastResult = null;
+          this.changed();
+        }
+        break;
+      case 'input': {
+        const car = this.race?.setup.cars.indexOf(p.id) ?? -1;
+        if (car >= 0 && typeof msg.gas === 'boolean' && Number.isFinite(msg.seq)) this.input(car, msg.tick, msg.gas, msg.seq);
+        break;
+      }
+      case 'resync':
+        if (this.race) conn.send({ t: 'state', state: this.race.sim.state, inputs: this.race.sim.pendingInputs() });
+        break;
+    }
+  }
+
+  /** Called about every 50 ms while a race runs. */
+  update(): void {
+    const race = this.race;
+    if (!race) return;
+    const final = this.nowTick() - TOLERANCE_TICKS;
+    if (final <= race.sim.tick) return;
+    race.sim.advanceTo(final);
+    const state = race.sim.state;
+    const laps = race.setup.laps;
+    state.cars.forEach((car, i) => {
+      if (race.finishTicks[i] === 0 && car.laps >= laps) {
+        race.finishTicks[i] = car.lapStartTick;
+        if (race.firstFinishAt === 0) race.firstFinishAt = this.env.now();
+      }
+    });
+    if (state.tick - race.lastHashTick >= HASH_INTERVAL_TICKS) {
+      race.lastHashTick = state.tick;
+      this.broadcast({ t: 'hash', tick: state.tick, hash: race.sim.hash() });
+    }
+    const allDone = race.finishTicks.every((t, i) => t > 0 || !this.player(race.setup.cars[i] ?? null)?.connected);
+    if (allDone || (race.firstFinishAt > 0 && this.env.now() - race.firstFinishAt > FINISH_GRACE_MS)) this.finishRace();
+  }
+
+  // ------------------------------------------------------------------ lobby
+
+  private join(conn: Conn, rawName: string, token: string | undefined): void {
+    const name = cleanName(rawName);
+    const known = token ? this.data.players.find((q) => q.token === token) : undefined;
+    let p: Player;
+    if (!known) {
+      if (this.playerCount() >= MAX_DEVICES) {
+        // Remove a player who left, to make room.
+        const gone = this.data.players.findIndex((q) => !q.connected);
+        if (gone < 0) {
+          conn.send({ t: 'error', message: 'Der Raum ist voll (6 Geräte).' });
+          return;
+        }
+        this.data.players.splice(gone, 1);
+      }
+      const id = this.env.randomId();
+      p = {
+        id,
+        token: this.env.randomId(),
+        name: name || `Spieler ${this.data.joinCounter + 1}`,
+        color: this.freeColor(),
+        connected: true,
+        host: false,
+        tile: null,
+        rotation: 0,
+        widthPx: 390,
+        heightPx: 844,
+        mmPerPx: DEFAULT_MM_PER_PX,
+        joined: this.data.joinCounter++,
+      };
+      this.data.players.push(p);
+    } else {
+      p = known;
+      if (name) p.name = name;
+    }
+    // An older connection of the same player is no longer used.
+    const id = p.id;
+    for (const c of this.conns) if (c !== conn && c.playerId === id) c.playerId = null;
+    conn.playerId = id;
+    p.connected = true;
+    this.fixHost();
+    conn.send({ t: 'welcome', you: p.id, token: p.token, room: this.data.code });
+    this.changed();
+    if (this.race) {
+      conn.send({ t: 'race', ...this.race.setup });
+      conn.send({ t: 'state', state: this.race.sim.state, inputs: this.race.sim.pendingInputs() });
+    } else if (this.lastResult) {
+      conn.send(this.lastResult);
+    }
+  }
+
+  private setTile(conn: Conn, p: Player, msg: Extract<ClientMessage, { t: 'tile' }>): void {
+    if (this.race) return;
+    if (msg.tile !== null) {
+      if (!Number.isInteger(msg.tile) || msg.tile < 0 || msg.tile >= MAX_DEVICES) return;
+      const other = this.data.players.find((q) => q !== p && q.connected && q.tile === msg.tile);
+      if (other) {
+        conn.send({ t: 'error', message: `Kachel ${msg.tile + 1} hat schon ${other.name}.` });
+        return;
+      }
+    }
+    p.tile = msg.tile;
+    p.rotation = ([0, 1, 2, 3].includes(msg.rotation) ? msg.rotation : 0) as Rotation;
+    if (isSize(msg.widthPx)) p.widthPx = msg.widthPx;
+    if (isSize(msg.heightPx)) p.heightPx = msg.heightPx;
+    if (Number.isFinite(msg.mmPerPx) && msg.mmPerPx > 0.05 && msg.mmPerPx < 0.5) p.mmPerPx = msg.mmPerPx;
+    this.changed();
+  }
+
+  /**
+   * Connected players in the order of the line. A chosen tile keeps its place,
+   * the other devices fill the free places in the order of the join
+   * (KONZEPT.md, section 6.2).
+   */
+  private lineup(): Player[] {
+    const connected = this.data.players.filter((p) => p.connected).sort((a, b) => a.joined - b.joined);
+    const slots: (Player | undefined)[] = new Array(connected.length);
+    const rest: Player[] = [];
+    for (const p of connected) {
+      if (p.tile !== null && p.tile < slots.length && !slots[p.tile]) slots[p.tile] = p;
+      else rest.push(p);
+    }
+    for (let i = 0; i < slots.length; i++) if (!slots[i]) slots[i] = rest.shift();
+    return slots.filter((p): p is Player => p !== undefined);
+  }
+
+  private devices(lineup: Player[]): DeviceSetup[] {
+    return lineup.map((p, i) => ({ tile: i, rotation: p.rotation, widthPx: p.widthPx, heightPx: p.heightPx, mmPerPx: p.mmPerPx }));
+  }
+
+  private plan(lineup = this.lineup()): TrackPlan {
+    if (lineup.length === 0) return { ok: false, reason: 'Noch kein Gerät verbunden.' };
+    return lineTrack(lineLayout(this.devices(lineup)), lineup.length);
+  }
+
+  private freeColor(): number {
+    const used = new Set(this.data.players.filter((p) => p.connected).map((p) => p.color));
+    for (let c = 0; c < MAX_DEVICES; c++) if (!used.has(c)) return c;
+    return 0;
+  }
+
+  private fixHost(): void {
+    const host = this.data.players.find((p) => p.host);
+    if (host?.connected) return;
+    const next = this.data.players.filter((p) => p.connected).sort((a, b) => a.joined - b.joined)[0];
+    if (!next) return;
+    if (host) host.host = false;
+    next.host = true;
+  }
+
+  private player(id: string | null): Player | undefined {
+    return id ? this.data.players.find((p) => p.id === id) : undefined;
+  }
+
+  // ------------------------------------------------------------------- race
+
+  private startRace(conn: Conn): void {
+    if (this.race) return;
+    const lineup = this.lineup();
+    const plan = this.plan(lineup);
+    if (!plan.ok) {
+      conn.send({ t: 'error', message: plan.reason });
+      return;
+    }
+    const tiles = lineLayout(this.devices(lineup));
+    const params = { ...DEFAULT_PARAMS };
+    const setup: RaceSetup = {
+      raceId: ++this.data.raceCounter,
+      track: plan.track,
+      params,
+      cars: lineup.map((p) => p.id),
+      tiles: tiles.map((t) => ({ ...t, player: (lineup[t.tile] as Player).id, mmPerPx: (lineup[t.tile] as Player).mmPerPx })),
+      startAt: this.env.now() + COUNTDOWN_MS,
+      laps: RACE_LAPS,
+    };
+    const ctx = createContext(plan.track, lineup.length, params);
+    this.race = {
+      setup,
+      sim: new AuthoritySim(ctx, createWorld(ctx)),
+      lastHashTick: 0,
+      finishTicks: lineup.map(() => 0),
+      firstFinishAt: 0,
+    };
+    this.phase = 'race';
+    this.lastResult = null;
+    this.broadcast({ t: 'race', ...setup });
+    this.changed();
+  }
+
+  private input(car: number, tick: number, gas: boolean, seq: number): void {
+    const race = this.race;
+    if (!race) return;
+    const now = this.nowTick();
+    // Make the state final up to the tolerance first, so a late input moves to the earliest open tick.
+    if (now - TOLERANCE_TICKS > race.sim.tick) race.sim.advanceTo(now - TOLERANCE_TICKS);
+    const change = race.sim.accept(car, Number.isFinite(tick) ? tick : now, gas, seq, now);
+    this.broadcast({ t: 'input', ...change });
+  }
+
+  private finishRace(): void {
+    const race = this.race;
+    if (!race) return;
+    const cars = race.sim.state.cars;
+    const rows: ResultRow[] = race.setup.cars.map((id, i) => {
+      const p = this.player(id);
+      const car = cars[i];
+      return {
+        player: id,
+        name: p?.name ?? '?',
+        color: p?.color ?? 0,
+        place: 0,
+        totalTicks: race.finishTicks[i] ?? 0,
+        bestLapTicks: car?.bestLapTicks ?? 0,
+        crashes: car?.crashes ?? 0,
+      };
+    });
+    // Finished cars by time, then the others by distance.
+    const order = rows
+      .map((r, i) => ({ r, i, dist: (cars[i]?.laps ?? 0) * 1e9 + (cars[i]?.s ?? 0) }))
+      .sort((a, b) => {
+        if (a.r.totalTicks > 0 && b.r.totalTicks > 0) return a.r.totalTicks - b.r.totalTicks;
+        if (a.r.totalTicks > 0) return -1;
+        if (b.r.totalTicks > 0) return 1;
+        return b.dist - a.dist;
+      });
+    order.forEach((o, k) => {
+      if (o.r.totalTicks > 0) o.r.place = k + 1;
+    });
+    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, rows: order.map((o) => o.r) };
+    this.race = null;
+    this.phase = 'result';
+    this.lastResult = msg;
+    this.broadcast(msg);
+    this.changed();
+  }
+
+  private nowTick(): number {
+    const race = this.race;
+    if (!race) return 0;
+    return Math.floor(((this.env.now() - race.setup.startAt) * TICK_RATE) / 1000);
+  }
+
+  // ------------------------------------------------------------------ utils
+
+  private changed(): void {
+    const lineup = this.lineup();
+    const plan = this.plan(lineup);
+    const order = new Map(lineup.map((p, i) => [p.id, i]));
+    this.broadcast({
+      t: 'lobby',
+      phase: this.phase,
+      template: this.data.template,
+      players: this.data.players.map((p) => ({
+        id: p.id,
+        name: p.name,
+        color: p.color,
+        connected: p.connected,
+        host: p.host,
+        tile: p.tile,
+        rotation: p.rotation,
+        widthPx: p.widthPx,
+        heightPx: p.heightPx,
+        mmPerPx: p.mmPerPx,
+        position: order.get(p.id) ?? null,
+      })),
+      plan: plan.ok ? { ok: true, reason: '' } : { ok: false, reason: plan.reason },
+    });
+    this.env.persist(this.data);
+  }
+
+  private broadcast(msg: ServerMessage): void {
+    for (const c of this.conns) if (c.playerId) c.send(msg);
+  }
+}
+
+function cleanName(name: unknown): string {
+  if (typeof name !== 'string') return '';
+  return name
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, MAX_NAME_LENGTH);
+}
+
+function isSize(n: unknown): n is number {
+  return typeof n === 'number' && Number.isFinite(n) && n >= 100 && n <= 4000;
+}
