@@ -642,7 +642,7 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 - **Runde:** zwei Glockentöne, bei neuer Bestzeit vier, vor der letzten Runde ein eigener Ton.
 - **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord, danach geht der Antrieb aus.
 - **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
-- **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite, Lobby und Ergebnis (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
+- **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby neben „Verlassen“ (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
 - **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter und „Werte kopieren“. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
 - **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
 
