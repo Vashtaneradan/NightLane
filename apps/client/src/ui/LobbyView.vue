@@ -5,6 +5,7 @@ import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderPicker from './GliderPicker.vue';
 import QrCode from './QrCode.vue';
+import SoundButton from './SoundButton.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -252,6 +253,7 @@ function nextTrack(): void {
       <div class="actions">
         <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
         <p v-else class="muted wait">Der Host startet das Rennen.</p>
+        <SoundButton inline />
         <button class="small ghost" @click="emit('leave')">Verlassen</button>
       </div>
     </main>

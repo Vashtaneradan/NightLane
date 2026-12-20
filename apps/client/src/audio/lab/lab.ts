@@ -990,7 +990,7 @@ function template(): string {
           <label class="check"><input id="lab-enabled" type="checkbox" /> Ton an</label>
           ${volumes}
         </div>
-        <p class="note">Im Spiel stehen dieselben Regler im Debug-Panel (<code>?debug</code>, Taste H). In Lobby und Startseite schaltet das Lautsprecher-Symbol oben rechts den Ton aus. Die Werte bleiben auf dem Gerät gespeichert.</p>
+        <p class="note">Im Spiel stehen dieselben Regler im Debug-Panel (<code>?debug</code>, Taste H). Das Lautsprecher-Symbol auf der Startseite, in der Lobby und im Ergebnis schaltet den Ton aus. Die Werte bleiben auf dem Gerät gespeichert.</p>
       </div>
     </section>
 
