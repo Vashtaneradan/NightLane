@@ -68,6 +68,12 @@ function toggleElement(key: keyof TrackElements): void {
   props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
 }
 
+// Properties of the gliders (KONZEPT.md, section 8.9). Off: all gliders drive the same.
+const gliderStats = computed(() => lobby.value?.gliderStats !== false);
+function toggleGliderStats(): void {
+  props.session.send({ t: 'gliderStats', on: !gliderStats.value });
+}
+
 // Connect mode (KONZEPT.md, section 6.5): two fingers, one on the edge of each device, at the same time.
 const connecting = computed(() => lobby.value?.connecting === true);
 const links = computed(() => lobby.value?.links ?? []);
@@ -480,6 +486,10 @@ function nextTrack(): void {
           <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
         </div>
         <div class="templates">
+          <span class="muted">Gleiter</span>
+          <button class="small" :class="{ on: gliderStats }" title="Eigene Werte für jeden Gleiter" @click="toggleGliderStats">Eigenschaften</button>
+        </div>
+        <div class="templates">
           <span class="muted">Strecke</span>
           <span v-if="lobby?.plan.track">{{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
           <span v-else class="muted">keine</span>
@@ -495,7 +505,7 @@ function nextTrack(): void {
           <span />
           <button class="small done" @click="pickGlider = false">Schließen</button>
         </div>
-        <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
+        <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" :stats="lobby?.gliderStats !== false" @choose="chooseGlider" />
       </div>
     </div>
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">

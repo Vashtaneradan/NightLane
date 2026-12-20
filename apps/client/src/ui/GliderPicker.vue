@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from 'vue';
 import { sound } from '../audio/engine.ts';
-import { VEHICLES } from '../game/vehicles.ts';
+import { VEHICLE_ROLES, VEHICLES } from '../game/vehicles.ts';
 import GliderIcon from './GliderIcon.vue';
+import GliderStatsView from './GliderStatsView.vue';
 
 /** Choice of the own glider in the lobby (KONZEPT.md, section 8.8). */
-const props = defineProps<{ selected: number; color: string; grid?: boolean }>();
+const props = defineProps<{ selected: number; color: string; grid?: boolean; stats?: boolean }>();
 const emit = defineEmits<{ choose: [vehicle: number] }>();
 
 const list = ref<HTMLDivElement | null>(null);
@@ -30,6 +31,7 @@ function choose(i: number): void {
   <section class="picker">
     <div class="title">
       Gleiter: <strong :style="{ color }">{{ VEHICLES[selected]?.name ?? '' }}</strong>
+      <span v-if="stats !== false && VEHICLE_ROLES[selected]"> · {{ VEHICLE_ROLES[selected] }}</span>
     </div>
     <div ref="list" class="list" :class="{ grid }" role="group" aria-label="Gleiter wählen">
       <button
@@ -48,6 +50,7 @@ function choose(i: number): void {
         <GliderIcon :vehicle="i" :color="color" />
       </button>
     </div>
+    <GliderStatsView :vehicle="selected" :color="color" :on="stats !== false" />
   </section>
 </template>
 
