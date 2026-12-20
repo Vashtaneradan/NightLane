@@ -79,8 +79,9 @@ export class RaceSound {
     for (const e of events) {
       if (e.car !== own) continue;
       if (e.type === 'crash') {
+        // After a collision, the collision sound comes first and the crash plays only its impact loud.
         if (e.collision) this.out.play('collision', { level: e.v / maxSpeed });
-        this.out.play('crash', { level: e.v / maxSpeed });
+        this.out.play('crash', e.collision ? { level: e.v / maxSpeed, afterCollision: true } : { level: e.v / maxSpeed });
       } else if (e.type === 'respawn') {
         this.out.play('respawn');
       } else {
