@@ -8,6 +8,7 @@ import {
   MAX_CHROME_MM,
   isVehicle,
   MAX_NAME_LENGTH,
+  nearestEdge,
   type ClientMessage,
   type RaceSetup,
   type Rotation,
@@ -181,6 +182,36 @@ export class Session {
   effectiveRotation(): Rotation {
     const turned = Math.round((orientationAngle() - this.angleAtChoice) / 90);
     return ((((this.state.rotation - turned) % 4) + 4) % 4) as Rotation;
+  }
+
+  /** Quarter turns of the browser view since the device sent its size (0 to 3). */
+  turnedSinceChoice(): number {
+    const turned = Math.round((orientationAngle() - this.angleAtChoice) / 90);
+    return ((turned % 4) + 4) % 4;
+  }
+
+  /**
+   * A tap on a screen edge in the connect mode (KONZEPT.md, section 6.5). The
+   * position goes back into the view of the sent size, when the browser turned
+   * its view since then. timeStamp is the time of the event (performance.now
+   * base). Returns the edge in that view.
+   */
+  edgeTap(clientX: number, clientY: number, timeStamp: number): Rotation {
+    let x = clientX;
+    let y = clientY;
+    let w = window.innerWidth;
+    let h = window.innerHeight;
+    // One quarter turn back: the right edge of the sent view is the top edge now.
+    for (let k = 0; k < this.turnedSinceChoice(); k++) {
+      [x, y] = [h - y, x];
+      [w, h] = [h, w];
+    }
+    const edge = nearestEdge(x, y, w, h);
+    const now = performance.now();
+    // An old or odd time stamp: the time of the call.
+    const at = Number.isFinite(timeStamp) && timeStamp <= now && now - timeStamp < 1000 ? timeStamp : now;
+    this.send({ t: 'edgeTap', edge, x, y, at: this.clock.serverTime(at) });
+    return edge;
   }
 
   private sendTile(): void {
