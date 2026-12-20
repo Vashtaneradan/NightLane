@@ -283,8 +283,6 @@ function nextTrack(): void {
   margin: 0 auto;
 }
 header {
-  /* Space for the sound button in the top right corner. */
-  padding-right: 18px;
   display: flex;
   align-items: center;
   justify-content: space-between;
