@@ -5,6 +5,7 @@ import { WakeLock } from './net/wakeLock.ts';
 import LobbyView from './ui/LobbyView.vue';
 import RaceView from './ui/RaceView.vue';
 import ResultView from './ui/ResultView.vue';
+import FullscreenButton from './ui/FullscreenButton.vue';
 import SoundButton from './ui/SoundButton.vue';
 import StartScreen from './ui/StartScreen.vue';
 
@@ -66,6 +67,7 @@ onBeforeUnmount(() => {
     <div v-if="state.error" class="error">{{ state.error }}</div>
   </template>
   <SoundButton v-if="soundCorner" />
+  <FullscreenButton v-if="soundCorner" />
 </template>
 
 <style scoped>

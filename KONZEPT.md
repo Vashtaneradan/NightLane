@@ -315,7 +315,7 @@ Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant m
 | 5 | 32 mm | 110 mm | 685 px |
 | 6 | 36 mm | 118 mm | 740 px |
 
-Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft es, die Adressleiste auszublenden. Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
+Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft das Vollbild (Taste in der Lobby, siehe 9). Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
 
 **Hochkant und quer gemischt** (Beispiel „Eine Linie“):
 
@@ -708,7 +708,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 | Thema | Lösung |
 |---|---|
-| **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** empfehlen (Manifest mit `display: fullscreen` bzw. `standalone`). Android: Fullscreen API beim ersten Tippen. |
+| **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** (Manifest mit `display: fullscreen` bzw. `standalone`). **Stand:** Start, Lobby und Ergebnis haben eine Vollbild-Taste neben der Ton-Taste. Android, iPad und Rechner nutzen die Fullscreen API (mit `webkit`-Präfix), beenden geht über den Browser oder dieselbe Taste. Auf dem iPhone zeigt die Taste den Weg „Teilen“ → „Zum Home-Bildschirm“. Als Web-App vom Home-Bildschirm gibt es keine Taste. |
 | **Display anlassen** | **Wake Lock API**, seit M1 von der Lobby bis zum Ergebnis. Nach dem Wechsel in den Hintergrund und bei jedem Tippen wird sie neu angefordert. Sie gibt es nur mit HTTPS (oder localhost): Für den Test im WLAN gibt es `pnpm dev:https` mit selbst signiertem Zertifikat. Als Ausweichlösung später ein **stummes Video in Schleife**. |
 | **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung: jedes erste Tippen und jede erste Taste auf der Seite schaltet den Ton frei. Im Hintergrund pausiert der Ton. Auf dem iPhone ist Web Audio stumm, wenn der Stummschalter an ist. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
@@ -753,7 +753,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Acht auch bei „Zwei Linien“ mit ungerader Zahl.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
-- PWA (Installieren, Vollbild).
+- PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Wisch-Kalibrierung für freie Anordnungen (6.5, optional).
 
 ---
