@@ -75,6 +75,18 @@ export interface RaceSetup {
   laps: number;
 }
 
+export interface LobbyPlan {
+  ok: boolean;
+  reason: string;
+  /** Track of the race, if it can start. */
+  track: TrackDef | null;
+  /** Area of each device in the line, with the player id, for the preview. */
+  tiles: (TileRect & { player: string })[];
+  /** Chosen track and number of tracks that fit. */
+  variant: number;
+  variants: number;
+}
+
 export interface ResultRow {
   player: string;
   name: string;
@@ -92,6 +104,8 @@ export type ClientMessage =
   | { t: 'ping'; c: number }
   | { t: 'tile'; tile: number | null; rotation: Rotation; widthPx: number; heightPx: number; mmPerPx: number }
   | { t: 'template'; template: Template }
+  /** Host: show the next track that fits. */
+  | { t: 'track' }
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }
@@ -105,8 +119,8 @@ export type ServerMessage =
       phase: Phase;
       template: Template;
       players: PlayerInfo[];
-      /** Can the host start, and if not, why. */
-      plan: { ok: boolean; reason: string };
+      /** Can the host start, and if not, why. With the track for the preview. */
+      plan: LobbyPlan;
     }
   | ({ t: 'race' } & RaceSetup)
   | ({ t: 'input' } & InputChange)

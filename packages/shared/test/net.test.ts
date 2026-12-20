@@ -13,9 +13,16 @@ import {
   lineCore,
   lineLayout,
   lineTrack,
+  lineTracks,
+  MAX_CORNER_RADIUS_MM,
+  minLineHeight,
+  ROAD_GAP_MM,
+  roadWidth,
   RollbackSim,
   screenDirection,
+  step,
   TEST_TRACK,
+  TICK_RATE,
   TOLERANCE_TICKS,
   totalTurn,
   TrackGeometry,
@@ -226,8 +233,17 @@ describe('line layout', () => {
 });
 
 describe('line track', () => {
+  /** Centerline points with their distance along the track. */
+  const samples = (track: TrackDef) => {
+    const geo = new TrackGeometry(track);
+    const pts = geo.sampleOffsetLine(0, 3);
+    const total = track.segments.reduce((sum, seg) => sum + seg.length, 0);
+    return { pts, total, step: total / (pts.length - 1) };
+  };
+
   const check = (track: TrackDef, devices: DeviceSetup[], lanes: number): void => {
     expect(totalTurn(track)).toBeCloseTo(2 * Math.PI, 9);
+    expect(track.width).toBe(roadWidth(lanes));
     const geo = new TrackGeometry(track);
     expect(geo.endPose.x).toBeCloseTo(geo.segStartPose[0]!.x, 6);
     expect(geo.endPose.y).toBeCloseTo(geo.segStartPose[0]!.y, 6);
@@ -239,32 +255,137 @@ describe('line track', () => {
     expect(b.minY).toBeGreaterThanOrEqual(core.minY + EDGE_MARGIN_MM - 0.01);
     expect(b.maxY).toBeLessThanOrEqual(core.maxY - EDGE_MARGIN_MM + 0.01);
     expect(() => buildLanes(track, lanes)).not.toThrow();
+    // Two parts of the road that are far apart along the track do not touch.
+    const { pts, total, step } = samples(track);
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const along = Math.min((j - i) * step, total - (j - i) * step);
+        if (along < Math.PI * MAX_CORNER_RADIUS_MM + track.width) continue;
+        const dx = pts[i]!.x - pts[j]!.x;
+        const dy = pts[i]!.y - pts[j]!.y;
+        expect(Math.sqrt(dx * dx + dy * dy)).toBeGreaterThan(track.width + ROAD_GAP_MM - 0.5);
+      }
+    }
   };
 
-  it('makes a closed loop on the screens for 2 to 6 phones', () => {
+  it('makes closed tracks on the screens for 2 to 6 phones', () => {
     for (let n = 2; n <= 6; n++) {
       const devices = Array.from({ length: n }, (_, i) => portrait(i));
-      const plan = lineTrack(lineLayout(devices), n);
-      expect(plan.ok).toBe(true);
-      if (plan.ok) check(plan.track, devices, n);
+      const tracks = lineTracks(lineLayout(devices), n);
+      expect(tracks.length).toBeGreaterThan(0);
+      for (const t of tracks) check(t, devices, n);
     }
+  });
+
+  it('gives more and longer tracks for more phones and on big tablets', () => {
+    const phones = (n: number) => lineTracks(lineLayout(Array.from({ length: n }, (_, i) => portrait(i))), 2);
+    const len = (t: TrackDef) => t.segments.reduce((sum, seg) => sum + seg.length, 0);
+    expect(phones(2).length).toBe(1);
+    expect(phones(4).length).toBeGreaterThan(1);
+    expect(len(phones(4)[0]!)).toBeGreaterThan(len(phones(4)[phones(4).length - 1]!));
+    // Two tablets in portrait (820 x 1180 CSS px at 0.192 mm/px) have space for 4 rows.
+    const tablet = (tile: number): DeviceSetup => ({ tile, rotation: 0, widthPx: 820, heightPx: 1180, mmPerPx: 0.192 });
+    const devices = [tablet(0), tablet(1)];
+    const tracks = lineTracks(lineLayout(devices), 2);
+    expect(tracks.length).toBeGreaterThan(1);
+    for (const t of tracks) check(t, devices, 2);
+  });
+
+  it('makes the road narrower for fewer players', () => {
+    expect([2, 3, 4, 5, 6].map(roadWidth)).toEqual([20, 24, 28, 32, 36]);
   });
 
   it('visits each device of the line', () => {
     const devices = Array.from({ length: 5 }, (_, i) => portrait(i));
     const tiles = lineLayout(devices);
-    const plan = lineTrack(tiles, 5);
-    if (!plan.ok) throw new Error(plan.reason);
-    const pts = new TrackGeometry(plan.track).sampleOffsetLine(0, 5);
-    for (const t of tiles) {
-      expect(pts.some((p) => p.x > t.x && p.x < t.x + t.w)).toBe(true);
+    for (const track of lineTracks(tiles, 5)) {
+      const pts = new TrackGeometry(track).sampleOffsetLine(0, 5);
+      for (const t of tiles) {
+        expect(pts.some((p) => p.x > t.x && p.x < t.x + t.w)).toBe(true);
+      }
     }
     expect(boundsOf(tiles).maxX).toBeCloseTo(5 * 390 * 0.16, 9);
+  });
+
+  it('picks a variant and counts it around', () => {
+    const tiles = lineLayout(Array.from({ length: 4 }, (_, i) => portrait(i)));
+    const a = lineTrack(tiles, 4, 0);
+    const b = lineTrack(tiles, 4, a.ok ? a.variants : 0);
+    expect(a.ok && b.ok && a.track.id === b.track.id).toBe(true);
   });
 
   it('refuses a line with a landscape phone, because two roads do not fit', () => {
     const plan = lineTrack(lineLayout([portrait(0), landscape(1), portrait(2)]), 3);
     expect(plan.ok).toBe(false);
+    expect(!plan.ok && plan.lowTile).toBe(1);
+  });
+
+  it('fits three players on mixed phones and a tablet (a bug in the first M1 version)', () => {
+    const devs: DeviceSetup[] = [
+      { tile: 0, rotation: 0, widthPx: 360, heightPx: 680, mmPerPx: 0.16 },
+      { tile: 1, rotation: 0, widthPx: 820, heightPx: 1100, mmPerPx: 0.192 },
+      { tile: 2, rotation: 0, widthPx: 384, heightPx: 740, mmPerPx: 0.16 },
+    ];
+    expect(lineTrack(lineLayout(devs), 3).ok).toBe(true);
+  });
+
+  it('gives the smallest line height that the simple loop needs', () => {
+    for (let n = 2; n <= 6; n++) {
+      const h = minLineHeight(n);
+      const at = (mm: number) =>
+        lineTrack(lineLayout([0, 1, 2].map((tile) => ({ tile, rotation: 0 as const, widthPx: 360, heightPx: mm / 0.16, mmPerPx: 0.16 }))), n).ok;
+      expect(at(h + 0.5)).toBe(true);
+      expect(at(h - 0.5)).toBe(false);
+    }
+  });
+
+  it('gives all lanes the same length with the lane swap, on every track and for every player count', () => {
+    const setups: DeviceSetup[][] = [
+      [portrait(0), portrait(1)],
+      [portrait(0), portrait(1), portrait(2), portrait(3)],
+      [0, 1, 2, 3, 4, 5].map(portrait),
+      [0, 1].map((tile) => ({ tile, rotation: 0 as const, widthPx: 820, heightPx: 1180, mmPerPx: 0.192 })),
+    ];
+    let checked = 0;
+    for (const devs of setups) {
+      for (let n = 2; n <= 6; n++) {
+        for (const track of lineTracks(lineLayout(devs), n)) {
+          expect(track.laneSwap).toBeDefined();
+          const lanes = buildLanes(track, n);
+          const geo = new TrackGeometry(track);
+          for (const lane of lanes) {
+            expect(Math.abs(lane.length - lanes[0]!.length)).toBeLessThan(1e-9);
+            const mirror = lanes[lane.next]!;
+            expect(mirror.offset).toBeCloseTo(-lane.offset, 9);
+            // The end of the lap on this lane is the start of the next lap on the mirror lane.
+            const end = geo.lanePose(lane, lane.length - 1e-6);
+            const start = geo.lanePose(mirror, 0);
+            expect(Math.hypot(end.x - start.x, end.y - start.y)).toBeLessThan(1e-3);
+          }
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(20);
+  });
+
+  it('lets a car change to the mirror lane at each lap, and the lap times stay equal', () => {
+    const plan = lineTrack(lineLayout([0, 1, 2].map(portrait)), 3);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const ctx = createContext(plan.track, 3, { ...DEFAULT_PARAMS, grip: 1e9 });
+    const state = createWorld(ctx);
+    const lanesSeen = state.cars.map(() => new Set<number>());
+    for (let t = 0; t < 30 * TICK_RATE; t++) {
+      step(ctx, state, [true, true, true]);
+      state.cars.forEach((c, i) => lanesSeen[i]!.add(c.lane));
+    }
+    expect([...lanesSeen[0]!].sort()).toEqual([0, 2]);
+    expect([...lanesSeen[1]!]).toEqual([1]);
+    // Same input on all lanes: same laps and same lap times.
+    expect(state.cars[0]!.laps).toBeGreaterThan(3);
+    expect(state.cars.map((c) => c.laps)).toEqual([state.cars[0]!.laps, state.cars[0]!.laps, state.cars[0]!.laps]);
+    expect(state.cars.map((c) => c.bestLapTicks)).toEqual([state.cars[0]!.bestLapTicks, state.cars[0]!.bestLapTicks, state.cars[0]!.bestLapTicks]);
   });
 
   it('refuses a single phone', () => {

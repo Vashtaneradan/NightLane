@@ -120,7 +120,37 @@ describe('lobby', () => {
     room.message(b, { t: 'tile', tile: 1, ...phone, rotation: 1 });
     const plan = a.last('lobby')!.plan;
     expect(plan.ok).toBe(false);
-    expect(plan.reason).toMatch(/hochkant/);
+    expect(plan.reason).toMatch(/Am niedrigsten ist B\. Stell B hochkant/);
+  });
+
+  it('starts with three devices of mixed size (two phones and a tablet)', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    room.message(a, { t: 'tile', tile: 0, rotation: 0, widthPx: 360, heightPx: 680, mmPerPx: 0.16 });
+    room.message(b, { t: 'tile', tile: 1, rotation: 0, widthPx: 820, heightPx: 1100, mmPerPx: 0.192 });
+    room.message(c, { t: 'tile', tile: 2, rotation: 0, widthPx: 384, heightPx: 740, mmPerPx: 0.16 });
+    expect(a.last('lobby')!.plan.ok).toBe(true);
+  });
+
+  it('lets the host switch between the tracks that fit', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const tablet = { rotation: 0 as const, widthPx: 820, heightPx: 1180, mmPerPx: 0.192 };
+    room.message(a, { t: 'tile', tile: 0, ...tablet });
+    room.message(b, { t: 'tile', tile: 1, ...tablet });
+    const first = a.last('lobby')!.plan;
+    expect(first.variants).toBeGreaterThan(1);
+    room.message(b, { t: 'track' });
+    expect(a.last('lobby')!.plan.variant).toBe(0);
+    room.message(a, { t: 'track' });
+    const second = a.last('lobby')!.plan;
+    expect(second.variant).toBe(1);
+    expect(second.track!.id).not.toBe(first.track!.id);
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.track.id).toBe(second.track!.id);
   });
 
   it('saves the lobby for the hibernation', () => {
@@ -143,7 +173,7 @@ describe('race', () => {
     expect(race.tiles[1]!.x).toBeCloseTo(390 * 0.16, 9);
 
     // A device that follows only the messages of the server.
-    const ctx = createContext(race.track, 2, race.params);
+    const ctx = createContext(race.track, 2, race.params, race.laps);
     const device = new RollbackSim(ctx, createWorld(ctx));
     const tickAt = (t: number) => Math.floor(((t - race.startAt) * TICK_RATE) / 1000);
 

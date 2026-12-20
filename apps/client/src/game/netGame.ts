@@ -79,6 +79,7 @@ export class NetGame {
   /** Own inputs that the server has not confirmed yet: seq and tick. */
   private readonly unconfirmed = new Map<number, number>();
   private resyncAsked = 0;
+  private ended = false;
   private time = 0;
   private stats: NetStats = { fps: 0, tick: 0, offset: 0, rtt: 0, rollbacksPerSec: 0, hashOk: 0, hashBad: 0, resyncs: 0 };
   private rollbackWindow = { at: 0, count: 0 };
@@ -90,7 +91,7 @@ export class NetGame {
     private readonly setup: RaceSetup,
     you: string,
   ) {
-    this.ctx = createContext(setup.track, setup.cars.length, { ...setup.params });
+    this.ctx = createContext(setup.track, setup.cars.length, { ...setup.params }, setup.laps);
     this.sim = new RollbackSim(this.ctx, createWorld(this.ctx));
     this.geo = new TrackGeometry(setup.track);
     this.car = setup.cars.indexOf(you);
@@ -171,7 +172,7 @@ export class NetGame {
 
   /** The own input counts at once on this device and goes to the server (KONZEPT.md, section 3.3). */
   private setGas(on: boolean): void {
-    if (this.car < 0 || on === this.gas) return;
+    if (this.car < 0 || on === this.gas || this.ended) return;
     this.gas = on;
     // The tick of the input is the current server time, not the time of the last frame.
     const exact = this.exactTick();
@@ -197,6 +198,19 @@ export class NetGame {
       this.resyncAsked = 0;
       this.pendingHashes = this.pendingHashes.filter((h) => h.tick > msg.state.tick);
     }
+  }
+
+  /**
+   * The server ended the race. The cars roll out on this device only, with the
+   * gas off. Nothing goes to the server any more.
+   */
+  end(): void {
+    if (this.ended) return;
+    this.ended = true;
+    const tick = this.sim.tick + 1;
+    this.sim.state.cars.forEach((_, car) => {
+      this.sim.apply({ car, tick, gas: false, seq: -1 - car, n: Number.MAX_SAFE_INTEGER });
+    });
   }
 
   /** Apply an input. Other cars that move by the rollback get a short visual correction. */
@@ -275,9 +289,25 @@ export class NetGame {
       d += this.corrections[i] as number;
       return this.presenter.visual(c, i, d, alpha);
     });
+    this.renderer.setLabels(this.finishLabels());
     this.renderer.render(visuals, this.time, dt);
     this.updateStats();
     this.onHud?.(this.hud(exact));
+  }
+
+  /** Place and name of each car in the finish, in the order of the finish ticks. */
+  private finishLabels(): (string | null)[] {
+    const cars = this.sim.state.cars;
+    const done = cars
+      .map((c, i) => ({ i, tick: c.lapStartTick, in: c.laps >= this.setup.laps }))
+      .filter((c) => c.in)
+      .sort((a, b) => a.tick - b.tick || a.i - b.i);
+    const out: (string | null)[] = cars.map(() => null);
+    done.forEach((c, k) => {
+      const name = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[c.i])?.name ?? '';
+      out[c.i] = `${k + 1}. ${name}`.trim();
+    });
+    return out;
   }
 
   /** Current server time as a tick with fraction. Negative before the start. */

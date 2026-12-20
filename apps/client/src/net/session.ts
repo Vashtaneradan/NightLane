@@ -21,6 +21,11 @@ export interface SessionState {
   lobby: LobbyMessage | null;
   race: RaceSetup | null;
   result: ResultMessage | null;
+  /**
+   * The race is over, but the race view stays for a short time with a
+   * finish text over the track. Then the result shows.
+   */
+  finishing: boolean;
   error: string | null;
   /** Own tile choice (KONZEPT.md, section 6.2). */
   tile: number | null;
@@ -33,6 +38,8 @@ export interface SessionState {
 const PING_BURST = 20;
 const PING_BURST_MS = 50;
 const PING_MS = 1000;
+/** Time of the finish text over the track, before the result shows, in ms. */
+const FINISH_SHOW_MS = 4000;
 
 const NAME_KEY = 'nightlane.name';
 const MMPX_KEY = 'nightlane.mmPerPx';
@@ -57,6 +64,7 @@ export class Session {
   private angleAtChoice = orientationAngle();
   private sentSize: { w: number; h: number } | null = null;
   private needScreen = false;
+  private finishTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     code: string,
@@ -70,6 +78,7 @@ export class Session {
       lobby: null,
       race: null,
       result: null,
+      finishing: false,
       error: null,
       tile: null,
       rotation: 0,
@@ -96,6 +105,7 @@ export class Session {
   stop(): void {
     this.conn.close();
     if (this.pingTimer) clearTimeout(this.pingTimer);
+    this.endFinish();
     window.removeEventListener('resize', this.onResize);
   }
 
@@ -125,10 +135,24 @@ export class Session {
     this.sendTile();
   }
 
-  /** Turn the arrow "this side points up" by a quarter turn clockwise. */
+  /**
+   * Turn the arrow "this side points up" (KONZEPT.md, section 6.2).
+   * A phone must lie in portrait in "Eine Linie": in landscape it is too low
+   * for two roads. So on a phone the arrow only switches between the two
+   * portrait directions. Tablets and computers can use all four directions.
+   */
   rotate(): void {
-    this.state.rotation = ((this.state.rotation + 1) % 4) as Rotation;
+    const step = isPhone() ? 2 : 1;
+    this.state.rotation = ((this.fixRotation(this.state.rotation) + step) % 4) as Rotation;
     this.sendTile();
+  }
+
+  /** On a phone, the rotation that keeps the phone in portrait, nearest to r. */
+  private fixRotation(r: Rotation): Rotation {
+    if (!isPhone()) return r;
+    const landscapeView = window.innerWidth > window.innerHeight;
+    const portraitNeeds = landscapeView ? 1 : 0;
+    return (r % 2 === portraitNeeds ? r : (r + 1) % 4) as Rotation;
   }
 
   /**
@@ -142,6 +166,7 @@ export class Session {
   }
 
   private sendTile(): void {
+    this.state.rotation = this.fixRotation(this.state.rotation);
     this.angleAtChoice = orientationAngle();
     this.sentSize = { w: window.innerWidth, h: window.innerHeight };
     this.send({
@@ -162,6 +187,12 @@ export class Session {
     const flipped = w > h !== this.sentSize.w > this.sentSize.h;
     if (!flipped && (w !== this.sentSize.w || h !== this.sentSize.h)) this.sendTile();
   };
+
+  private endFinish(): void {
+    if (this.finishTimer) clearTimeout(this.finishTimer);
+    this.finishTimer = null;
+    this.state.finishing = false;
+  }
 
   // ------------------------------------------------------------- messages
 
@@ -188,19 +219,31 @@ export class Session {
           this.needScreen = false;
         }
         if (msg.phase === 'lobby') {
+          this.endFinish();
           this.state.race = null;
           this.state.result = null;
         }
         break;
       }
       case 'race':
+        this.endFinish();
         this.raceQueue = [];
         this.state.result = null;
         this.state.race = { ...msg };
         break;
       case 'result':
-        this.state.race = null;
         this.state.result = msg;
+        if (this.state.race && !this.state.finishing) {
+          // First the finish text over the track, then the result.
+          this.state.finishing = true;
+          this.finishTimer = setTimeout(() => {
+            this.finishTimer = null;
+            this.state.finishing = false;
+            this.state.race = null;
+          }, FINISH_SHOW_MS);
+        } else if (!this.state.finishing) {
+          this.state.race = null;
+        }
         break;
       case 'error':
         this.state.error = msg.message;
@@ -237,7 +280,26 @@ export function mmPerPx(): number {
   if (Number.isFinite(fromUrl) && fromUrl > 0.05 && fromUrl < 0.5) return fromUrl;
   const saved = Number.parseFloat(storage.get(MMPX_KEY) ?? '');
   if (Number.isFinite(saved) && saved > 0.05 && saved < 0.5) return saved;
+  return deviceMmPerPx();
+}
+
+/**
+ * First entries of the device table (KONZEPT.md, section 6.3). An iPad has
+ * larger CSS pixels than a phone: about 0.192 mm (iPad mini: 0.156 mm).
+ * All other devices use the default of 0.16 mm.
+ */
+function deviceMmPerPx(): number {
+  const ipad = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ipad) {
+    const short = Math.min(screen.width, screen.height);
+    return short <= 744 ? 0.156 : 0.192;
+  }
   return DEFAULT_MM_PER_PX;
+}
+
+/** A phone: a touch screen with a short side below 600 CSS pixels. */
+export function isPhone(): boolean {
+  return navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600;
 }
 
 /** Angle of the browser view in degrees, 0 to 359. */

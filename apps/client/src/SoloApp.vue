@@ -1,6 +1,16 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { DEFAULT_PARAMS, type PhysicsParams } from '@nightlane/shared';
+import {
+  DEFAULT_MM_PER_PX,
+  DEFAULT_PARAMS,
+  lineLayout,
+  lineTrack,
+  MAX_DEVICES,
+  type DeviceSetup,
+  type PhysicsParams,
+  type TileRect,
+  type TrackDef,
+} from '@nightlane/shared';
 import { Game, type HudState } from './game/game.ts';
 import DebugPanel from './ui/DebugPanel.vue';
 import Hud from './ui/Hud.vue';
@@ -11,12 +21,48 @@ import { clearParams, loadParams, saveParams } from './ui/params.ts';
  *   ?debug     debug mode with one car
  *   ?debug=N   debug mode with N cars (1 to 6), gas with the keys 1 to N
  *   ?scale=mm  track in real size (0.16 mm per CSS pixel), the camera follows car 1
+ *   ?devices=N virtual line of N phones (2 to 6) with the track of the multiplayer mode.
+ *              Also sets N cars when ?debug has no number. More options:
+ *              &px=390x844 viewport of each phone in CSS pixels (portrait)
+ *              &mm=0.16    mm per CSS pixel
+ *              &variant=K  track K of the tracks that fit (key V shows the next track)
  */
 const query = new URLSearchParams(window.location.search);
 const debug = query.has('debug');
 const requested = Number.parseInt(query.get('debug') ?? '', 10);
 const realScale = query.get('scale') === 'mm';
-const carCount = debug && Number.isFinite(requested) ? Math.min(6, Math.max(1, requested)) : 1;
+const deviceCount = Math.min(MAX_DEVICES, Math.max(0, Number.parseInt(query.get('devices') ?? '0', 10) || 0));
+const carCount = Math.min(
+  6,
+  Math.max(1, debug && Number.isFinite(requested) ? requested : deviceCount > 1 ? deviceCount : 1),
+);
+const variant = Math.max(0, Number.parseInt(query.get('variant') ?? '0', 10) || 0);
+
+/** Track and tiles of the virtual device line, or the reason why no track fits. */
+function virtualLine(): { track: TrackDef; tiles: TileRect[]; label: string } | { error: string } | null {
+  if (deviceCount < 2) return null;
+  const px = /^(\d+)x(\d+)$/.exec(query.get('px') ?? '');
+  const widthPx = px ? Number(px[1]) : 390;
+  const heightPx = px ? Number(px[2]) : 844;
+  const mmPerPx = Number.parseFloat(query.get('mm') ?? '') || DEFAULT_MM_PER_PX;
+  const devices: DeviceSetup[] = Array.from({ length: deviceCount }, (_, tile) => ({
+    tile,
+    rotation: 0,
+    widthPx,
+    heightPx,
+    mmPerPx,
+  }));
+  const tiles = lineLayout(devices);
+  const plan = lineTrack(tiles, carCount, variant);
+  if (!plan.ok) return { error: plan.reason };
+  const cm = Math.round(plan.track.segments.reduce((sum, s) => sum + s.length, 0) / 10);
+  return {
+    track: plan.track,
+    tiles,
+    label: `${deviceCount} Geräte · ${widthPx}×${heightPx} px · Strecke ${plan.variant + 1} von ${plan.variants} · ${cm} cm · V: nächste Strecke`,
+  };
+}
+const line = virtualLine();
 
 const host = ref<HTMLDivElement | null>(null);
 const hud = shallowRef<HudState | null>(null);
@@ -38,11 +84,24 @@ function onDefaults(): void {
 
 function onKey(e: KeyboardEvent): void {
   if (debug && e.code === 'KeyH' && !e.repeat) panelOpen.value = !panelOpen.value;
+  if (line && e.code === 'KeyV' && !e.repeat) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('variant', String(variant + 1));
+    window.location.href = url.toString();
+  }
 }
 
 onMounted(async () => {
   if (!host.value) return;
-  game = new Game({ carCount, debug, realScale, params: params.value });
+  if (line && 'error' in line) return;
+  game = new Game({
+    carCount,
+    debug,
+    realScale,
+    params: params.value,
+    track: line?.track,
+    devices: line?.tiles,
+  });
   game.onHud = (state) => {
     hud.value = state;
   };
@@ -58,6 +117,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="host" class="stage" />
+  <div v-if="line" class="line-info">{{ 'error' in line ? line.error : line.label }}</div>
   <Hud v-if="hud" :hud="hud" :debug="debug" />
   <DebugPanel
     v-if="debug && panelOpen && hud"
@@ -75,5 +135,18 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   touch-action: none;
+}
+
+.line-info {
+  position: fixed;
+  left: 50%;
+  bottom: 10px;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(5, 8, 15, 0.75);
+  color: #cbd5e1;
+  font: 12px system-ui, sans-serif;
+  pointer-events: none;
 }
 </style>

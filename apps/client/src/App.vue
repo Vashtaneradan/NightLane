@@ -3,11 +3,11 @@ import NetApp from './NetApp.vue';
 import SoloApp from './SoloApp.vue';
 
 /**
- * ?debug or ?solo: prototype M0 on one device, without a server.
+ * ?debug, ?solo or ?devices: prototype M0 on one device, without a server.
  * Otherwise: the game over many devices with lobby and room code.
  */
 const query = new URLSearchParams(window.location.search);
-const solo = query.has('debug') || query.has('solo');
+const solo = query.has('debug') || query.has('solo') || query.has('devices');
 </script>
 
 <template>

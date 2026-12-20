@@ -55,15 +55,28 @@ export interface SimContext {
   readonly lanes: readonly Lane[];
   /** Can change between ticks (tuning in the debug mode). */
   params: PhysicsParams;
+  /**
+   * Laps of the race. A car with this many laps is in the finish: it brakes
+   * hard and stops on its lane just after the finish line. 0 = no end (solo mode).
+   */
+  readonly finishLaps: number;
 }
+
+/** Deceleration of a car after the finish, in mm/s². From full speed it stops in about 6 cm. */
+export const FINISH_BRAKE = 15000;
 
 export type SimEvent =
   | { type: 'lap'; car: number; lapTicks: number; best: boolean }
   | { type: 'crash'; car: number; s: number; v: number }
   | { type: 'respawn'; car: number; s: number };
 
-export function createContext(track: TrackDef, laneCount: number, params: PhysicsParams = { ...DEFAULT_PARAMS }): SimContext {
-  return { track, lanes: buildLanes(track, laneCount), params };
+export function createContext(
+  track: TrackDef,
+  laneCount: number,
+  params: PhysicsParams = { ...DEFAULT_PARAMS },
+  finishLaps = 0,
+): SimContext {
+  return { track, lanes: buildLanes(track, laneCount), params, finishLaps };
 }
 
 export function createWorld(ctx: SimContext): WorldState {
@@ -105,7 +118,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
 
   for (let i = 0; i < state.cars.length; i++) {
     const car = state.cars[i] as CarState;
-    const lane = ctx.lanes[car.lane] as Lane;
+    let lane = ctx.lanes[car.lane] as Lane;
 
     if (car.crashTicksLeft > 0) {
       car.gas = false;
@@ -117,6 +130,17 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
         car.load = 0;
         events.push({ type: 'respawn', car: i, s: car.s });
       }
+      continue;
+    }
+
+    if (ctx.finishLaps > 0 && car.laps >= ctx.finishLaps) {
+      // In the finish: no more input, the car stops on its lane.
+      car.gas = false;
+      car.slip = 0;
+      car.load = 0;
+      car.v -= FINISH_BRAKE * DT;
+      if (car.v < 0) car.v = 0;
+      car.s += car.v * DT;
       continue;
     }
 
@@ -134,6 +158,11 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     if (car.s >= lane.length) {
       car.s -= lane.length;
       car.laps += 1;
+      // With a lane swap the car drives the next lap on the mirror lane (same length).
+      if (lane.next !== car.lane) {
+        car.lane = lane.next;
+        lane = ctx.lanes[car.lane] as Lane;
+      }
       const lapTicks = state.tick - car.lapStartTick;
       car.lapStartTick = state.tick;
       car.lastLapTicks = lapTicks;

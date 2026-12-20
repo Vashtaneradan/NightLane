@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { screenDirection, type PlayerInfo } from '@nightlane/shared';
-import { playerColor } from '../game/colors.ts';
+import { boundsOf, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
+import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 
 const props = defineProps<{ session: Session }>();
@@ -46,19 +46,39 @@ const westEdge = computed(() => EDGES[screenDirection(rotation.value, 3)]);
 const east = computed(() => line.value[position.value + 1] ?? null);
 const west = computed(() => (position.value > 0 ? (line.value[position.value - 1] ?? null) : null));
 
-/** Tiles of the template "Eine Linie": one for each connected device. */
-const tiles = computed(() =>
-  line.value.map((p, i) => {
-    const turned = p.rotation % 2 === 1;
-    const w = (turned ? p.heightPx : p.widthPx) * p.mmPerPx;
-    const h = (turned ? p.widthPx : p.heightPx) * p.mmPerPx;
-    return { index: i, player: p, w, h, chosen: p.tile === i, mine: p.id === st.you };
-  }),
-);
-const tileScale = computed(() => {
-  const totalW = tiles.value.reduce((sum, t) => sum + t.w, 0) || 1;
-  const maxH = Math.max(1, ...tiles.value.map((t) => t.h));
-  return Math.min(300 / totalW, 110 / maxH);
+/** Preview of the line: devices and track in world mm, seen from the host (KONZEPT.md, section 7.4). */
+const preview = computed(() => {
+  const plan = lobby.value?.plan;
+  if (!plan || plan.tiles.length === 0) return null;
+  const b = boundsOf(plan.tiles);
+  const pad = 4;
+  const tiles = plan.tiles.map((t) => {
+    const player = lobby.value?.players.find((p) => p.id === t.player) ?? null;
+    return { ...t, player, mine: t.player === st.you, chosen: player?.tile === t.tile };
+  });
+  let road = '';
+  let start: { x: number; y: number; angle: number } | null = null;
+  if (plan.track) {
+    const geo = new TrackGeometry(plan.track);
+    road = geo
+      .sampleOffsetLine(0, 3)
+      .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
+      .join(' ');
+    const s0 = geo.segStartPose[0];
+    if (s0) start = { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI };
+  }
+  const length = plan.track ? plan.track.segments.reduce((sum, seg) => sum + seg.length, 0) : 0;
+  return {
+    viewBox: `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`,
+    tiles,
+    road,
+    width: plan.track?.width ?? 0,
+    start,
+    length,
+    seams: plan.tiles.slice(1).map((t, i) => ({ x: t.x, i })),
+    // Text size in mm, from the narrowest device.
+    unit: Math.min(...plan.tiles.map((t) => t.w)) / 10,
+  };
 });
 
 function choose(index: number): void {
@@ -85,7 +105,9 @@ async function share(): Promise<void> {
   }
 }
 
-const formatLabel = computed(() => ((me.value?.rotation ?? 0) % 2 === 0 ? 'hochkant' : 'quer'));
+function nextTrack(): void {
+  props.session.send({ t: 'track' });
+}
 </script>
 
 <template>
@@ -95,12 +117,15 @@ const formatLabel = computed(() => ((me.value?.rotation ?? 0) % 2 === 0 ? 'hochk
       <span class="arrow">↑</span>
       <span class="label">diese Seite zeigt nach oben</span>
     </button>
-    <div v-if="east" class="edge neighbor" :class="eastEdge" :style="{ color: playerColor(east.color) }">
+    <!-- Both devices at one edge show the same color and letter, so it is clear which edges touch. -->
+    <div v-if="east" class="edge neighbor" :class="eastEdge" :style="{ color: seamColor(position) }">
       <span class="arrow">↑</span>
+      <span class="seam">{{ seamName(position) }}</span>
       <span class="label">{{ east.position! + 1 }} {{ east.name }}</span>
     </div>
-    <div v-if="west" class="edge neighbor" :class="westEdge" :style="{ color: playerColor(west.color) }">
+    <div v-if="west" class="edge neighbor" :class="westEdge" :style="{ color: seamColor(position - 1) }">
       <span class="arrow">↑</span>
+      <span class="seam">{{ seamName(position - 1) }}</span>
       <span class="label">{{ west.position! + 1 }} {{ west.name }}</span>
     </div>
 
@@ -116,25 +141,67 @@ const formatLabel = computed(() => ((me.value?.rotation ?? 0) % 2 === 0 ? 'hochk
         <div class="big" :style="{ color: playerColor(me.color) }">{{ position + 1 }}</div>
         <div>
           <div class="name">{{ me.name }}<span v-if="me.host" class="muted"> · Host</span></div>
-          <div class="muted">Kachel {{ position + 1 }} · {{ formatLabel }} · {{ me.tile === null ? 'nach Beitritt' : 'gewählt' }}</div>
+          <div class="muted">Kachel {{ position + 1 }} · {{ me.tile === null ? 'nach Beitritt' : 'gewählt' }}</div>
         </div>
       </div>
 
       <section>
         <h2>Vorlage „Eine Linie“</h2>
-        <p class="muted">Tippe auf die Kachel, an der dein Handy liegt. Der Pfeil am Rand muss zur Oberkante der Vorlage zeigen. Wenn nicht: auf den Pfeil tippen.</p>
-        <div class="tiles">
-          <button
-            v-for="t in tiles"
-            :key="t.player.id"
-            class="tile"
-            :class="{ mine: t.mine, chosen: t.chosen }"
-            :style="{ width: `${t.w * tileScale}px`, height: `${t.h * tileScale}px`, borderColor: playerColor(t.player.color), background: t.mine ? playerColor(t.player.color) + '33' : undefined }"
-            @click="choose(t.index)"
-          >
-            <span class="num">{{ t.index + 1 }}</span>
-            <span class="who" :style="{ color: playerColor(t.player.color) }">{{ t.player.name }}</span>
-          </button>
+        <p class="muted">
+          Leg die Handys hochkant nebeneinander und tippe auf die Kachel, an der dein Handy liegt. Der weiße Pfeil am Rand muss zur
+          Oberkante der Vorlage zeigen. Wenn nicht: auf den Pfeil tippen. Gleiche Farbe und gleicher Buchstabe zeigen, welche Kanten
+          aneinanderliegen.
+        </p>
+        <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
+          <g transform="scale(1 -1)">
+            <g v-for="t in preview.tiles" :key="t.tile" class="ptile" @click="choose(t.tile)">
+              <rect
+                :x="t.x + 0.6"
+                :y="t.y + 0.6"
+                :width="t.w - 1.2"
+                :height="t.h - 1.2"
+                rx="5"
+                :stroke="t.player ? playerColor(t.player.color) : '#8a97b4'"
+                :stroke-dasharray="t.chosen ? undefined : '4 3'"
+                :fill="t.mine && t.player ? playerColor(t.player.color) + '30' : '#0c1220'"
+              />
+            </g>
+            <path v-if="preview.road" :d="preview.road" class="road" :stroke-width="preview.width" />
+            <path v-if="preview.road" :d="preview.road" class="roadline" />
+            <rect
+              v-if="preview.start"
+              :x="preview.start.x - 1"
+              :y="preview.start.y - preview.width / 2"
+              width="2"
+              :height="preview.width"
+              fill="#e8eefc"
+              :transform="`rotate(${preview.start.angle} ${preview.start.x} ${preview.start.y})`"
+            />
+            <line
+              v-for="seam in preview.seams"
+              :key="seam.i"
+              :x1="seam.x"
+              :x2="seam.x"
+              :y1="-200"
+              :y2="200"
+              :stroke="seamColor(seam.i)"
+              stroke-width="1.2"
+              stroke-dasharray="3 3"
+            />
+          </g>
+          <g v-for="t in preview.tiles" :key="'n' + t.tile" class="plabel" @click="choose(t.tile)">
+            <text :x="t.x + t.w / 2" :y="-(t.y + t.h) + preview.unit * 3" class="num" :font-size="preview.unit * 2.4">{{ t.tile + 1 }}</text>
+            <text :x="t.x + t.w / 2" :y="-(t.y + t.h) + preview.unit * 4.6" class="who" :font-size="preview.unit * 1.3" :fill="t.player ? playerColor(t.player.color) : undefined">
+              {{ t.player?.name ?? '' }}
+            </text>
+          </g>
+          <text v-for="seam in preview.seams" :key="'s' + seam.i" :x="seam.x" :y="-preview.tiles[0]!.y - preview.unit" class="seamtext" :font-size="preview.unit * 2" :fill="seamColor(seam.i)">
+            {{ seamName(seam.i) }}
+          </text>
+        </svg>
+        <div v-if="lobby?.plan.track" class="trackinfo">
+          <span class="muted">Strecke {{ lobby.plan.variant + 1 }} von {{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
+          <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
         </div>
       </section>
 
@@ -206,43 +273,49 @@ h2 {
   font-size: 13px;
   margin: 0;
 }
-.tiles {
+.preview {
+  width: 100%;
+  max-height: 46vh;
+  margin-top: 10px;
+}
+.ptile,
+.plabel {
+  cursor: pointer;
+}
+.ptile rect {
+  stroke-width: 1.4;
+}
+.road {
+  fill: none;
+  stroke: #1b2333;
+  stroke-linejoin: round;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.roadline {
+  fill: none;
+  stroke: #8fa3c7;
+  stroke-width: 0.6;
+  stroke-dasharray: 3 3;
+  pointer-events: none;
+}
+.plabel .num {
+  font-weight: 800;
+  fill: #e8eefc;
+  text-anchor: middle;
+}
+.plabel .who {
+  text-anchor: middle;
+}
+.seamtext {
+  font-weight: 800;
+  text-anchor: middle;
+}
+.trackinfo {
   display: flex;
   align-items: center;
-  justify-content: center;
-  margin-top: 10px;
-  min-height: 120px;
-}
-.tile {
-  flex: none;
-  display: grid;
-  place-content: center;
-  gap: 2px;
-  padding: 0;
-  font: inherit;
-  color: var(--text);
-  background: #0c1220;
-  border: 2px dashed;
-  border-radius: 6px;
-  overflow: hidden;
-}
-.tile.chosen {
-  border-style: solid;
-}
-.tile.mine {
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.25);
-}
-.num {
-  font-size: 20px;
-  font-weight: 800;
-}
-.who {
-  font-size: 10px;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 0 2px;
+  justify-content: space-between;
+  gap: 8px;
 }
 .actions {
   display: grid;
@@ -301,6 +374,10 @@ button:disabled {
 }
 .edge.up {
   color: var(--text);
+}
+.edge .seam {
+  font-size: 20px;
+  font-weight: 800;
 }
 .edge.up .arrow {
   font-size: 38px;

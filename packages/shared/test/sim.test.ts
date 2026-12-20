@@ -6,6 +6,7 @@ import {
   crashTicks,
   carGrip,
   DEFAULT_PARAMS,
+  FINISH_BRAKE,
   laneGrip,
   segmentIndexAt,
   hashWorld,
@@ -75,6 +76,29 @@ describe('motor model', () => {
     run(ctx, state, TICK_RATE, () => false);
     expect(state.cars[0]!.v).toBeLessThan(fast * 0.1);
     expect(state.cars[0]!.v).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('finish', () => {
+  it('stops a car on its lane just after the finish line and keeps it there', () => {
+    const track = { id: 'oval', name: 'oval', width: 36, segments: [{ length: 1000, curvature: 0 }] };
+    const ctx = createContext(track, 1, { ...DEFAULT_PARAMS }, 2);
+    const state = createWorld(ctx);
+    const car = state.cars[0]!;
+    let ticks = 0;
+    while (car.laps < 2 && ticks < 60 * TICK_RATE) {
+      step(ctx, state, [true]);
+      ticks++;
+    }
+    expect(car.laps).toBe(2);
+    const finishTick = car.lapStartTick;
+    run(ctx, state, 3 * TICK_RATE, () => true);
+    expect(car.v).toBe(0);
+    expect(car.gas).toBe(false);
+    expect(car.laps).toBe(2);
+    expect(car.lapStartTick).toBe(finishTick);
+    expect(car.s).toBeGreaterThan(0);
+    expect(car.s).toBeLessThan(DEFAULT_PARAMS.maxSpeed ** 2 / (2 * FINISH_BRAKE) + 15);
   });
 });
 

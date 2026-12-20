@@ -31,6 +31,14 @@ export interface TrackDef {
    * The simulation never reads it.
    */
   readonly origin?: { readonly x: number; readonly y: number; readonly heading: number };
+  /**
+   * Lane swap (KONZEPT.md, sections 4.4 and 7.5): in the segments from..to
+   * (inclusive) each lane crosses to the mirror side of the road, so the inner
+   * lane becomes the outer lane. The zone must lie symmetric around the point
+   * where the track has made half of its total turn. Then all lanes have the
+   * same length. A car changes to the mirror lane at each lap.
+   */
+  readonly laneSwap?: { readonly from: number; readonly to: number };
 }
 
 export function straight(length: number): Segment {

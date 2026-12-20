@@ -12,6 +12,8 @@ import {
   TICK_RATE,
   TrackGeometry,
   type CarState,
+  type TileRect,
+  type TrackDef,
   type PhysicsParams,
   type SimContext,
   type SimEvent,
@@ -28,6 +30,10 @@ export interface GameOptions {
   /** Show the track in real mm (0.16 mm per CSS pixel), the camera follows car 1. */
   realScale: boolean;
   params?: PhysicsParams | undefined;
+  /** Track to drive. Default: the test track. */
+  track?: TrackDef | undefined;
+  /** Virtual devices to show as outlines on the track (debug view of the device line). */
+  devices?: readonly TileRect[] | undefined;
 }
 
 export interface CarHud {
@@ -73,7 +79,7 @@ const SLIDER_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 
 export class Game {
   readonly ctx: SimContext;
   private state: WorldState;
-  private readonly geo = new TrackGeometry(TEST_TRACK);
+  private readonly geo: TrackGeometry;
   private readonly renderer: Renderer;
   private readonly bots: number[];
   private prevDist: number[] = [];
@@ -95,9 +101,14 @@ export class Game {
   onHud: ((hud: HudState) => void) | null = null;
 
   constructor(private readonly options: GameOptions) {
-    this.ctx = createContext(TEST_TRACK, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) });
+    const track = options.track ?? TEST_TRACK;
+    this.geo = new TrackGeometry(track);
+    this.ctx = createContext(track, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) });
     this.state = createWorld(this.ctx);
-    this.renderer = new Renderer(this.geo, this.ctx.lanes, { view: options.realScale ? 'follow' : 'fit' });
+    this.renderer = new Renderer(this.geo, this.ctx.lanes, {
+      view: options.realScale ? 'follow' : 'fit',
+      devices: options.devices,
+    });
     this.presenter = new CarPresenter(this.ctx, this.geo);
     // Each bot drives with a slightly different safety margin.
     this.bots = this.ctx.lanes.map((_, i) => 0.8 + ((i * 37) % 17) / 100);

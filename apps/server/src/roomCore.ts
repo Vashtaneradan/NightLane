@@ -61,6 +61,8 @@ export interface RoomData {
   players: Player[];
   joinCounter: number;
   raceCounter: number;
+  /** Track that the host chose, as index in the tracks that fit (lineTracks). */
+  trackVariant?: number;
 }
 
 interface Race {
@@ -150,6 +152,12 @@ export class RoomCore {
         // M1 has only the template "Eine Linie". "Zwei Linien" follows in M3.
         if (p.host && msg.template === 'line') this.data.template = msg.template;
         this.changed();
+        break;
+      case 'track':
+        if (p.host && !this.race) {
+          this.data.trackVariant = (this.data.trackVariant ?? 0) + 1;
+          this.changed();
+        }
         break;
       case 'start':
         if (!p.host) conn.send({ t: 'error', message: 'Nur der Host kann starten.' });
@@ -289,7 +297,20 @@ export class RoomCore {
 
   private plan(lineup = this.lineup()): TrackPlan {
     if (lineup.length === 0) return { ok: false, reason: 'Noch kein Gerät verbunden.' };
-    return lineTrack(lineLayout(this.devices(lineup)), lineup.length);
+    const plan = lineTrack(lineLayout(this.devices(lineup)), lineup.length, this.data.trackVariant ?? 0);
+    if (!plan.ok && plan.lowTile !== undefined) {
+      const low = lineup[plan.lowTile];
+      if (low) {
+        const flat = low.rotation % 2 === 0 ? low.widthPx > low.heightPx : low.heightPx > low.widthPx;
+        const tip = flat
+          ? `Stell ${low.name} hochkant.`
+          : 'Tipp: Adressleiste ausblenden (Seite etwas nach oben wischen) oder mit weniger Geräten fahren.';
+        return { ...plan, reason: `${plan.reason} Am niedrigsten ist ${low.name}. ${tip}` };
+      }
+    }
+    // Keep the index in range, so the next step goes to the next track.
+    if (plan.ok) this.data.trackVariant = plan.variant;
+    return plan;
   }
 
   private freeColor(): number {
@@ -332,7 +353,7 @@ export class RoomCore {
       startAt: this.env.now() + COUNTDOWN_MS,
       laps: RACE_LAPS,
     };
-    const ctx = createContext(plan.track, lineup.length, params);
+    const ctx = createContext(plan.track, lineup.length, params, RACE_LAPS);
     this.race = {
       setup,
       sim: new AuthoritySim(ctx, createWorld(ctx)),
@@ -422,7 +443,14 @@ export class RoomCore {
         mmPerPx: p.mmPerPx,
         position: order.get(p.id) ?? null,
       })),
-      plan: plan.ok ? { ok: true, reason: '' } : { ok: false, reason: plan.reason },
+      plan: {
+        ok: plan.ok,
+        reason: plan.ok ? '' : plan.reason,
+        track: plan.ok ? plan.track : null,
+        tiles: lineLayout(this.devices(lineup)).map((t) => ({ ...t, player: (lineup[t.tile] as Player).id })),
+        variant: plan.ok ? plan.variant : 0,
+        variants: plan.ok ? plan.variants : 0,
+      },
     });
     this.env.persist(this.data);
   }

@@ -7,7 +7,7 @@ const props = defineProps<{ initialCode: string }>();
 const emit = defineEmits<{ enter: [code: string, name: string] }>();
 
 const name = ref(savedName());
-const code = ref(props.initialCode.toUpperCase());
+const code = ref(normalizeCode(props.initialCode));
 const busy = ref(false);
 const error = ref('');
 
@@ -26,8 +26,27 @@ async function create(): Promise<void> {
   }
 }
 
+/**
+ * Room codes have no case: the field shows each letter in upper case at once.
+ * Not v-model, because v-model on Android waits for the end of a word from the
+ * keyboard, and the keyboard can change a word or add a space.
+ */
+function onCode(e: Event): void {
+  const input = e.target as HTMLInputElement;
+  const clean = normalizeCode(input.value);
+  code.value = clean;
+  if (input.value !== clean) input.value = clean;
+}
+
+function normalizeCode(raw: string): string {
+  return raw
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .slice(0, 4);
+}
+
 async function join(): Promise<void> {
-  const c = code.value.trim().toUpperCase();
+  const c = normalizeCode(code.value);
   if (c.length !== 4) {
     error.value = 'Der Raumcode hat 4 Zeichen.';
     return;
@@ -59,7 +78,17 @@ async function join(): Promise<void> {
     </label>
 
     <form class="join" @submit.prevent="join">
-      <input v-model="code" class="code" maxlength="4" autocapitalize="characters" autocomplete="off" placeholder="CODE" />
+      <input
+        :value="code"
+        class="code"
+        maxlength="4"
+        autocapitalize="characters"
+        autocomplete="off"
+        autocorrect="off"
+        spellcheck="false"
+        placeholder="CODE"
+        @input="onCode"
+      />
       <button :disabled="busy" type="submit">Beitreten</button>
     </form>
 
