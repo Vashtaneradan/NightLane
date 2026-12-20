@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: sechs Fahrzeugformen, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -125,7 +125,7 @@ nightlane/
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| C → S | `join` | Name, Farbe, Reconnect-Token |
+| C → S | `join` | Name, Farbe, Fahrzeug, Reconnect-Token |
 | C → S | `ping` | Client-Zeit |
 | C → S | `input` | Gas an/aus, Tick |
 | C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
@@ -165,6 +165,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 - Rückmeldung beim Rutschen: Das Auto **wackelt**, die **Reifen quietschen**, auf Android vibriert das Handy kurz.
 - Ist die Anzeige voll, **fliegt das Auto tangential raus**. Die Flugbahn läuft auch über andere Bildschirme, es ist also für alle sichtbar.
 - Nach **etwa 1,5 s** steht das Auto wieder **an der Stelle des Abflugs** in seiner Spur, mit Geschwindigkeit 0.
+- **Fahrhilfe (adaptive Haftung):** Die Haftgrenze beginnt für alle bei **1300 mm/s²**. Jeder Abflug hebt die Haftgrenze dieses Spielers um 25 mm/s², höchstens bis **1400 mm/s²**. Jede Runde ohne Abflug senkt sie wieder um 25 mm/s², bis zurück auf 1300 mm/s². Wer oft rausfliegt, hängt also etwas fester in der Spur. Wer wieder sauber fährt, verliert die Hilfe nach und nach. Die Hilfe ist Teil der Simulation und darum auf allen Geräten gleich. Im Debug-Panel sind Höchstwert, Schritt pro Abflug und Schritt pro Runde einstellbar. Höchstwert 0 schaltet die Hilfe ab.
 
 ```
               Kurve
@@ -185,7 +186,8 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 
 ### 4.4 Innen- und Außenspur, versetzter Start
 
-- Die Spur mit seitlichem Abstand `d` von der Mittellinie hat die Krümmung **κ_d = κ / (1 − d·κ)**. Innen ist die Kurve also enger und damit kritischer.
+- Die Spur mit seitlichem Abstand `d` von der Mittellinie hat die Krümmung **κ_d = κ / (1 − d·κ)**. Innen ist die Kurve also enger und ohne Ausgleich kritischer.
+- **Spurausgleich der Haftung:** Ohne Ausgleich fliegt man innen deutlich früher raus als außen. Im Prototyp M0 war der Unterschied zu groß. Darum wächst die Haftgrenze einer Spur mit ihrer Krümmung: **Haftgrenze_d = Haftgrenze · κ_d / κ = Haftgrenze / (1 − d·κ)**. Damit ist `v² · κ_d / Haftgrenze_d` auf allen Spuren gleich, und alle Spuren haben dieselbe Kurvengeschwindigkeit. Weil das Auto innen kürzer in der Kurve ist, füllt sich die Rutschanzeige dort um denselben Faktor schneller. So rutscht man in derselben Kurve auf jeder Spur gleich stark. Ein Regler `laneBalance` (0 bis 1) mischt zwischen echter Physik (0) und vollem Ausgleich (1). Standard ist 1. Die Spuren bleiben verschieden lang, das gleicht der versetzte Start aus.
 - Innen ist die Spur aber kürzer. Für eine geschlossene Runde ohne Selbstüberschneidung gilt: Die Gesamtdrehung ist immer 360°. Daraus folgt:
 
   **Längenunterschied zwischen zwei Spuren = 2π · Abstand der Spuren**
@@ -228,7 +230,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 ```
 
 1. **Raum erstellen:** Der Host erstellt einen Raum und bekommt einen kurzen **Raumcode** und einen **QR-Code**.
-2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name und Farbe**.
+2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
 3. **Handys auflegen und verbinden:** Der Host wählt eine Vorlage, jede Person tippt ihre Kachel an (Abschnitt 6).
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). **Wer zu früh drückt, wird 1 s gesperrt.**
@@ -530,7 +532,7 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 
 ### 8.1 Leitidee: Miniaturstadt bei Nacht
 
-NightLane spielt **nachts in einer Miniaturstadt, von oben gesehen**. Die Strecke ist eine Straße, die sich durch dunkle Häuserblocks, Dächer und Parks windet. Die Autos sind die hellsten Dinge im Bild: Sie haben **Scheinwerferkegel** und ziehen **Lichtspuren** in ihrer Spielerfarbe hinter sich her.
+NightLane spielt **nachts in einer Miniaturstadt, von oben gesehen**. Die Strecke ist eine Straße, die sich durch dunkle Häuserblocks, Dächer und Parks windet. Die Fahrzeuge sind die hellsten Dinge im Bild: Sie haben **Scheinwerferkegel** und ziehen **Lichtspuren** in ihrer Spielerfarbe hinter sich her. Statt klassischer Autos fahren flache **Gleiter**, die knapp über der Straße schweben (siehe 8.8).
 
 Der Stil ist **minimalistisch**: wenige Farben, klare flache Formen, keine Texturen und kaum Details. Licht ist das einzige, was „glänzt“. Die Stadt bleibt im Hintergrund und lenkt nicht von der Strecke ab.
 
@@ -556,7 +558,7 @@ Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber ei
 | **Hintergrund** | Häuserblocks als flache, dunkle Rechtecke in zwei bis drei Blau-Grau-Tönen, Parks als etwas grünere Flächen. Keine Texturen, keine Fensterdetails, nur hier und da ein einzelner warmer Lichtpunkt. Alles in Welt-mm, also nahtlos über alle Displays. Der Generator füllt die Fläche neben der Strecke automatisch mit Blocks. |
 | **Fahrbahn** | Eine einheitlich dunkle Fläche, etwas heller als die Blocks. Spuren durch feine, gestrichelte Linien getrennt, Ränder als dünne helle Linie. |
 | **Kurven** | Am Außenrand enger Kurven eine Reihe kleiner Punkte, die kurz aufleuchten, wenn ein Scheinwerfer darüberstreicht. |
-| **Autos** | Abgerundete Rechtecke (ca. 10 × 5 mm) in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und zwei kleinen roten **Rücklichtern**. Startnummer nur in Lobby und Ergebnis, nicht auf dem Auto. |
+| **Fahrzeuge** | Sechs verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
 | **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
 | **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
 | **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
@@ -599,6 +601,51 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 Ein dunkles Design spart auf OLED-Displays Akku. Gleichzeitig muss die Strecke auch bei Tageslicht gut sichtbar sein. Darum: Fahrbahn und Bordsteine nicht zu dunkel, Autos und Lichtspuren mit hohem Kontrast, und in der Lobby der Hinweis, die Displayhelligkeit hochzudrehen.
 
+
+### 8.8 Fahrzeuge: sechs Gleiter
+
+Statt eines einzigen Autos gibt es **bis zu sechs verschiedene Fahrzeuge**. Es sind keine klassischen Autos, sondern flache **Gleiter**, die knapp über der Straße schweben. Das passt zur Nachtstadt und zu den Lichtspuren.
+
+**Inspiration und Abgrenzung:** Die Stimmung erinnert an Rennszenen aus Science-Fiction-Filmen: schnelle, schwebende Renner mit leuchtendem Antrieb. NightLane übernimmt nur dieses Genre-Gefühl. Alle Formen sind eigene Entwürfe. Es werden keine Fahrzeuge aus Filmen oder Spielen nachgebildet, und es gibt keine Namen aus Filmen.
+
+**Gemeinsame Regeln:**
+
+- **Gleiche Physik für alle.** Die Form ist reine Optik. Alle Fahrzeuge fahren, rutschen und fliegen gleich. So bleibt das Rennen fair.
+- **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen.
+- **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), ein dunkleres Cockpit, keine Texturen.
+- **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen in der Spielerfarbe. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt.
+- **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
+- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit ihrer Beitrittsnummer.
+
+**Die sechs Formen:**
+
+| Nr. | Name | Form |
+|---|---|---|
+| 1 | **Pfeil** | Schmales Dreieck mit spitzer Nase, ein Antrieb in der Mitte. Der Allrounder. |
+| 2 | **Rochen** | Breiter, flacher Flügel mit runden Kanten, Cockpit vorne in der Mitte. Wirkt ruhig und schwer. |
+| 3 | **Zwilling** | Zwei schmale Rümpfe nebeneinander, in der Mitte durch einen Steg mit dem Cockpit verbunden. Zwei Antriebe. |
+| 4 | **Nadel** | Langer, sehr schmaler Körper mit zwei kleinen Finnen hinten. Langer Antriebsstreifen. |
+| 5 | **Ring** | Cockpit in einem offenen Ring, der vorne und hinten leuchtet. Die ungewöhnlichste Form. |
+| 6 | **Keil** | Kantiger, breiter Keil, hinten gerade abgeschnitten, zwei breite Antriebe. Wirkt kräftig. |
+
+Skizzen in der Draufsicht, Fahrtrichtung nach rechts (`▓` = Cockpit, `≡` = Antrieb):
+
+```
+  1 Pfeil         2 Rochen        3 Zwilling
+
+   ≡\               .---.          ≡====>
+   ≡▓▓>           ≡(  ▓  )           ▓
+   ≡/               '---'          ≡====>
+
+  4 Nadel         5 Ring          6 Keil
+
+                    .-.            ≡▐▓▓\
+  ≡<---▓--->      ≡( ▓ )           ≡▐▓▓/
+                    '-'
+```
+
+Die Skizzen zeigen nur die Grundidee. Die genaue Gestaltung folgt in M4. Dort wird jede Form als PixiJS-Grafik mit wenigen Flächen gezeichnet und auf dem Handy in Originalgröße geprüft, ob alle sechs gut zu unterscheiden sind.
+
 ---
 
 ## 9. Besonderheiten bei iOS und Android
@@ -635,7 +682,7 @@ Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Di
 | **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
 | **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
 | **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, PWA, Wake Lock, Brücke, Spurtausch, Tests auf echten Geräten | 4–6 PT |
+| **M4** | Sound, Haptik, Effekte, sechs Fahrzeugformen, PWA, Wake Lock, Brücke, Spurtausch, Tests auf echten Geräten | 4–6 PT |
 | M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
 
 M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.
