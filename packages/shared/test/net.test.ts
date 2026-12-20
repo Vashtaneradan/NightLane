@@ -6,6 +6,7 @@ import {
   ClockSync,
   createContext,
   createWorld,
+  DEFAULT_BEZEL_MM,
   DEFAULT_PARAMS,
   EDGE_MARGIN_MM,
   hashWorld,
@@ -20,6 +21,7 @@ import {
   roadWidth,
   RollbackSim,
   screenDirection,
+  seamsOf,
   step,
   TEST_TRACK,
   TICK_RATE,
@@ -224,14 +226,28 @@ describe('state hash', () => {
 });
 
 describe('line layout', () => {
-  it('puts the devices side by side without gaps, on one centerline', () => {
+  it('puts the devices side by side with their frames between the screens, on one centerline', () => {
     const tiles = lineLayout([portrait(1), landscape(2), portrait(0)]);
+    const gap = 2 * DEFAULT_BEZEL_MM;
     expect(tiles.map((t) => t.tile)).toEqual([0, 1, 2]);
-    expect(tiles[0]!.x).toBe(0);
-    expect(tiles[1]!.x).toBeCloseTo(tiles[0]!.w, 9);
-    expect(tiles[2]!.x).toBeCloseTo(tiles[1]!.x + tiles[1]!.w, 9);
+    expect(tiles[0]!.x).toBe(DEFAULT_BEZEL_MM);
+    expect(tiles[1]!.x).toBeCloseTo(tiles[0]!.x + tiles[0]!.w + gap, 9);
+    expect(tiles[2]!.x).toBeCloseTo(tiles[1]!.x + tiles[1]!.w + gap, 9);
     expect(tiles[2]!.w).toBeCloseTo(844 * 0.16, 9);
     for (const t of tiles) expect(t.y + t.h / 2).toBeCloseTo(0, 9);
+    // The seams are in the middle of the gaps, where the devices touch.
+    expect(seamsOf(tiles).map((s) => s.x1)).toEqual([tiles[1]!.x - DEFAULT_BEZEL_MM, tiles[2]!.x - DEFAULT_BEZEL_MM]);
+  });
+
+  it('uses the frame of each device and the browser bars', () => {
+    const tiles = lineLayout([
+      { ...portrait(0), bezelMm: 9.5, chromeMm: 20 },
+      { ...portrait(1), bezelMm: 0 },
+    ]);
+    expect(tiles[0]!.frameX).toBe(9.5);
+    expect(tiles[0]!.frameY).toBe(19.5);
+    expect(tiles[1]!.x - (tiles[0]!.x + tiles[0]!.w)).toBeCloseTo(9.5, 9);
+    expect(seamsOf(tiles)).toHaveLength(1);
   });
 
   it('gives the screen direction of a world direction', () => {
@@ -314,7 +330,7 @@ describe('line track', () => {
         expect(pts.some((p) => p.x > t.x && p.x < t.x + t.w)).toBe(true);
       }
     }
-    expect(boundsOf(tiles).maxX).toBeCloseTo(5 * 390 * 0.16, 9);
+    expect(boundsOf(tiles).maxX).toBeCloseTo(5 * 390 * 0.16 + 9 * DEFAULT_BEZEL_MM, 9);
   });
 
   it('picks a variant and counts it around', () => {

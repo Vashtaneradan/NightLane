@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
+  DEFAULT_BEZEL_MM,
   DEFAULT_MM_PER_PX,
+  MAX_BEZEL_MM,
   DEFAULT_PARAMS,
   layoutFor,
   planTrack,
@@ -28,6 +30,7 @@ import { clearParams, loadParams, saveParams } from './ui/params.ts';
  *              &mm=0.16    mm per CSS pixel
  *              &variant=K  track K of the tracks that fit (key V shows the next track)
  *              &template=two  template "Zwei Linien" instead of "Eine Linie"
+ *              &gap=5      gap between two screens in mm (the frames of both devices)
  */
 const query = new URLSearchParams(window.location.search);
 const debug = query.has('debug');
@@ -39,6 +42,9 @@ const carCount = Math.min(
   Math.max(1, debug && Number.isFinite(requested) ? requested : deviceCount > 1 ? deviceCount : 1),
 );
 const variant = Math.max(0, Number.parseInt(query.get('variant') ?? '0', 10) || 0);
+const gapParam = Number.parseFloat(query.get('gap') ?? '');
+/** Gap between two virtual screens in mm: the frames of both devices (KONZEPT.md, section 6.4). */
+const gapMm = Number.isFinite(gapParam) && gapParam >= 0 && gapParam <= 2 * MAX_BEZEL_MM ? gapParam : 2 * DEFAULT_BEZEL_MM;
 const vehicles = (query.get('gleiter') ?? '')
   .split(',')
   .map((n) => Number.parseInt(n, 10) - 1)
@@ -57,6 +63,7 @@ function virtualLine(): { track: TrackDef; tiles: TileRect[]; label: string } | 
     widthPx,
     heightPx,
     mmPerPx,
+    bezelMm: gapMm / 2,
   }));
   const template = query.get('template') === 'two' ? 'twoLines' : 'line';
   const tiles = layoutFor(template, devices);
@@ -66,7 +73,7 @@ function virtualLine(): { track: TrackDef; tiles: TileRect[]; label: string } | 
   return {
     track: plan.track,
     tiles,
-    label: `${deviceCount} Geräte · ${widthPx}×${heightPx} px · Strecke ${plan.variant + 1} von ${plan.variants} · ${cm} cm · V: nächste Strecke`,
+    label: `${deviceCount} Geräte · ${widthPx}×${heightPx} px · Abstand ${gapMm} mm · Strecke ${plan.variant + 1} von ${plan.variants} · ${cm} cm · V: nächste Strecke`,
   };
 }
 const line = virtualLine();
@@ -87,6 +94,13 @@ function onDefaults(): void {
   params.value = { ...DEFAULT_PARAMS };
   game?.setParams(params.value);
   clearParams();
+}
+
+/** New gap between the virtual devices: the page loads again with the new layout and track. */
+function onGap(mm: number): void {
+  const url = new URL(window.location.href);
+  url.searchParams.set('gap', String(mm));
+  window.location.href = url.toString();
 }
 
 function onKey(e: KeyboardEvent): void {
@@ -131,7 +145,9 @@ onBeforeUnmount(() => {
     v-if="debug && panelOpen && hud"
     :hud="hud"
     :params="params"
+    :gap="line ? gapMm : null"
     @param="onParam"
+    @gap="onGap"
     @defaults="onDefaults"
     @restart="game?.reset()"
     @close="panelOpen = false"

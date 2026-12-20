@@ -11,7 +11,7 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Rollback** auf jedem Gerät: die eigene Eingabe wirkt sofort, späte fremde Eingaben rechnen die letzten Ticks neu.
 - **Server ist verbindlich:** er nimmt Eingaben bis 100 ms zu spät an, schickt regelmäßig einen Hash seines Zustands und bei einer Abweichung einen Snapshot. Die Physikwerte sind Teil des Hashs.
 - **Vorlagen „Eine Linie“ und „Zwei Linien“** (der Host wählt in der Lobby) mit Kachelwahl und Kontrollanzeige mit Kachelnummer und Pfeilen zu den Nachbarn. Der Pfeil „diese Seite zeigt nach oben“ ist zurzeit zurückgestellt: Alle Geräte liegen aufrecht.
-- **Strecke** als Runde über alle Geräte, ohne Lücke an den Kanten. Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
+- **Strecke** als Runde über alle Geräte. Zwischen zwei Displays rechnet das Spiel mit dem Gehäuserand (Handy 2,5 mm, iPad 9,5 mm, `?bezel=` ändert den Wert). Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
 - Beitreten per Raumcode, Link oder QR-Code in der Lobby.
 - **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve, Pfütze.
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.

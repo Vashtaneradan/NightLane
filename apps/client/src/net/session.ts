@@ -1,7 +1,11 @@
 import { reactive } from 'vue';
 import {
   ClockSync,
+  DEFAULT_BEZEL_MM,
   DEFAULT_MM_PER_PX,
+  IPAD_BEZEL_MM,
+  MAX_BEZEL_MM,
+  MAX_CHROME_MM,
   isVehicle,
   MAX_NAME_LENGTH,
   type ClientMessage,
@@ -192,6 +196,7 @@ export class Session {
       widthPx: this.sentSize.w,
       heightPx: this.sentSize.h,
       mmPerPx: mmPerPx(),
+      ...deviceFrame(),
     });
   }
 
@@ -300,13 +305,34 @@ export function mmPerPx(): number {
 }
 
 /**
+ * Frame around the display and the height of the browser bars, in mm
+ * (KONZEPT.md, section 6.4). ?bezel=4 sets the frame. An iPad has a wider
+ * frame than a phone. The browser bars are the part of the screen that the
+ * viewport does not use (status bar, address bar). In full screen it is 0.
+ */
+export function deviceFrame(): { bezelMm: number; chromeMm: number } {
+  const fromUrl = Number.parseFloat(new URLSearchParams(location.search).get('bezel') ?? '');
+  const bezelMm = Number.isFinite(fromUrl) && fromUrl >= 0 && fromUrl <= MAX_BEZEL_MM ? fromUrl : isIpad() ? IPAD_BEZEL_MM : DEFAULT_BEZEL_MM;
+  let chromeMm = 0;
+  if (navigator.maxTouchPoints > 0) {
+    const screenLong = Math.max(screen.width, screen.height);
+    const viewLong = Math.max(window.innerWidth, window.innerHeight);
+    chromeMm = Math.min(MAX_CHROME_MM, Math.max(0, screenLong - viewLong) * mmPerPx());
+  }
+  return { bezelMm, chromeMm: Math.round(chromeMm * 10) / 10 };
+}
+
+function isIpad(): boolean {
+  return /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+}
+
+/**
  * First entries of the device table (KONZEPT.md, section 6.3). An iPad has
  * larger CSS pixels than a phone: about 0.192 mm (iPad mini: 0.156 mm).
  * All other devices use the default of 0.16 mm.
  */
 function deviceMmPerPx(): number {
-  const ipad = /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-  if (ipad) {
+  if (isIpad()) {
     const short = Math.min(screen.width, screen.height);
     return short <= 744 ? 0.156 : 0.192;
   }

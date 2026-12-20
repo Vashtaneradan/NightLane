@@ -1,4 +1,4 @@
-import { boundsOf, seamsOf, type Box, type Seam, type Template, type TileRect } from '../layout/layout.ts';
+import { boundsOf, cellsOf, seamsOf, type Box, type Seam, type Template, type TileRect } from '../layout/layout.ts';
 import {
   boxTracks,
   lineTrack,
@@ -73,12 +73,14 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eig
     out.push(track);
   };
 
-  const core = commonBox(tiles);
-  if (core && tiles.every((t) => overlap(t.x, t.x + t.w, core.minX, core.maxX) >= MIN_LINK_MM)) {
+  // Screens with the gaps between neighbors: the road may cross a gap.
+  const seams = seamsOf(tiles);
+  const cells = cellsOf(tiles, seams);
+  const core = commonBox(cells);
+  if (core && cells.every((t) => overlap(t.x, t.x + t.w, core.minX, core.maxX) >= MIN_LINK_MM)) {
     for (const track of boxTracks(core, tiles, laneCount, `two-${tiles.length}`, 'Zwei Linien', eights)) add(track);
   }
 
-  const seams = seamsOf(tiles);
   const links = seams.filter((s) => seamLength(s) >= MIN_LINK_MM);
   for (let mask = 1; mask < 1 << links.length; mask++) {
     const chosen = links.filter((_, i) => (mask & (1 << i)) !== 0);
@@ -87,7 +89,7 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eig
       const raw = outline(tiles, seams, chosen, width / 2 + EDGE_MARGIN_MM, r);
       const polygon = raw && removeSteps(raw, 2 * r);
       if (!polygon) continue;
-      const track = outlineTrack(polygon, r, tiles, width, laneCount);
+      const track = outlineTrack(polygon, r, tiles, cells, width, laneCount);
       if (track) {
         add({ ...track, id: `two-${tiles.length}-o${mask}-r${r}` });
         break;
@@ -176,7 +178,8 @@ interface Point {
  * outline (an empty box, a hole, or two boxes that touch only at a corner).
  *
  * A box keeps margin to a free screen edge, and r to an edge that touches a
- * device without a link, so the road can turn there.
+ * device without a link, so the road can turn there. At a link the box goes
+ * over the gap to the edge of the device, where the box of the neighbor starts.
  */
 function outline(tiles: readonly TileRect[], seams: readonly Seam[], links: readonly Seam[], margin: number, r: number): Point[] | null {
   const boxes: Box[] = [];
@@ -189,10 +192,11 @@ function outline(tiles: readonly TileRect[], seams: readonly Seam[], links: read
       const linked = links.includes(s);
       inset[side] = linked ? 0 : Math.max(inset[side] as number, margin, r);
     }
-    // A linked side goes to the edge, also when another seam on that side has no link.
+    // A linked side goes over the gap to the edge of the device, also when another seam on that side has no link.
+    const frame = [t.frameX ?? 0, t.frameY ?? 0, t.frameX ?? 0, t.frameY ?? 0];
     for (const s of links) {
-      if (s.a === t.tile) inset[toSide(s.dir)] = 0;
-      if (s.b === t.tile) inset[toSide((s.dir + 2) % 4)] = 0;
+      if (s.a === t.tile) inset[toSide(s.dir)] = -(frame[toSide(s.dir)] as number);
+      if (s.b === t.tile) inset[toSide((s.dir + 2) % 4)] = -(frame[toSide((s.dir + 2) % 4)] as number);
     }
     const box = {
       minX: t.x + (inset[2] as number),
@@ -339,7 +343,14 @@ function direction(a: Point, b: Point): number {
  * edge is too short for its corners, when two parts of the road come too near,
  * or when no lane crossings fit.
  */
-function outlineTrack(polygon: readonly Point[], r: number, tiles: readonly TileRect[], width: number, laneCount: number): TrackDef | null {
+function outlineTrack(
+  polygon: readonly Point[],
+  r: number,
+  tiles: readonly TileRect[],
+  cells: readonly TileRect[],
+  width: number,
+  laneCount: number,
+): TrackDef | null {
   const n = polygon.length;
   if (n < 4) return null;
   const edges = polygon.map((a, i) => {
@@ -420,7 +431,7 @@ function outlineTrack(polygon: readonly Point[], r: number, tiles: readonly Tile
       laneSwaps: shape.swaps,
       origin: { x: e.a.x + d.x * a, y: e.a.y + d.y * a, heading: (e.dir * Math.PI) / 2 },
     };
-    return roadClear(track, e.dir, clear, tiles) ? track : null;
+    return roadClear(track, e.dir, clear, tiles, cells) ? track : null;
   }
   return null;
 }
@@ -449,9 +460,10 @@ function edgeDistance(p: Edge, q: Edge): number {
 /**
  * Check the centerline with points about every 4 mm: two points that are far
  * apart along the road must keep the road gap, and the road must be on a
- * screen. Only for tracks with straights and quarter curves along the axes.
+ * screen or in a gap between two devices (cells). Only for tracks with
+ * straights and quarter curves along the axes.
  */
-function roadClear(track: TrackDef, startDir: number, clear: number, tiles: readonly TileRect[]): boolean {
+function roadClear(track: TrackDef, startDir: number, clear: number, tiles: readonly TileRect[], cells: readonly TileRect[]): boolean {
   const points: { x: number; y: number; s: number }[] = [];
   let x = track.origin?.x ?? 0;
   let y = track.origin?.y ?? 0;
@@ -485,7 +497,7 @@ function roadClear(track: TrackDef, startDir: number, clear: number, tiles: read
   const total = s;
   // The road and a small margin are on a screen: the point and four points at half the road width plus 2 mm.
   const reach = track.width / 2 + 2;
-  const onScreen = (px: number, py: number) => tiles.some((t) => px >= t.x && px <= t.x + t.w && py >= t.y && py <= t.y + t.h);
+  const onScreen = (px: number, py: number) => cells.some((t) => px >= t.x && px <= t.x + t.w && py >= t.y && py <= t.y + t.h);
   for (const p of points) {
     if (!onScreen(p.x, p.y) || !onScreen(p.x + reach, p.y) || !onScreen(p.x - reach, p.y) || !onScreen(p.x, p.y + reach) || !onScreen(p.x, p.y - reach)) {
       return false;
