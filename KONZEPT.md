@@ -208,7 +208,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
   - Warum nicht die Acht? Sie gleicht auch exakt aus, braucht aber eine Kreuzung mit 60–90° und Platz für zwei schräge Fahrbahnen. In „Eine Linie“ (Höhe oft nur 100–120 mm) passt das kaum, und die Serpentinen-Varianten gingen verloren. Zwei Kreuzungen auf Geraden passen in jede Form.
   - Die Kreuzungen liegen auf zwei Geraden mit 180° Drehung dazwischen, jeweils in deren Mitte, nie im ersten Stück nach dem Start. Eine Kreuzung ist 2,5-mal so lang wie der seitliche Weg der äußersten Spur (mindestens 24 mm), so schneiden sich die Spuren in der Mitte mit etwa 30° zu einem klaren X. Sind die Geraden zu kurz, nimmt der Generator kleinere Kurven (bis zum Mindestradius).
   - In der Kreuzung wechselt die Spur mit einer weichen S-Kurve (smoothstep) zur anderen Seite. Für die Simulation zählt pro Abschnitt der mittlere Abstand der Spur, berechnet nur mit `+ − * /`.
-  - Zusammenstöße in den Kreuzungen gibt es noch nicht, die Autos fahren durcheinander hindurch. Sie sind dort erlaubt und kommen mit der Kreuzung (M3).
+  - **Zusammenstoß in den Kreuzungen (seit M1-Test):** Berühren sich zwei Autos in derselben Kreuzung (Abstand entlang der Mittellinie unter 10 mm und seitlich unter 5 mm, also Autogröße 10 × 5 mm), fliegen beide raus. Die Simulation prüft das nach jedem Tick für alle Paare, nur mit `+ − * /`, erst alle Paare finden, dann alle Abflüge setzen. So ist das Ergebnis auf allen Geräten gleich. Beide Autos kommen direkt hinter der Kreuzung zurück, damit ein stehendes Auto nicht in der Kreuzung bleibt. Die Fahrhilfe wächst bei einem Zusammenstoß nicht. Fahren zwei Autos gleich schnell, treffen sie sich nicht: Die Kurven vor der Kreuzung versetzen benachbarte Spuren um mindestens rund 19 mm. Nur wer genau gleichzeitig in die Kreuzung fährt, kracht.
 
 ```
    Startbereich (Draufsicht, Fahrtrichtung →)
@@ -555,7 +555,7 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Steilkurve | höhere Haftgrenze | gering | M3 |
 | Rutschige Stelle | niedrigere Haftgrenze | gering | M3 |
 | Brücke | Kreuzung ohne Zusammenstoß | mittel | M4 |
-| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich | mittel | M1 (ohne Zusammenstoß), Zusammenstoß M3 |
+| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | M1 |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | später |
 
 ---
@@ -682,7 +682,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 | Thema | Lösung |
 |---|---|
 | **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** empfehlen (Manifest mit `display: fullscreen` bzw. `standalone`). Android: Fullscreen API beim ersten Tippen. |
-| **Display anlassen** | **Wake Lock API**. Als Ausweichlösung ein **stummes Video in Schleife**. |
+| **Display anlassen** | **Wake Lock API**, seit M1 von der Lobby bis zum Ergebnis. Nach dem Wechsel in den Hintergrund und bei jedem Tippen wird sie neu angefordert. Sie gibt es nur mit HTTPS (oder localhost): Für den Test im WLAN gibt es `pnpm dev:https` mit selbst signiertem Zertifikat. Als Ausweichlösung später ein **stummes Video in Schleife**. |
 | **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
 | **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
@@ -712,7 +712,7 @@ Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Di
 | **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
 | **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
 | **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, Fahrzeugwahl in der Lobby, PWA, Wake Lock, Brücke, Tests auf echten Geräten | 4–6 PT |
+| **M4** | Sound, Haptik, Effekte, Fahrzeugwahl in der Lobby, PWA, Brücke, Tests auf echten Geräten | 4–6 PT |
 | M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
 
 M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.
