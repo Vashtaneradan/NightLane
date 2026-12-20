@@ -38,6 +38,8 @@ Danach `http://localhost:5173/` öffnen. Vom Handy aus geht es über die Netzwer
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren.
 
+`?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
+
 | Taste | Wirkung |
 |---|---|
 | 1–6 | Gas für Auto 1–6 |

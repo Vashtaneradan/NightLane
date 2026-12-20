@@ -26,6 +26,8 @@ import { Renderer, type CarVisual } from './renderer.ts';
 export interface GameOptions {
   carCount: number;
   debug: boolean;
+  /** Show the track in real mm (0.16 mm per CSS pixel), the camera follows car 1. */
+  realScale: boolean;
   params?: PhysicsParams | undefined;
 }
 
@@ -60,6 +62,14 @@ export interface HudState {
 const FLIGHT_DECAY = 3;
 const SPARK_TIME = 0.35;
 const RESPAWN_BLINK = 0.45;
+/** Distance between two points of the light trail along the lane, in mm. */
+const TRAIL_STEP = 2.5;
+/** Distance from the car center to the rear, in mm. */
+const CAR_REAR = 4.5;
+/** Slip level for the warning vibration (KONZEPT.md, section 4.2). */
+const SLIP_WARN = 0.5;
+/** Keys that change a focused slider in the debug panel. */
+const SLIDER_KEYS = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 /**
  * Runs the simulation with a fixed tick, reads the input and gives the
@@ -77,6 +87,9 @@ export class Game {
   private hash = '';
   private flashes: ({ text: string; best: boolean; until: number } | null)[] = [];
   private sparked: boolean[] = [];
+  /** Lane distance of the last light trail point of each car. */
+  private trailDist: number[] = [];
+  private slipWarned = false;
 
   private pointers = new Set<number>();
   private keys: boolean[] = [];
@@ -91,7 +104,7 @@ export class Game {
   constructor(private readonly options: GameOptions) {
     this.ctx = createContext(TEST_TRACK, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) });
     this.state = createWorld(this.ctx);
-    this.renderer = new Renderer(this.geo, this.ctx.lanes);
+    this.renderer = new Renderer(this.geo, this.ctx.lanes, { realScale: options.realScale });
     // Each bot drives with a slightly different safety margin.
     this.bots = this.ctx.lanes.map((_, i) => 0.8 + ((i * 37) % 17) / 100);
     this.reset();
@@ -123,6 +136,9 @@ export class Game {
     this.prevDist = this.state.cars.map(() => 0);
     this.flashes = this.state.cars.map(() => null);
     this.sparked = this.state.cars.map(() => false);
+    this.trailDist = this.state.cars.map(() => Number.NaN);
+    this.slipWarned = false;
+    this.renderer.reset();
     this.accumulator = 0;
     this.hash = hashWorld(this.state);
     // The clock starts with the first gas input.
@@ -163,7 +179,8 @@ export class Game {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.target instanceof HTMLInputElement) return;
+    // A focused slider keeps its own keys. All other keys still drive the cars.
+    if (e.target instanceof HTMLInputElement && SLIDER_KEYS.has(e.code)) return;
     const car = this.keyToCar(e);
     if (car >= 0) {
       this.keys[car] = true;
@@ -236,6 +253,7 @@ export class Game {
       if (this.state.tick % 30 === 0) this.hash = hashWorld(this.state);
     }
     if (steps === 24) this.accumulator = 0;
+    this.warnSlip();
 
     const alpha = this.accumulator / DT;
     this.renderer.render(
@@ -252,9 +270,35 @@ export class Game {
         this.flashes[e.car] = { text: formatTime(e.lapTicks / TICK_RATE), best: e.best, until: this.time + 1.6 };
       } else if (e.type === 'crash') {
         this.sparked[e.car] = false;
-        if (e.car === 0 && 'vibrate' in navigator) navigator.vibrate?.(60);
+        if (e.car === 0) vibrate(60);
       }
     }
+  }
+
+  /** Short vibration when car 1 starts to slip, before the crash. Android only. */
+  private warnSlip(): void {
+    const car = this.state.cars[0];
+    if (!car) return;
+    if (!this.slipWarned && car.slip >= SLIP_WARN && car.crashTicksLeft === 0) {
+      this.slipWarned = true;
+      vibrate(25);
+    } else if (this.slipWarned && car.slip < SLIP_WARN * 0.6) {
+      this.slipWarned = false;
+    }
+  }
+
+  /** Light trail points along the lane since the last frame, so the trail follows the curves at each frame rate. */
+  private trailPoints(lane: Lane, i: number, d: number): { x: number; y: number }[] {
+    const last = this.trailDist[i] ?? Number.NaN;
+    const points: { x: number; y: number }[] = [];
+    let from = Number.isNaN(last) || d < last || d - last > 80 ? d - TRAIL_STEP : last;
+    from = Math.floor(from / TRAIL_STEP) * TRAIL_STEP;
+    for (let x = from + TRAIL_STEP; x <= d; x += TRAIL_STEP) {
+      const p = this.geo.lanePose(lane, x - CAR_REAR);
+      points.push({ x: p.x, y: p.y });
+      this.trailDist[i] = x;
+    }
+    return points;
   }
 
   /** Position and look of a car in this frame, including the flight after a crash. */
@@ -267,7 +311,15 @@ export class Game {
       const prev = this.prevDist[i] ?? now;
       // No interpolation over a jump (respawn or reset).
       const d = Math.abs(now - prev) < 50 ? prev + (now - prev) * alpha : now;
-      return { pose: this.geo.lanePose(lane, d), alpha: 1, slip: car.slip, gas: car.gas, braking, trail: true };
+      return {
+        pose: this.geo.lanePose(lane, d),
+        alpha: 1,
+        slip: car.slip,
+        gas: car.gas,
+        braking,
+        trail: true,
+        trailPoints: this.trailPoints(lane, i, d),
+      };
     }
 
     const total = crashTicks(this.ctx.params);
@@ -278,7 +330,8 @@ export class Game {
     // In the last moment before the respawn, the car blinks at the crash point.
     if (remaining < RESPAWN_BLINK) {
       const on = Math.floor(t * 14) % 2 === 0;
-      return { pose: start, alpha: on ? 0.9 : 0.15, slip: 0, gas: false, braking: false, trail: false };
+      this.trailDist[i] = distance(this.ctx, car) - TRAIL_STEP;
+      return { pose: start, alpha: on ? 0.9 : 0.15, slip: 0, gas: false, braking: false, trail: false, trailPoints: [] };
     }
 
     // The car flies out on the tangent and spins (KONZEPT.md, section 4.2 and 8.3).
@@ -296,7 +349,9 @@ export class Game {
       sparks = { x: pose.x, y: pose.y };
     }
     const fade = Math.min(1, Math.max(0, (remaining - RESPAWN_BLINK) / 0.3));
-    return { pose, alpha: fade, slip: 0.6, gas: false, braking: false, trail: fade > 0.5, sparks };
+    // During the flight one trail point per frame is sufficient.
+    const rear = { x: pose.x - CAR_REAR * Math.cos(pose.heading), y: pose.y - CAR_REAR * Math.sin(pose.heading) };
+    return { pose, alpha: fade, slip: 0.6, gas: false, braking: false, trail: fade > 0.5, trailPoints: [rear], sparks };
   }
 
   private hud(): HudState {
@@ -333,6 +388,11 @@ export class Game {
   snapshot(): WorldState {
     return cloneWorld(this.state);
   }
+}
+
+function vibrate(ms: number): void {
+  // iOS Safari has no Vibration API (KONZEPT.md, section 9).
+  if ('vibrate' in navigator) navigator.vibrate(ms);
 }
 
 export function formatTime(seconds: number): string {

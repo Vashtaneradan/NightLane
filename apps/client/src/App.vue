@@ -10,10 +10,12 @@ import { clearParams, loadParams, saveParams } from './ui/params.ts';
  * URL options:
  *   ?debug     debug mode with one car
  *   ?debug=N   debug mode with N cars (1 to 6), gas with the keys 1 to N
+ *   ?scale=mm  track in real size (0.16 mm per CSS pixel), the camera follows car 1
  */
 const query = new URLSearchParams(window.location.search);
 const debug = query.has('debug');
 const requested = Number.parseInt(query.get('debug') ?? '', 10);
+const realScale = query.get('scale') === 'mm';
 const carCount = debug && Number.isFinite(requested) ? Math.min(6, Math.max(1, requested)) : 1;
 
 const host = ref<HTMLDivElement | null>(null);
@@ -40,7 +42,7 @@ function onKey(e: KeyboardEvent): void {
 
 onMounted(async () => {
   if (!host.value) return;
-  game = new Game({ carCount, debug, params: params.value });
+  game = new Game({ carCount, debug, realScale, params: params.value });
   game.onHud = (state) => {
     hud.value = state;
   };

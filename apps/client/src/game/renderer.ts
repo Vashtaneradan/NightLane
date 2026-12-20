@@ -15,6 +15,8 @@ export interface CarVisual {
   braking: boolean;
   /** False when the car leaves no light trail in this frame (blinking before the respawn). */
   trail: boolean;
+  /** New points of the light trail since the last frame, oldest first. */
+  trailPoints: readonly { x: number; y: number }[];
   /** Spark burst in this frame, at this position. */
   sparks?: { x: number; y: number } | undefined;
 }
@@ -56,6 +58,19 @@ interface Spark {
 
 const TRAIL_LIFE_GAS = 0.6;
 const TRAIL_LIFE_IDLE = 0.35;
+/** Trail points in one stroke call. Fewer calls keep the frame rate up on phones. */
+const TRAIL_RUN = 6;
+
+/**
+ * Typical size of a CSS pixel on a phone (KONZEPT.md, section 6.3).
+ * Used for ?scale=mm, to see the track in real size.
+ */
+export const MM_PER_CSS_PX = 0.16;
+
+export interface RendererOptions {
+  /** Show the world in real mm and let the camera follow car 1. */
+  realScale: boolean;
+}
 
 function hex(color: string): number {
   return Number.parseInt(color.slice(1), 16);
@@ -76,12 +91,16 @@ export class Renderer {
   private readonly rnd = mulberry32(99);
   private readonly bounds: Bounds;
   private scale = 1;
+  private camera: { x: number; y: number } | null = null;
 
   constructor(
     private readonly geo: TrackGeometry,
     private readonly lanes: readonly Lane[],
+    private readonly options: RendererOptions = { realScale: false },
   ) {
     this.bounds = geo.bounds(12);
+    // The glow does not need full resolution.
+    this.blur.resolution = 0.5;
   }
 
   async init(host: HTMLElement): Promise<void> {
@@ -131,6 +150,16 @@ export class Renderer {
     this.app.renderer.on('resize', () => this.layout());
   }
 
+  /** Remove light trails and sparks, for example after a restart. */
+  reset(): void {
+    for (const car of this.cars) {
+      car.trail = [];
+      car.trailOpen = false;
+    }
+    this.sparks.length = 0;
+    this.camera = null;
+  }
+
   destroy(): void {
     this.app.destroy(true, { children: true });
   }
@@ -142,6 +171,14 @@ export class Renderer {
   private layout(): void {
     const w = this.app.screen.width;
     const h = this.app.screen.height;
+    this.root.position.set(w / 2, h / 2);
+    if (this.options.realScale) {
+      this.scale = 1 / MM_PER_CSS_PX;
+      this.root.scale.set(this.scale, -this.scale);
+      this.root.rotation = 0;
+      this.blur.strength = Math.max(2, this.scale * 1.6);
+      return;
+    }
     const bw = this.bounds.maxX - this.bounds.minX;
     const bh = this.bounds.maxY - this.bounds.minY;
     const flat = Math.min(w / bw, h / bh);
@@ -149,7 +186,6 @@ export class Renderer {
     const rotate = turned > flat * 1.05;
     this.scale = rotate ? turned : flat;
     this.root.pivot.set((this.bounds.minX + this.bounds.maxX) / 2, (this.bounds.minY + this.bounds.maxY) / 2);
-    this.root.position.set(w / 2, h / 2);
     // The world uses y up (math convention). The screen uses y down.
     this.root.scale.set(this.scale, -this.scale);
     this.root.rotation = rotate ? -Math.PI / 2 : 0;
@@ -297,20 +333,18 @@ export class Renderer {
         }
         car.tail.alpha = v.braking ? 1 : 0.55;
 
-        if (v.trail) {
-          const rear = { x: x - 4.5 * Math.cos(v.pose.heading), y: y - 4.5 * Math.sin(v.pose.heading) };
-          const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 : 0;
-          car.trail.push({
-            x: rear.x - fray * Math.sin(v.pose.heading),
-            y: rear.y + fray * Math.cos(v.pose.heading),
-            t: time,
-            gas: v.gas,
-            gap: !car.trailOpen,
-          });
-        }
         this.lightCurveDots(x, y, v.pose.heading);
       }
-      car.trailOpen = visible && v.trail;
+
+      if (visible && v.trail) {
+        for (const p of v.trailPoints) {
+          const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 : 0;
+          car.trail.push({ x: p.x + fray, y: p.y - fray, t: time, gas: v.gas, gap: !car.trailOpen });
+          car.trailOpen = true;
+        }
+      } else {
+        car.trailOpen = false;
+      }
 
       if (v.sparks) this.spawnSparks(v.sparks.x, v.sparks.y);
       this.drawTrail(car, time);
@@ -318,30 +352,51 @@ export class Renderer {
 
     this.updateDots(dt);
     this.updateSparks(dt);
+    if (this.options.realScale) this.follow(visuals[0]?.pose ?? null, dt);
   }
 
+  /** In real size the camera follows car 1, a little ahead of it. */
+  private follow(pose: Pose | null, dt: number): void {
+    if (!pose) return;
+    const target = { x: pose.x + 25 * Math.cos(pose.heading), y: pose.y + 25 * Math.sin(pose.heading) };
+    if (!this.camera) this.camera = target;
+    const k = Math.min(1, dt * 3);
+    this.camera.x += (target.x - this.camera.x) * k;
+    this.camera.y += (target.y - this.camera.y) * k;
+    this.root.pivot.set(this.camera.x, this.camera.y);
+  }
+
+  /** Draw the trail in short runs of points, each run with one stroke call. */
   private drawTrail(car: CarSprite, time: number): void {
     while (car.trail.length > 0 && time - (car.trail[0] as TrailPoint).t > TRAIL_LIFE_GAS) car.trail.shift();
-    for (let k = 1; k < car.trail.length; k++) {
-      const a = car.trail[k - 1] as TrailPoint;
-      const b = car.trail[k] as TrailPoint;
-      if (b.gap) continue;
-      const life = b.gas ? TRAIL_LIFE_GAS : TRAIL_LIFE_IDLE;
-      const fade = 1 - (time - b.t) / life;
-      if (fade <= 0) continue;
-      const strength = b.gas ? 1 : 0.6;
-      this.trailLayer.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
-        width: 0.6 + 1.4 * fade,
-        color: car.color,
-        alpha: fade * 0.9 * strength,
-        cap: 'round',
-      });
-      this.glowTrail.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
-        width: 3 + 2 * fade,
-        color: car.color,
-        alpha: fade * 0.5 * strength,
-        cap: 'round',
-      });
+    let k = 1;
+    while (k < car.trail.length) {
+      const first = car.trail[k - 1] as TrailPoint;
+      let end = k;
+      while (end < car.trail.length && end - k < TRAIL_RUN && !(car.trail[end] as TrailPoint).gap) end++;
+      if (end === k) {
+        // The point at k starts a new part of the trail (respawn or restart).
+        k++;
+        continue;
+      }
+      const mid = car.trail[Math.min(car.trail.length - 1, (k + end) >> 1)] as TrailPoint;
+      const life = mid.gas ? TRAIL_LIFE_GAS : TRAIL_LIFE_IDLE;
+      const fade = 1 - (time - mid.t) / life;
+      if (fade > 0) {
+        const strength = mid.gas ? 1 : 0.6;
+        for (const [g, width, alpha] of [
+          [this.trailLayer, 0.6 + 1.4 * fade, fade * 0.9 * strength],
+          [this.glowTrail, 3 + 2 * fade, fade * 0.5 * strength],
+        ] as const) {
+          g.moveTo(first.x, first.y);
+          for (let i = k; i < end; i++) {
+            const p = car.trail[i] as TrailPoint;
+            g.lineTo(p.x, p.y);
+          }
+          g.stroke({ width, color: car.color, alpha, cap: 'round', join: 'round' });
+        }
+      }
+      k = end;
     }
   }
 

@@ -9,12 +9,13 @@ import { describe, expect, it } from 'vitest';
  */
 const SRC = join(import.meta.dirname, '../src');
 
-const simFiles = [
-  ...readdirSync(join(SRC, 'sim')).map((f) => join(SRC, 'sim', f)),
-  join(SRC, 'track/track.ts'),
-  join(SRC, 'track/lane.ts'),
-  join(SRC, 'track/testTrack.ts'),
-];
+/** Files that are not part of the simulation. geometry.ts is for display only. */
+const EXCLUDED = new Set(['index.ts', 'track/geometry.ts']);
+
+const simFiles = (readdirSync(SRC, { recursive: true }) as string[])
+  .map((f) => f.split('\\').join('/'))
+  .filter((f) => f.endsWith('.ts') && !EXCLUDED.has(f))
+  .map((f) => join(SRC, f));
 
 const forbidden: [RegExp, string][] = [
   [/Math\.(sin|cos|tan|asin|acos|atan|atan2|sinh|cosh|tanh|asinh|acosh|atanh|exp|expm1|log|log2|log10|log1p|pow|hypot|cbrt|random)\b/, 'inexact or random Math function'],
@@ -24,6 +25,10 @@ const forbidden: [RegExp, string][] = [
 ];
 
 describe('simulation source', () => {
+  it('finds the simulation files', () => {
+    expect(simFiles.length).toBeGreaterThanOrEqual(6);
+  });
+
   for (const file of simFiles) {
     it(`${file.slice(SRC.length + 1)} uses only deterministic operations`, () => {
       const code = readFileSync(file, 'utf8')

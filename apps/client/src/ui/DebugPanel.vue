@@ -36,13 +36,19 @@ async function copy(): Promise<void> {
   setTimeout(() => (copied.value = false), 1500);
 }
 
+/** Give the keyboard back to the game after a slider or button is used. */
+function releaseFocus(): void {
+  const el = document.activeElement;
+  if (el instanceof HTMLElement && el.closest('.panel')) el.blur();
+}
+
 function changed(key: keyof PhysicsParams): boolean {
   return props.params[key] !== DEFAULT_PARAMS[key];
 }
 </script>
 
 <template>
-  <aside class="panel" @pointerdown.stop>
+  <aside class="panel" @pointerdown.stop @pointerup="releaseFocus" @change="releaseFocus">
     <header>
       <strong>Debug</strong>
       <button class="x" title="Schließen (H)" @click="emit('close')">✕</button>
