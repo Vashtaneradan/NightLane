@@ -40,6 +40,12 @@ export interface PhysicsParams {
   slipDrain: number;
   /** Time from crash to respawn, in seconds. */
   crashTime: number;
+  /** A damaged glider has this part of its top speed (KONZEPT.md, section 8.9). */
+  damageSpeed: number;
+  /** A damaged glider has this part of its grip. */
+  damageGrip: number;
+  /** Laps without a crash that repair a damaged glider. */
+  repairLaps: number;
 }
 
 export const DEFAULT_PARAMS: Readonly<PhysicsParams> = Object.freeze({
@@ -55,6 +61,9 @@ export const DEFAULT_PARAMS: Readonly<PhysicsParams> = Object.freeze({
   slipFill: 5,
   slipDrain: 2,
   crashTime: 1.5,
+  damageSpeed: 0.9,
+  damageGrip: 0.9,
+  repairLaps: 2,
 });
 
 /** Description of each parameter, for the debug panel. */
@@ -71,4 +80,7 @@ export const PARAM_INFO: Record<keyof PhysicsParams, { label: string; min: numbe
   slipFill: { label: 'Rutschen füllt (1/s)', min: 0.5, max: 30, step: 0.1 },
   slipDrain: { label: 'Rutschen leert (1/s)', min: 0, max: 10, step: 0.05 },
   crashTime: { label: 'Abflug-Pause (s)', min: 0.3, max: 4, step: 0.05 },
+  damageSpeed: { label: 'Angeschlagen: Tempo (×)', min: 0.5, max: 1, step: 0.01 },
+  damageGrip: { label: 'Angeschlagen: Grip (×)', min: 0.5, max: 1, step: 0.01 },
+  repairLaps: { label: 'Reparatur nach Runden', min: 1, max: 5, step: 1 },
 };

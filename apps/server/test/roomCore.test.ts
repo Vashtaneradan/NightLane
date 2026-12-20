@@ -3,6 +3,7 @@ import {
   createContext,
   createWorld,
   DEFAULT_BEZEL_MM,
+  GLIDER_STATS,
   RollbackSim,
   TICK_RATE,
   type ServerMessage,
@@ -236,6 +237,33 @@ describe('lobby', () => {
     expect(none.plan.track!.crossing).toBeUndefined();
   });
 
+  it('gives each car the properties of its glider, until the host switches them off', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 0, ...phone });
+    room.message(b, { t: 'tile', tile: 1, ...phone });
+    room.message(b, { t: 'vehicle', vehicle: 6 });
+    expect(a.last('lobby')!.gliderStats).toBe(true);
+    room.message(a, { t: 'start' });
+    // A has the glider of color 0 (Nadel), B chose glider 6 (Feder).
+    expect(b.last('race')!.gliders).toEqual([GLIDER_STATS[0], GLIDER_STATS[6]]);
+  });
+
+  it('lets only the host switch the properties of the gliders off', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 0, ...phone });
+    room.message(b, { t: 'tile', tile: 1, ...phone });
+    room.message(b, { t: 'gliderStats', on: false });
+    expect(a.last('lobby')!.gliderStats).toBe(true);
+    room.message(a, { t: 'gliderStats', on: false });
+    expect(b.last('lobby')!.gliderStats).toBe(false);
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.gliders).toBeNull();
+  });
+
   it('saves the lobby for the hibernation', () => {
     const { join, saved } = setup();
     join('A');
@@ -257,7 +285,7 @@ describe('race', () => {
     expect(race.tiles[1]!.x).toBeCloseTo(390 * 0.16 + 3 * DEFAULT_BEZEL_MM, 9);
 
     // A device that follows only the messages of the server.
-    const ctx = createContext(race.track, 2, race.params, race.laps);
+    const ctx = createContext(race.track, 2, race.params, race.laps, race.gliders);
     const device = new RollbackSim(ctx, createWorld(ctx));
     const tickAt = (t: number) => Math.floor(((t - race.startAt) * TICK_RATE) / 1000);
 

@@ -4,6 +4,7 @@
  */
 import type { Rotation, Template, TileRect } from '../layout/layout.ts';
 import type { TrackElements } from '../track/elements.ts';
+import type { GliderStats } from '../sim/gliders.ts';
 import type { PhysicsParams } from '../sim/params.ts';
 import type { WorldState } from '../sim/world.ts';
 import type { TrackDef } from '../track/track.ts';
@@ -87,6 +88,11 @@ export interface RaceSetup {
   /** Server time of tick 0, in ms. */
   startAt: number;
   laps: number;
+  /**
+   * Properties of the glider of each car (KONZEPT.md, section 8.9). null when
+   * the host switched the properties off: all gliders drive the same.
+   */
+  gliders: GliderStats[] | null;
 }
 
 export interface LobbyPlan {
@@ -152,6 +158,8 @@ export type ClientMessage =
   | { t: 'track' }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
   | { t: 'elements'; elements: Partial<TrackElements> }
+  /** Host: switch the properties of the gliders on or off (KONZEPT.md, section 8.9). */
+  | { t: 'gliderStats'; on: boolean }
   /** New name of this player, in the lobby. */
   | { t: 'name'; name: string }
   /** New glider of this player, in the lobby. */
@@ -174,6 +182,8 @@ export type ServerMessage =
       links?: LobbyLink[] | undefined;
       /** Track elements that the host switched on. */
       elements: TrackElements;
+      /** True when the gliders have their own properties (KONZEPT.md, section 8.9). */
+      gliderStats: boolean;
       players: PlayerInfo[];
       /** Can the host start, and if not, why. With the track for the preview. */
       plan: LobbyPlan;

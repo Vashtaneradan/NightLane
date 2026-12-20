@@ -64,7 +64,7 @@ export class AuthoritySim {
   }
 
   hash(): string {
-    return hashWorld(this.state, this.ctx.params);
+    return hashWorld(this.state, this.ctx.params, this.ctx.gliders);
   }
 
   /** Inputs that still matter from the final state on, for a snapshot. */

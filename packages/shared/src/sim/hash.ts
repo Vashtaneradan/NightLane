@@ -1,3 +1,4 @@
+import type { GliderStats } from './gliders.ts';
 import { DEFAULT_PARAMS, type PhysicsParams } from './params.ts';
 import type { WorldState } from './world.ts';
 
@@ -7,9 +8,10 @@ import type { WorldState } from './world.ts';
  *
  * With params, the physics values are part of the hash too. Two devices with
  * different values then give different hashes, also when their states are
- * still equal.
+ * still equal. The same for the gliders: their properties, or null when the
+ * properties are off.
  */
-export function hashWorld(state: WorldState, params?: PhysicsParams): string {
+export function hashWorld(state: WorldState, params?: PhysicsParams, gliders?: readonly GliderStats[] | null): string {
   const view = new DataView(new ArrayBuffer(8));
   let h = 0x811c9dc5;
   const addNumber = (n: number): void => {
@@ -22,6 +24,15 @@ export function hashWorld(state: WorldState, params?: PhysicsParams): string {
   addNumber(state.tick);
   if (params) {
     for (const key of PARAM_KEYS) addNumber(params[key]);
+  }
+  if (gliders !== undefined) {
+    addNumber(gliders ? gliders.length : -1);
+    for (const g of gliders ?? []) {
+      addNumber(g.weight);
+      addNumber(g.maxSpeed);
+      addNumber(g.grip);
+      addNumber(g.shield);
+    }
   }
   for (const c of state.cars) {
     addNumber(c.lane);
@@ -40,6 +51,9 @@ export function hashWorld(state: WorldState, params?: PhysicsParams): string {
     addNumber(c.crashTicksLeft);
     addNumber(c.crashS);
     addNumber(c.crashV);
+    addNumber(c.shield);
+    addNumber(c.damaged ? 1 : 0);
+    addNumber(c.cleanLaps);
   }
   return h.toString(16).padStart(8, '0');
 }
