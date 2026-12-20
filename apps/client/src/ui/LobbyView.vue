@@ -157,9 +157,9 @@ const showQr = ref(false);
 const showSettings = ref(false);
 // The own glider is shown large. A tap opens the list of all gliders.
 const pickGlider = ref(false);
+// The list stays open after a choice, so the player can try several gliders. "Schließen" closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
-  pickGlider.value = false;
 }
 function leave(): void {
   if (window.confirm('Raum verlassen?')) emit('leave');
@@ -308,7 +308,7 @@ function nextTrack(): void {
       </div>
     </div>
 
-    <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
+    <div v-if="pickGlider && me" class="sheet-back">
       <div class="sheet">
         <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
         <button class="small done" @click="pickGlider = false">Schließen</button>
