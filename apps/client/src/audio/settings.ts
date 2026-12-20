@@ -2,8 +2,6 @@
  * Sound settings of this device (KONZEPT.md, section 8.6). They stay in
  * localStorage, so each phone keeps its own volume.
  */
-import { COLLISION_STYLES, CRASH_STYLES, isCollisionStyle, isCrashStyle, type CollisionStyle, type CrashStyle } from './effects.ts';
-
 export interface SoundSettings {
   /** All sound on or off. */
   enabled: boolean;
@@ -15,10 +13,6 @@ export interface SoundSettings {
   effects: number;
   /** Volume of the clicks in the menus and the lobby, 0 to 1. */
   ui: number;
-  /** Variant of the crash sound. */
-  crashStyle: CrashStyle;
-  /** Variant of the collision sound in a lane crossing. */
-  collisionStyle: CollisionStyle;
 }
 
 export const DEFAULT_SOUND: Readonly<SoundSettings> = Object.freeze({
@@ -27,8 +21,6 @@ export const DEFAULT_SOUND: Readonly<SoundSettings> = Object.freeze({
   drive: 0.8,
   effects: 0.8,
   ui: 0.6,
-  crashStyle: CRASH_STYLES[0],
-  collisionStyle: COLLISION_STYLES[0],
 });
 
 export const SOUND_KEY = 'nightlane.sound';
@@ -50,8 +42,6 @@ export function parseSoundSettings(raw: string | null): SoundSettings {
     const v = s[key];
     if (typeof v === 'number' && Number.isFinite(v)) out[key] = clamp01(v);
   }
-  if (isCrashStyle(s.crashStyle)) out.crashStyle = s.crashStyle;
-  if (isCollisionStyle(s.collisionStyle)) out.collisionStyle = s.collisionStyle;
   return out;
 }
 

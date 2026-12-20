@@ -166,7 +166,6 @@ export class SoundEngine {
   play(name: EffectName, options?: EffectOptions): void {
     const g = this.graph;
     if (!g || !this.current.enabled) return;
-    const style = name === 'crash' ? this.current.crashStyle : name === 'collision' ? this.current.collisionStyle : undefined;
     let out: AudioNode = g.buses[EFFECT_BUS[name]];
     const gain = options?.gain ?? 1;
     if (!(gain > 0)) return;
@@ -176,7 +175,7 @@ export class SoundEngine {
       node.connect(out);
       out = node;
     }
-    playEffect({ ctx: g.ctx, out, noise: g.noise }, name, { ...options, style: options?.style ?? style });
+    playEffect({ ctx: g.ctx, out, noise: g.noise }, name, options);
   }
 
   createDrive(voice: GliderVoice): DriveVoice | null {
