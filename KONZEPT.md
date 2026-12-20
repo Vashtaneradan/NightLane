@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -165,6 +165,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 - Rückmeldung beim Rutschen: Das Auto **wackelt**, die **Reifen quietschen**, auf Android vibriert das Handy kurz.
 - Ist die Anzeige voll, **fliegt das Auto tangential raus**. Die Flugbahn läuft auch über andere Bildschirme, es ist also für alle sichtbar.
 - Nach **etwa 1,5 s** steht das Auto wieder **an der Stelle des Abflugs** in seiner Spur, mit Geschwindigkeit 0.
+- **Fahrhilfe (adaptive Haftung):** Die Haftgrenze beginnt für alle bei **1300 mm/s²**. Jeder Abflug hebt die Haftgrenze dieses Spielers um 25 mm/s², höchstens bis **1400 mm/s²**. Jede Runde ohne Abflug senkt sie wieder um 25 mm/s², bis zurück auf 1300 mm/s². Wer oft rausfliegt, hängt also etwas fester in der Spur. Wer wieder sauber fährt, verliert die Hilfe nach und nach. Die Hilfe ist Teil der Simulation und darum auf allen Geräten gleich. Im Debug-Panel sind Höchstwert, Schritt pro Abflug und Schritt pro Runde einstellbar. Höchstwert 0 schaltet die Hilfe ab.
 
 ```
               Kurve

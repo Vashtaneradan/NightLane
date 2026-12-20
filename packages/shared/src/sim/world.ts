@@ -32,6 +32,10 @@ export interface CarState {
   /** Duration of the best lap in ticks, 0 = no lap yet. */
   bestLapTicks: number;
   crashes: number;
+  /** Crashes in the current lap. */
+  lapCrashes: number;
+  /** Level of the driving aid, 0 to 1. The grip grows by assist · assistMax. */
+  assist: number;
   /** Ticks until the car is back on the track. 0 = on the track. */
   crashTicksLeft: number;
   /** Lane position where the car left the track. */
@@ -77,6 +81,8 @@ export function createWorld(ctx: SimContext): WorldState {
       lastLapTicks: 0,
       bestLapTicks: 0,
       crashes: 0,
+      lapCrashes: 0,
+      assist: 0,
       crashTicksLeft: 0,
       crashS: 0,
       crashV: 0,
@@ -133,6 +139,12 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
       car.lastLapTicks = lapTicks;
       const best = car.bestLapTicks === 0 || lapTicks < car.bestLapTicks;
       if (best) car.bestLapTicks = lapTicks;
+      // Driving aid: a lap without a crash removes some of the extra grip.
+      if (car.lapCrashes === 0) {
+        car.assist -= p.assistDown;
+        if (car.assist < 0) car.assist = 0;
+      }
+      car.lapCrashes = 0;
       events.push({ type: 'lap', car: i, lapTicks, best });
     }
 
@@ -142,7 +154,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     const kAbs = k < 0 ? -k : k;
     const lateral = car.v * car.v * kAbs;
     const balance = laneBalanceFactor(p, lane, seg);
-    car.load = lateral / (p.grip * balance);
+    car.load = lateral / (carGrip(p, car.assist) * balance);
     if (car.load > 1) {
       // On the inner lane the car is a shorter time in the curve. A faster fill
       // gives the same slip for the same curve on all lanes.
@@ -155,6 +167,10 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     if (car.slip >= 1) {
       car.slip = 1;
       car.crashes += 1;
+      car.lapCrashes += 1;
+      // Driving aid: each crash adds some grip, up to grip + assistMax.
+      car.assist += p.assistUp;
+      if (car.assist > 1) car.assist = 1;
       car.crashS = car.s;
       car.crashV = car.v;
       car.v = 0;
@@ -171,8 +187,13 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
  * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
  * The slip meter fills faster by the same factor.
  */
-export function laneGrip(p: PhysicsParams, lane: Lane, seg: number): number {
-  return p.grip * laneBalanceFactor(p, lane, seg);
+export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0): number {
+  return carGrip(p, assist) * laneBalanceFactor(p, lane, seg);
+}
+
+/** Grip limit of a car on the centerline, with its driving aid. */
+export function carGrip(p: PhysicsParams, assist: number): number {
+  return p.grip + assist * p.assistMax;
 }
 
 /** 1 on the centerline and on straights, lane curvature / centerline curvature with laneBalance = 1. */

@@ -4,6 +4,7 @@ import {
   createContext,
   createWorld,
   crashTicks,
+  carGrip,
   DEFAULT_PARAMS,
   laneGrip,
   segmentIndexAt,
@@ -181,5 +182,58 @@ describe('determinism', () => {
     const b = cloneWorld(a);
     b.cars[0]!.s = 1e-9;
     expect(hashWorld(a)).not.toBe(hashWorld(b));
+  });
+});
+
+describe('driving aid', () => {
+  const crashOnce = (ctx: SimContext, state: WorldState): void => {
+    const before = state.cars[0]!.crashes;
+    while (state.cars[0]!.crashes === before) step(ctx, state, [true]);
+    while (state.cars[0]!.crashTicksLeft > 0) step(ctx, state, [false]);
+  };
+
+  it('adds grip for each crash, up to grip + assistMax', () => {
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS, assistUp: 0.25, assistMax: 100 });
+    const state = createWorld(ctx);
+    const grips: number[] = [];
+    for (let n = 0; n < 6; n++) {
+      crashOnce(ctx, state);
+      grips.push(carGrip(ctx.params, state.cars[0]!.assist));
+    }
+    expect(grips).toEqual([1325, 1350, 1375, 1400, 1400, 1400]);
+  });
+
+  it('removes grip for each lap without a crash, down to the base grip', () => {
+    const ctx = createContext(TEST_TRACK, 1);
+    const state = createWorld(ctx);
+    state.cars[0]!.assist = 0.5;
+    const assists: number[] = [];
+    let laps = 0;
+    while (laps < 3) {
+      const events = step(ctx, state, [carefulDriver(ctx, state, 0)]);
+      if (events.some((e) => e.type === 'lap')) {
+        laps++;
+        assists.push(state.cars[0]!.assist);
+      }
+    }
+    expect(state.cars[0]!.crashes).toBe(0);
+    expect(assists).toEqual([0.25, 0, 0]);
+  });
+
+  it('does nothing with assistMax = 0', () => {
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS, assistMax: 0 });
+    const state = createWorld(ctx);
+    crashOnce(ctx, state);
+    expect(carGrip(ctx.params, state.cars[0]!.assist)).toBe(ctx.params.grip);
+  });
+
+  it('keeps the extra grip of a lap with a crash', () => {
+    const ctx = createContext(TEST_TRACK, 1);
+    const state = createWorld(ctx);
+    crashOnce(ctx, state);
+    const assist = state.cars[0]!.assist;
+    const lapsBefore = state.cars[0]!.laps;
+    while (state.cars[0]!.laps === lapsBefore) step(ctx, state, [carefulDriver(ctx, state, 0)]);
+    expect(state.cars[0]!.assist).toBe(assist);
   });
 });

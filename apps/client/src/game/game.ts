@@ -2,6 +2,7 @@ import {
   cloneWorld,
   createContext,
   createWorld,
+  carGrip,
   crashTicks,
   curvatureAt,
   DEFAULT_PARAMS,
@@ -38,6 +39,10 @@ export interface CarHud {
   lastLap: number;
   bestLap: number;
   crashes: number;
+  /** Grip limit with the driving aid, in mm/s². */
+  grip: number;
+  /** Level of the driving aid, 0 to 1. */
+  assist: number;
   slip: number;
   load: number;
   v: number;
@@ -372,6 +377,8 @@ export class Game {
           lastLap: c.lastLapTicks / TICK_RATE,
           bestLap: c.bestLapTicks / TICK_RATE,
           crashes: c.crashes,
+          grip: carGrip(this.ctx.params, c.assist),
+          assist: c.assist,
           slip: c.slip,
           load: c.load,
           v: c.v,

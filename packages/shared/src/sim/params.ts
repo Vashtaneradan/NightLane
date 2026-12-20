@@ -24,6 +24,16 @@ export interface PhysicsParams {
    * 1 = the grip grows with the lane curvature: all lanes have the same curve speed.
    */
   laneBalance: number;
+  /**
+   * Driving aid (KONZEPT.md, section 4.2): extra grip in mm/s² for a car that
+   * often leaves the track. The car gets this value at an aid level of 100 %.
+   * 0 = no driving aid.
+   */
+  assistMax: number;
+  /** Aid level added for each crash, 0 to 1. */
+  assistUp: number;
+  /** Aid level removed for each lap without a crash, 0 to 1. */
+  assistDown: number;
   /** Fill rate of the slip meter per second, for each 100 % over the grip limit. */
   slipFill: number;
   /** Drain rate of the slip meter per second when the car is under the grip limit. */
@@ -37,8 +47,11 @@ export const DEFAULT_PARAMS: Readonly<PhysicsParams> = Object.freeze({
   maxSpeed: 340,
   rollDrag: 0.15,
   brakeDrag: 3,
-  grip: 1500,
+  grip: 1300,
   laneBalance: 1,
+  assistMax: 100,
+  assistUp: 0.25,
+  assistDown: 0.25,
   slipFill: 5,
   slipDrain: 2,
   crashTime: 1.5,
@@ -52,6 +65,9 @@ export const PARAM_INFO: Record<keyof PhysicsParams, { label: string; min: numbe
   brakeDrag: { label: 'Motorbremse (1/s)', min: 0, max: 10, step: 0.05 },
   grip: { label: 'Haftgrenze (mm/s²)', min: 200, max: 5000, step: 10 },
   laneBalance: { label: 'Spurausgleich (0–1)', min: 0, max: 1, step: 0.05 },
+  assistMax: { label: 'Fahrhilfe max. (mm/s²)', min: 0, max: 500, step: 10 },
+  assistUp: { label: 'Hilfe pro Abflug (0–1)', min: 0, max: 1, step: 0.05 },
+  assistDown: { label: 'Hilfe weg pro Runde (0–1)', min: 0, max: 1, step: 0.05 },
   slipFill: { label: 'Rutschen füllt (1/s)', min: 0.5, max: 30, step: 0.1 },
   slipDrain: { label: 'Rutschen leert (1/s)', min: 0, max: 10, step: 0.05 },
   crashTime: { label: 'Abflug-Pause (s)', min: 0.3, max: 4, step: 0.05 },

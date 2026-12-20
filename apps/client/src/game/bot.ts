@@ -15,7 +15,7 @@ export function botGas(ctx: SimContext, car: CarState, caution: number): boolean
     const seg = segmentIndexAt(lane, (car.s + x) % lane.length);
     const k = Math.abs(lane.curvature[seg] ?? 0);
     if (k === 0) continue;
-    const allowed = Math.sqrt((caution * laneGrip(p, lane, seg)) / k);
+    const allowed = Math.sqrt((caution * laneGrip(p, lane, seg, car.assist)) / k);
     if (car.v > allowed + decel * x - 8) return false;
   }
   return true;

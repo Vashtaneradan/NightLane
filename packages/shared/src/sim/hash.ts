@@ -27,6 +27,8 @@ export function hashWorld(state: WorldState): string {
     addNumber(c.lastLapTicks);
     addNumber(c.bestLapTicks);
     addNumber(c.crashes);
+    addNumber(c.lapCrashes);
+    addNumber(c.assist);
     addNumber(c.crashTicksLeft);
     addNumber(c.crashS);
     addNumber(c.crashV);

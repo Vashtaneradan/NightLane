@@ -72,6 +72,8 @@ function changed(key: keyof PhysicsParams): boolean {
       <dd :class="{ hot: me.load > 1 }">{{ (me.load * 100).toFixed(0) }} %</dd>
       <dt>Rutschen</dt>
       <dd>{{ (me.slip * 100).toFixed(0) }} %</dd>
+      <dt>Haftgrenze</dt>
+      <dd>{{ me.grip.toFixed(0) }} mm/s² (Hilfe {{ (me.assist * 100).toFixed(0) }} %)</dd>
       <dt>Gas</dt>
       <dd>{{ me.gas ? 'an' : 'aus' }}{{ me.crashed ? ' · Abflug' : '' }}</dd>
     </dl>

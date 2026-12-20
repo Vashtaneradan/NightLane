@@ -34,6 +34,7 @@ function slipColor(color: string, slip: number): string {
         <span class="mono">{{ formatTime(car.lapTime) }}</span>
         <span class="mono muted">{{ car.bestLap > 0 ? formatTime(car.bestLap) : '–' }}</span>
         <span class="mono muted">✕{{ car.crashes }}</span>
+        <span class="mono muted" title="Haftgrenze mit Fahrhilfe">{{ car.grip.toFixed(0) }}</span>
         <span class="bar"><i :style="{ width: `${car.slip * 100}%`, background: slipColor(car.color, car.slip) }" /></span>
         <span v-if="car.bot" class="muted">Bot</span>
         <span v-if="car.flash" class="flash-inline" :class="{ best: car.flash.best }">{{ car.flash.text }}</span>
