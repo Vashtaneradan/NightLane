@@ -7,7 +7,7 @@
  * drawing.
  */
 import type { Lane } from './lane.ts';
-import { segmentIndexAt, swapCurve } from './lane.ts';
+import { segmentIndexAt, swapCurve, swapZones, type SwapZone } from './lane.ts';
 import type { TrackDef } from './track.ts';
 
 export interface Pose {
@@ -72,35 +72,43 @@ export class TrackGeometry {
 
   /**
    * Pose at distance u in segment i, moved sideways by offset. With swap, the
-   * offset follows the lane swap of the track: a line that starts at offset
-   * ends at -offset.
+   * offset follows the lane crossings of the track: the line crosses to the
+   * other side of the road in each crossing zone.
    */
   offsetPoseAt(i: number, u: number, offset: number, swap: boolean): Pose {
     const center = this.centerPose(i, u);
-    const zone = swap ? this.swapZone : null;
-    if (!zone || i < zone.from) return offsetPose(center, offset);
-    if (i > zone.to) return offsetPose(center, -offset);
-    const t = ((this.segStartU[i] as number) - zone.startU + u) / zone.length;
-    const o = offset - 2 * offset * swapCurve(t);
-    // Slope of the offset: the line turns a little while it crosses the road.
-    const slope = (-2 * offset * 6 * t * (1 - t)) / zone.length;
-    const p = offsetPose(center, o);
-    return { ...p, heading: p.heading + Math.atan(slope) };
+    if (!swap) return offsetPose(center, offset);
+    let side = offset;
+    for (const zone of this.swapZones) {
+      if (i > zone.to) {
+        side = -side;
+        continue;
+      }
+      if (i >= zone.from) {
+        const t = ((this.segStartU[i] as number) - zone.startU + u) / zone.length;
+        const o = side - 2 * side * swapCurve(t);
+        // Slope of the offset: the line turns a little while it crosses the road.
+        const slope = (-2 * side * 6 * t * (1 - t)) / zone.length;
+        const p = offsetPose(center, o);
+        return { ...p, heading: p.heading + Math.atan(slope) };
+      }
+      break;
+    }
+    return offsetPose(center, side);
   }
 
-  /** Lane swap zone in centerline mm, or null. */
-  get swapZone(): { from: number; to: number; startU: number; length: number } | null {
-    const z = this.track.laneSwap;
-    if (!z) return null;
-    let length = 0;
-    for (let i = z.from; i <= z.to; i++) length += this.track.segments[i]?.length ?? 0;
-    return { from: z.from, to: z.to, startU: this.segStartU[z.from] as number, length };
+  /** Lane crossing zones in centerline mm. */
+  get swapZones(): readonly SwapZone[] {
+    this.zones ??= swapZones(this.track);
+    return this.zones;
   }
+
+  private zones: SwapZone[] | undefined;
 
   /**
    * Points along a line with a lateral offset from the centerline,
    * one point about every step mm. The line is closed: the last point is the
-   * first point again. With swap, the line follows the lane swap (see offsetPoseAt).
+   * first point again. With swap, the line follows the lane crossings (see offsetPoseAt).
    */
   sampleOffsetLine(offset: number, step = 2, swap = false): Pose[] {
     const out: Pose[] = [];
@@ -110,7 +118,8 @@ export class TrackGeometry {
         out.push(this.offsetPoseAt(i, (seg.length * k) / n, offset, swap));
       }
     });
-    out.push(offsetPose(this.endPose, swap && this.track.laneSwap ? -offset : offset));
+    const flips = swap ? this.swapZones.length % 2 : 0;
+    out.push(offsetPose(this.endPose, flips ? -offset : offset));
     return out;
   }
 

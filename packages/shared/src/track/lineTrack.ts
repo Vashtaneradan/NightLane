@@ -10,9 +10,12 @@ export const MIN_LANE_RADIUS_MM = 20;
 export const MAX_CORNER_RADIUS_MM = 40;
 /** Smallest free space between two parts of the road that run side by side, in mm. */
 export const ROAD_GAP_MM = 6;
-/** Shortest lane swap zone, in mm, and its length per mm of road width. */
-const SWAP_MIN_MM = 40;
-const SWAP_PER_WIDTH = 3;
+/** Shortest lane crossing zone, in mm. */
+const CROSSING_MIN_MM = 24;
+/** Half of the start area along the road: the start line and the cars on it (10 mm long), in mm. */
+const START_HALF_MM = 8;
+/** Straight road before and after a lane crossing, in mm. */
+const CROSSING_MARGIN_MM = 4;
 /** Shortest straight between two U-turns, in mm. */
 const MIN_STRAIGHT_MM = 15;
 
@@ -42,15 +45,6 @@ function minCenterRadius(laneCount: number, width: number): number {
 }
 
 /**
- * Smallest height of the line (the lowest device) for the simple loop, in mm.
- * The loop has two rows of road that a U-turn with the smallest radius connects.
- */
-export function minLineHeight(laneCount: number): number {
-  const width = roadWidth(laneCount);
-  return Math.max(2 * minCenterRadius(laneCount, width), width + ROAD_GAP_MM) + width + 2 * EDGE_MARGIN_MM;
-}
-
-/**
  * Tracks for the template "Eine Linie" (KONZEPT.md, section 7.2).
  *
  * Each track is a serpentine: rows of road connected by U-turns, and a
@@ -72,13 +66,25 @@ export function lineTracks(tiles: readonly TileRect[], laneCount: number): Track
   for (const turned of [false, true]) {
     const boxU = turned ? along.across : along.length;
     const boxV = turned ? along.length : along.across;
+    const cx = (core.minX + core.maxX) / 2;
+    const cy = (core.minY + core.maxY) / 2;
+    // Local u, v to world. Turned by a quarter turn counterclockwise: local u goes north, local v goes west.
+    const world = (u: number, v: number) => (turned ? { x: cx - v, y: cy + u } : { x: cx + u, y: cy + v });
+    // The start line and the cars on it must be on one device, not on the edge of two.
+    const startOk = (u: number, v: number): boolean => {
+      const corners = [
+        world(u - START_HALF_MM, v - width / 2),
+        world(u + START_HALF_MM, v - width / 2),
+        world(u - START_HALF_MM, v + width / 2),
+        world(u + START_HALF_MM, v + width / 2),
+      ];
+      return tiles.some((t) => corners.every((c) => c.x > t.x + 1 && c.x < t.x + t.w - 1 && c.y > t.y + 1 && c.y < t.y + t.h - 1));
+    };
     for (let k = 1; k <= 8; k++) {
       // Across the line, the simple loop is only a turned copy of the loop along the line.
       if (turned && k === 1 && out.length > 0) continue;
-      const shape = serpentine(boxU, boxV, k, width, minRadius);
+      const shape = serpentine(boxU, boxV, k, width, minRadius, laneCount, startOk);
       if (!shape) continue;
-      const cx = (core.minX + core.maxX) / 2;
-      const cy = (core.minY + core.maxY) / 2;
       // Turned by a quarter turn counterclockwise: local u goes north, local v goes west.
       const origin = turned
         ? { x: cx - shape.start.v, y: cy + shape.start.u, heading: Math.PI / 2 }
@@ -88,12 +94,31 @@ export function lineTracks(tiles: readonly TileRect[], laneCount: number): Track
         name: 'Eine Linie',
         width,
         segments: shape.segments,
-        laneSwap: shape.swap,
+        laneSwaps: shape.swaps,
         origin,
       });
     }
   }
   return out.sort((a, b) => length(b) - length(a));
+}
+
+/**
+ * Smallest height of the lowest device, in mm, so that a track fits on this
+ * line: all lower tiles are made higher until lineTracks finds a track.
+ * null when no height is enough (the line is too short).
+ */
+export function neededHeight(tiles: readonly TileRect[], laneCount: number): number | null {
+  const grown = (h: number): TileRect[] => tiles.map((t) => (t.h >= h ? t : { ...t, y: -h / 2, h }));
+  const fits = (h: number) => lineTracks(grown(h), laneCount).length > 0;
+  let hi = 400;
+  if (!fits(hi)) return null;
+  let lo = 0;
+  for (let i = 0; i < 24; i++) {
+    const mid = (lo + hi) / 2;
+    if (fits(mid)) hi = mid;
+    else lo = mid;
+  }
+  return hi;
 }
 
 /** One track of lineTracks: the variant counts modulo the number of tracks. */
@@ -104,14 +129,14 @@ export function lineTrack(tiles: readonly TileRect[], laneCount: number, variant
     const core = lineCore(tiles);
     const h = core.maxY - core.minY;
     const w = core.maxX - core.minX;
-    const need = minLineHeight(laneCount);
-    if (h < need) {
+    const need = neededHeight(tiles, laneCount);
+    if (need !== null && h < need) {
       let low = tiles[0] as TileRect;
       for (const t of tiles) if (t.h < low.h) low = t;
       return {
         ok: false,
         reason:
-          `Für ${laneCount} Spieler braucht jedes Gerät mindestens ${need.toFixed(0)} mm Bildhöhe, ` +
+          `Für ${laneCount} Spieler braucht jedes Gerät mindestens ${Math.ceil(need)} mm Bildhöhe, ` +
           `das niedrigste hat nur ${h.toFixed(0)} mm.`,
         lowTile: low.tile,
       };
@@ -129,6 +154,22 @@ function length(track: TrackDef): number {
 }
 
 /**
+ * Length of a lane crossing zone, in mm. The outermost lanes move by
+ * width - lane width. A zone of 2.5 times that gives an X with about 30° at
+ * the middle, so the crossing is clear to see.
+ */
+export function crossingLength(width: number, laneCount: number): number {
+  const n = Math.max(1, laneCount);
+  return Math.max(CROSSING_MIN_MM, 2.5 * (width - width / n));
+}
+
+interface Part {
+  seg: Segment;
+  /** True when a lane crossing can go on this straight. */
+  cand: boolean;
+}
+
+/**
  * Serpentine with 2k rows in a local box of size boxU × boxV, centered on 0.
  * Rows run along u. The start is in the middle of the lowest row, heading +u.
  *
@@ -138,6 +179,10 @@ function length(track: TrackDef): number {
  *   row 1    ========> U        |
  *   return  .------------------´   (along the -u edge, from row 2k down to row 1)
  *
+ * Each track gets two lane crossings on two straights, with half a turn (180°)
+ * between them (KONZEPT.md, section 4.4). When no two straights are long
+ * enough, smaller curves give longer straights, down to minRadius.
+ *
  * Returns null when the shape does not fit.
  */
 function serpentine(
@@ -146,7 +191,9 @@ function serpentine(
   k: number,
   width: number,
   minRadius: number,
-): { segments: Segment[]; swap: { from: number; to: number }; start: { u: number; v: number } } | null {
+  laneCount: number,
+  startOk: (u: number, v: number) => boolean,
+): { segments: Segment[]; swaps: { from: number; to: number }[]; start: { u: number; v: number } } | null {
   const half = width / 2;
   const u0 = -boxU / 2 + EDGE_MARGIN_MM + half;
   const u1 = boxU / 2 - EDGE_MARGIN_MM - half;
@@ -158,43 +205,102 @@ function serpentine(
   if (d < width + ROAD_GAP_MM) return null;
   // The right U-turns near the -u end leave space for the return straight.
   // With more than 2 rows, a smaller radius can make space for the rows in the middle.
-  let r = Math.min(d / 2, MAX_CORNER_RADIUS_MM);
-  if (k > 1) r = Math.min(r, (u1 - u0 - width - ROAD_GAP_MM - MIN_STRAIGHT_MM) / 2);
-  if (r < minRadius) return null;
+  let rMax = Math.min(d / 2, MAX_CORNER_RADIUS_MM);
+  if (k > 1) rMax = Math.min(rMax, (u1 - u0 - width - ROAD_GAP_MM - MIN_STRAIGHT_MM) / 2);
+  if (rMax < minRadius) return null;
+  const zone = crossingLength(width, laneCount);
 
-  const full = u1 - r - (u0 + r);
-  if (full < (k === 1 ? 0 : MIN_STRAIGHT_MM)) return null;
-  const insetCenter = u0 + width + ROAD_GAP_MM + r;
-  const middle = u1 - r - insetCenter;
-
-  const uTurn = (dir: 'left' | 'right'): Segment[] => [arc(r, 90, dir), straight(d - 2 * r), arc(r, 90, dir)];
-  const parts: Segment[] = [straight(full / 2)];
-  for (let j = 1; j + 1 < rows; j++) {
-    const atEnd = j % 2 === 1;
-    parts.push(...uTurn(atEnd ? 'left' : 'right'));
-    parts.push(straight(middle));
-  }
-  // The last row is where the track has made half of its turn (180°). The lane
-  // swap sits in its middle, so all lanes have the same length (KONZEPT.md, section 4.4).
-  // A short row also uses the two curves at its ends for the swap.
-  const zoneLength = Math.max(SWAP_MIN_MM, SWAP_PER_WIDTH * width);
-  const before: Segment[] = [arc(r, 90, 'left'), straight(d - 2 * r)];
-  const after: Segment[] = [straight(height - 2 * r), arc(r, 90, 'left'), straight(full / 2)];
-  let zone: Segment[];
-  if (full >= zoneLength) {
-    before.push(arc(r, 90, 'left'), straight((full - zoneLength) / 2));
-    zone = [straight(zoneLength)];
-    after.unshift(straight((full - zoneLength) / 2), arc(r, 90, 'left'));
-  } else {
-    zone = [arc(r, 90, 'left'), straight(full), arc(r, 90, 'left')];
-  }
-  const keep = (list: Segment[]) => list.filter((seg) => seg.length > 1e-9);
-  const head = keep([...parts, ...before]);
-  const mid = keep(zone);
-  const tail = keep(after);
-  return {
-    segments: [...head, ...mid, ...tail],
-    swap: { from: head.length, to: head.length + mid.length - 1 },
-    start: { u: (u0 + u1) / 2, v: v0 },
+  const build = (r: number) => {
+    const full = u1 - r - (u0 + r);
+    if (full < (k === 1 ? 0 : MIN_STRAIGHT_MM)) return null;
+    const insetCenter = u0 + width + ROAD_GAP_MM + r;
+    const middle = u1 - r - insetCenter;
+    const arcPart = (dir: 'left' | 'right'): Part => ({ seg: arc(r, 90, dir), cand: false });
+    const line = (length: number, cand = true): Part => ({ seg: straight(length), cand });
+    const uTurn = (dir: 'left' | 'right'): Part[] => [arcPart(dir), line(d - 2 * r), arcPart(dir)];
+    // The start is on row 1, as near to its middle as possible, but on one device.
+    const first = startOffset(full, (a) => startOk(u1 - r - a, v0));
+    if (first === null) return null;
+    // The part of row 1 after the start has no crossing, so the cars leave the start side by side.
+    const parts: Part[] = [line(first, false)];
+    for (let j = 1; j < rows; j++) {
+      parts.push(...uTurn(j % 2 === 1 ? 'left' : 'right'));
+      parts.push(line(j + 1 === rows ? full : middle));
+    }
+    parts.push(arcPart('left'), line(height - 2 * r), arcPart('left'), line(full - first));
+    const shape = crossings(
+      parts.filter((p) => p.seg.length > 1e-9),
+      zone,
+    );
+    return shape ? { ...shape, start: { u: u1 - r - first, v: v0 } } : null;
   };
+
+  for (let r = rMax; r > minRadius; r -= 1) {
+    const shape = build(r);
+    if (shape) return shape;
+  }
+  return build(minRadius);
+}
+
+/**
+ * Length of row 1 from the start to its end, so that the start is as near to
+ * the middle of the row as possible and ok(length) is true. The cars must be
+ * on the straight at the start. Returns null when no place is ok.
+ */
+function startOffset(full: number, ok: (first: number) => boolean): number | null {
+  const lo = START_HALF_MM;
+  const hi = full - START_HALF_MM;
+  if (hi < lo) return null;
+  const mid = full / 2;
+  for (let step = 0; step <= full / 2; step += 1) {
+    for (const first of step === 0 ? [mid] : [mid - step, mid + step]) {
+      if (first >= lo && first <= hi && ok(first)) return first;
+    }
+  }
+  return null;
+}
+
+/**
+ * Put two lane crossings on two straights with half a turn between them.
+ * Takes the pair with the longest shorter straight. Each crossing sits in the
+ * middle of its straight.
+ */
+function crossings(parts: Part[], zone: number): { segments: Segment[]; swaps: { from: number; to: number }[] } | null {
+  const turn: number[] = [];
+  let sum = 0;
+  for (const p of parts) {
+    turn.push(sum);
+    sum += p.seg.length * p.seg.curvature;
+  }
+  const need = zone + 2 * CROSSING_MARGIN_MM;
+  let best: [number, number] | null = null;
+  let bestLength = 0;
+  for (let a = 0; a < parts.length; a++) {
+    const pa = parts[a] as Part;
+    if (!pa.cand || pa.seg.length < need) continue;
+    for (let b = a + 1; b < parts.length; b++) {
+      const pb = parts[b] as Part;
+      if (!pb.cand || pb.seg.length < need) continue;
+      if (Math.abs((turn[b] as number) - (turn[a] as number) - Math.PI) > 1e-6) continue;
+      const shorter = Math.min(pa.seg.length, pb.seg.length);
+      if (shorter > bestLength) {
+        best = [a, b];
+        bestLength = shorter;
+      }
+    }
+  }
+  if (!best) return null;
+  const segments: Segment[] = [];
+  const swaps: { from: number; to: number }[] = [];
+  parts.forEach((p, i) => {
+    if (i !== best[0] && i !== best[1]) {
+      segments.push(p.seg);
+      return;
+    }
+    const rest = (p.seg.length - zone) / 2;
+    segments.push(straight(rest));
+    swaps.push({ from: segments.length, to: segments.length });
+    segments.push(straight(zone), straight(rest));
+  });
+  return { segments, swaps };
 }
