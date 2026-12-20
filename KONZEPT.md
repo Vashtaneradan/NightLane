@@ -620,6 +620,8 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 **Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
 
+In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tippen, Enter. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
+
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
 - Logo „NightLane“ als Schriftzug, unter dem eine Lichtspur entlangzieht. Darunter klein der Untertitel „race across screens“.

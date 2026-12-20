@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import {
   ClockSync,
   DEFAULT_MM_PER_PX,
+  MAX_NAME_LENGTH,
   type ClientMessage,
   type RaceSetup,
   type Rotation,
@@ -68,7 +69,7 @@ export class Session {
 
   constructor(
     code: string,
-    private readonly name: string,
+    private name: string,
     lagMs = 0,
   ) {
     this.state = reactive<SessionState>({
@@ -133,6 +134,15 @@ export class Session {
   chooseTile(tile: number | null): void {
     this.state.tile = tile;
     this.sendTile();
+  }
+
+  /** Change the own name in the lobby. The name is saved for the next room too. */
+  rename(name: string): void {
+    const clean = name.trim().slice(0, MAX_NAME_LENGTH);
+    if (!clean || clean === this.name) return;
+    this.name = clean;
+    storage.set(NAME_KEY, clean);
+    this.send({ t: 'name', name: clean });
   }
 
   /** On a phone, the rotation that keeps the phone in portrait, nearest to r. */

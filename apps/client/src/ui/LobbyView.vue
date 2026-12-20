@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
-import { boundsOf, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { boundsOf, MAX_NAME_LENGTH, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 
@@ -80,6 +80,22 @@ const preview = computed(() => {
   };
 });
 
+// The own name can change in the lobby: tap it, type, Enter.
+const editing = ref(false);
+const draft = ref('');
+const nameInput = ref<HTMLInputElement | null>(null);
+async function editName(): Promise<void> {
+  draft.value = me.value?.name ?? '';
+  editing.value = true;
+  await nextTick();
+  nameInput.value?.select();
+}
+function saveName(): void {
+  if (!editing.value) return;
+  editing.value = false;
+  props.session.rename(draft.value);
+}
+
 function choose(index: number): void {
   props.session.chooseTile(index);
 }
@@ -135,7 +151,20 @@ function nextTrack(): void {
       <div v-if="me" class="me">
         <div class="big" :style="{ color: playerColor(me.color) }">{{ position + 1 }}</div>
         <div>
-          <div class="name" :style="{ color: playerColor(me.color) }">{{ me.name }}<span v-if="me.host" class="muted"> · Host</span></div>
+          <form v-if="editing" class="rename" @submit.prevent="saveName">
+            <input
+              ref="nameInput"
+              v-model="draft"
+              :maxlength="MAX_NAME_LENGTH"
+              autocomplete="nickname"
+              enterkeyhint="done"
+              :style="{ color: playerColor(me.color) }"
+              @blur="saveName"
+            />
+          </form>
+          <button v-else class="name" title="Namen ändern" :style="{ color: playerColor(me.color) }" @click="editName">
+            {{ me.name }} <span class="pen">✎</span><span v-if="me.host" class="muted"> · Host</span>
+          </button>
           <div class="muted">Handys hochkant nebeneinander, dann deine Kachel antippen.</div>
         </div>
       </div>
@@ -242,6 +271,26 @@ header {
   font-weight: 800;
   line-height: 1;
   text-shadow: 0 0 24px currentColor;
+}
+.rename input {
+  font: inherit;
+  font-size: 17px;
+  font-weight: 700;
+  width: 12em;
+  padding: 2px 6px;
+  background: #0c1220;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+}
+.pen {
+  font-size: 13px;
+  opacity: 0.6;
+}
+button.name {
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
 }
 .name {
   font-size: 17px;

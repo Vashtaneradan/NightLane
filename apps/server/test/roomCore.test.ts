@@ -150,6 +150,15 @@ describe('lobby', () => {
     expect(a.last('lobby')!.plan.ok).toBe(true);
   });
 
+  it('lets a player change the name in the lobby', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    room.message(a, { t: 'name', name: '  Andrea\u0007 ' });
+    expect(a.last('lobby')!.players[0]!.name).toBe('Andrea');
+    room.message(a, { t: 'name', name: '   ' });
+    expect(a.last('lobby')!.players[0]!.name).toBe('Andrea');
+  });
+
   it('lets the host switch between the tracks that fit', () => {
     const { room, join } = setup();
     const a = join('A');
