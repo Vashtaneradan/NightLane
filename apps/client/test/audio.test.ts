@@ -1,0 +1,251 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createContext,
+  createWorld,
+  lineLayout,
+  lineTrack,
+  type CarState,
+  type DeviceSetup,
+  type Lane,
+  type SimEvent,
+} from '@nightlane/shared';
+import { driveTargets, GLIDER_VOICES, gliderVoice, slipTargets, type DriveInput } from '../src/audio/drive.ts';
+import { EFFECT_BUS, EFFECT_NAMES, type EffectName } from '../src/audio/effects.ts';
+import { finishPlace, inCrossing, RaceSound, SLIP_BEEP, type RaceSoundOutput } from '../src/audio/raceSound.ts';
+import { DEFAULT_SOUND, parseSoundSettings } from '../src/audio/settings.ts';
+
+/** Records what the race sound plays. */
+class FakeOutput implements RaceSoundOutput {
+  played: { name: EffectName; level: number | undefined }[] = [];
+  drive: DriveInput | null = null;
+  slip = 0;
+  stopped = false;
+  play(name: EffectName, options?: { level?: number }): void {
+    this.played.push({ name, level: options?.level });
+  }
+  setDrive(input: DriveInput): void {
+    this.drive = input;
+  }
+  setSlip(slip: number): void {
+    this.slip = slip;
+  }
+  stop(): void {
+    this.stopped = true;
+  }
+  names(): EffectName[] {
+    return this.played.map((p) => p.name);
+  }
+}
+
+function lineContext(cars = 2) {
+  const devices: DeviceSetup[] = [0, 1, 2].map((tile) => ({ tile, rotation: 0, widthPx: 390, heightPx: 844, mmPerPx: 0.16 }));
+  const plan = lineTrack(lineLayout(devices), cars, 0);
+  if (!plan.ok) throw new Error(plan.reason);
+  return createContext(plan.track, cars, undefined, 5);
+}
+
+function car(partial: Partial<CarState> = {}): CarState {
+  const ctx = lineContext(1);
+  return { ...(createWorld(ctx).cars[0] as CarState), ...partial };
+}
+
+describe('sound settings', () => {
+  it('uses the defaults for missing or bad data', () => {
+    expect(parseSoundSettings(null)).toEqual(DEFAULT_SOUND);
+    expect(parseSoundSettings('{bad json')).toEqual(DEFAULT_SOUND);
+    expect(parseSoundSettings('"text"')).toEqual(DEFAULT_SOUND);
+  });
+
+  it('keeps stored values and clamps the volumes to 0 to 1', () => {
+    const s = parseSoundSettings(JSON.stringify({ enabled: false, master: 1.7, drive: -2, effects: 0.3, ui: 'loud' }));
+    expect(s).toEqual({ enabled: false, master: 1, drive: 0, effects: 0.3, ui: DEFAULT_SOUND.ui });
+  });
+});
+
+describe('drive sound', () => {
+  it('rises in pitch and level with the speed, for all six gliders', () => {
+    expect(GLIDER_VOICES).toHaveLength(6);
+    GLIDER_VOICES.forEach((_, i) => {
+      const v = gliderVoice(i);
+      const slow = driveTargets({ speed: 0.1, gas: true, power: 1 }, v);
+      const fast = driveTargets({ speed: 0.9, gas: true, power: 1 }, v);
+      expect(fast.freq).toBeGreaterThan(slow.freq * 2);
+      expect(fast.whine).toBeGreaterThan(slow.whine);
+      expect(fast.air).toBeGreaterThan(slow.air);
+      expect(fast.core).toBeGreaterThan(slow.core);
+      for (const value of Object.values(fast)) expect(Number.isFinite(value)).toBe(true);
+    });
+  });
+
+  it('is brighter and louder with gas than without', () => {
+    const v = gliderVoice(0);
+    const on = driveTargets({ speed: 0.5, gas: true, power: 1 }, v);
+    const off = driveTargets({ speed: 0.5, gas: false, power: 1 }, v);
+    expect(on.cutoff).toBeGreaterThan(off.cutoff);
+    expect(on.core).toBeGreaterThan(off.core);
+    expect(on.freq).toBeGreaterThan(off.freq);
+  });
+
+  it('keeps a quiet hum at rest and goes silent without power', () => {
+    const v = gliderVoice(2);
+    const idle = driveTargets({ speed: 0, gas: false, power: 1 }, v);
+    expect(idle.core).toBeGreaterThan(0.2);
+    expect(idle.air).toBe(0);
+    const dead = driveTargets({ speed: 0, gas: true, power: 0 }, v);
+    expect(dead.core).toBe(0);
+    expect(dead.whine).toBe(0);
+    expect(dead.body).toBe(0);
+    expect(dead.freq).toBeCloseTo(idle.freq * 0.5 * (1.04 / 0.97), 5);
+  });
+
+  it('gives each glider its own pitch', () => {
+    const pitches = GLIDER_VOICES.map((_, i) => driveTargets({ speed: 0.5, gas: true, power: 1 }, gliderVoice(i)).freq);
+    expect(new Set(pitches.map((p) => Math.round(p))).size).toBe(6);
+    expect(gliderVoice(6).name).toBe(GLIDER_VOICES[0]?.name);
+  });
+});
+
+describe('slip sound', () => {
+  it('is silent under 8 % slip and when standing, then grows with the slip meter', () => {
+    expect(slipTargets(0.05, 1).squeal).toBe(0);
+    expect(slipTargets(0.05, 1).hiss).toBe(0);
+    expect(slipTargets(0.8, 0).hiss).toBe(0);
+    let last = 0;
+    for (let s = 0.1; s <= 1; s += 0.1) {
+      const t = slipTargets(s, 1);
+      expect(t.hiss).toBeGreaterThan(last);
+      last = t.hiss;
+    }
+  });
+});
+
+describe('effects', () => {
+  it('has a bus for each sound', () => {
+    for (const name of EFFECT_NAMES) expect(['fx', 'ui']).toContain(EFFECT_BUS[name]);
+    expect(Object.keys(EFFECT_BUS).sort()).toEqual([...EFFECT_NAMES].sort());
+  });
+});
+
+describe('race sound', () => {
+  const ctx = lineContext();
+  const lane = ctx.lanes[0] as Lane;
+  const own = (c: CarState) => ({ car: c, lane, maxSpeed: ctx.params.maxSpeed });
+
+  it('beeps for 3, 2, 1 and plays a higher tone at the start', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    const c = car();
+    for (let t = 0; t <= 3.5; t += 1 / 60) race.frame(t, own(c), Math.max(0, 3 - t));
+    expect(out.names()).toEqual(['countdown', 'countdown', 'countdown', 'go']);
+  });
+
+  it('skips a lamp beep that comes too late after a long frame, so two beeps never come together', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    // Frames at 3.0 s, then a long frame until 1.01 s, then 0.92 s and the start.
+    for (const left of [3, 2.98, 1.01, 0.92, 0.5, 0]) race.frame(3 - left, own(car()), left);
+    expect(out.names()).toEqual(['countdown', 'countdown', 'go']);
+  });
+
+  it('plays no start tone for a device that comes after the start', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    for (let t = 0; t < 1; t += 1 / 60) race.frame(t, own(car()), 0);
+    expect(out.names()).toEqual([]);
+  });
+
+  it('plays the crossing sound twice per lap, once for each lane crossing', () => {
+    expect(lane.swaps).toHaveLength(2);
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    let inside = 0;
+    for (let s = 0; s < lane.length; s += 1) {
+      if (inCrossing(lane, s)) inside++;
+      race.frame(s, own(car({ s, v: 250 })));
+    }
+    expect(inside).toBeGreaterThan(0);
+    expect(out.names()).toEqual(['crossing', 'crossing']);
+    expect(out.played[0]?.level).toBeCloseTo(250 / ctx.params.maxSpeed, 5);
+  });
+
+  it('beeps faster when the slip meter is higher, and not under the warning level', () => {
+    const count = (slip: number): number => {
+      const out = new FakeOutput();
+      const race = new RaceSound(out, 0);
+      // On the start straight, away from the crossings.
+      for (let t = 0; t < 2; t += 1 / 60) race.frame(t, own(car({ s: 1, v: 200, slip })));
+      return out.names().filter((n) => n === 'slipBeep').length;
+    };
+    expect(count(SLIP_BEEP - 0.05)).toBe(0);
+    expect(count(0.75)).toBeGreaterThan(5);
+    expect(count(0.98)).toBeGreaterThan(count(0.75));
+  });
+
+  it('turns the drive off during a crash and the gas off in the finish', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    race.frame(0, own(car({ s: 1, v: 200, gas: true, slip: 0.6 })));
+    expect(out.drive).toEqual({ speed: 200 / ctx.params.maxSpeed, gas: true, power: 1 });
+    expect(out.slip).toBe(0.6);
+    race.frame(0.1, own(car({ s: 1, v: 0, gas: false, slip: 1, crashTicksLeft: 50 })));
+    expect(out.drive?.power).toBe(0);
+    expect(out.slip).toBe(0);
+    race.frame(0.2, own(car({ s: 1, v: 100, gas: true, laps: 5 })));
+    expect(out.drive).toMatchObject({ gas: false, power: 1 });
+    race.raceEnd();
+    race.raceEnd();
+    race.frame(0.3, own(car({ s: 1, v: 0, laps: 5 })));
+    expect(out.drive?.power).toBe(0);
+    expect(out.names()).toEqual(['raceEnd']);
+    race.destroy();
+    expect(out.stopped).toBe(true);
+  });
+
+  it('plays crash, respawn and lap sounds of the own car only', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 3);
+    const cars = [car({ laps: 1 }), car({ laps: 1 })];
+    const events: SimEvent[] = [
+      { type: 'crash', car: 1, s: 10, v: 300 },
+      { type: 'crash', car: 0, s: 10, v: 170 },
+      { type: 'respawn', car: 0, s: 10 },
+      { type: 'lap', car: 1, lapTicks: 300, best: true },
+      { type: 'lap', car: 0, lapTicks: 300, best: true },
+    ];
+    race.events(events, 0, cars, 340);
+    expect(out.names()).toEqual(['crash', 'respawn', 'bestLap']);
+    expect(out.played[0]?.level).toBeCloseTo(0.5, 5);
+
+    out.played = [];
+    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], 0, [car({ laps: 1 }), car()], 340);
+    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], 0, [car({ laps: 2 }), car()], 340);
+    expect(out.names()).toEqual(['lap', 'finalLap']);
+  });
+
+  it('plays the win for the first place and the finish for the others', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 3);
+    race.events([{ type: 'lap', car: 0, lapTicks: 300, best: false }], 0, [car({ laps: 3, lapStartTick: 900 }), car({ laps: 2 })], 340);
+    race.events([{ type: 'lap', car: 1, lapTicks: 300, best: false }], 1, [car({ laps: 3, lapStartTick: 900 }), car({ laps: 3, lapStartTick: 950 })], 340);
+    expect(out.names()).toEqual(['win', 'finish']);
+  });
+
+  it('does nothing for a device without a car', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    race.events([{ type: 'crash', car: 0, s: 1, v: 100 }], -1, [car()], 340);
+    race.frame(0, null, 0);
+    expect(out.names()).toEqual([]);
+    expect(out.drive).toBeNull();
+  });
+});
+
+describe('finish place', () => {
+  it('counts the cars that were in the finish earlier, and the lower index on the same tick', () => {
+    const cars = [car({ laps: 5, lapStartTick: 100 }), car({ laps: 5, lapStartTick: 90 }), car({ laps: 5, lapStartTick: 100 }), car({ laps: 4 })];
+    expect(finishPlace(1, cars, 5)).toBe(1);
+    expect(finishPlace(0, cars, 5)).toBe(2);
+    expect(finishPlace(2, cars, 5)).toBe(3);
+    expect(finishPlace(3, cars, 5)).toBe(0);
+  });
+});

@@ -1,0 +1,230 @@
+import { DriveVoice, gliderVoice, SlipVoice, type DriveInput, type GliderVoice } from './drive.ts';
+import { createNoise, EFFECT_BUS, playEffect, type EffectName, type EffectOptions } from './effects.ts';
+import type { RaceSoundOutput } from './raceSound.ts';
+import { clamp01, loadSoundSettings, saveSoundSettings, type SoundSettings } from './settings.ts';
+
+type Bus = 'drive' | 'fx' | 'ui';
+
+interface Graph {
+  ctx: AudioContext;
+  master: GainNode;
+  buses: Record<Bus, GainNode>;
+  noise: AudioBuffer;
+}
+
+/**
+ * The audio of this device (KONZEPT.md, sections 8.6 and 9).
+ *
+ * Browsers, and iOS above all, allow sound only after a tap. The engine makes
+ * its AudioContext at the first tap or key press anywhere on the page, so the
+ * button to join a room also turns the sound on. Before that, all calls do
+ * nothing.
+ *
+ *   drive ─┐
+ *   fx    ─┼─ master ─ compressor ─ speaker
+ *   ui    ─┘
+ */
+export class SoundEngine {
+  private graph: Graph | null = null;
+  private current: SoundSettings;
+  private readonly listeners = new Set<() => void>();
+
+  constructor(
+    settings: SoundSettings = loadSoundSettings(),
+    private readonly persist = true,
+  ) {
+    this.current = { ...settings };
+  }
+
+  get settings(): Readonly<SoundSettings> {
+    return this.current;
+  }
+
+  /** True after the first tap made the audio context. */
+  get unlocked(): boolean {
+    return this.graph !== null;
+  }
+
+  /** True when sounds play now: unlocked and switched on. */
+  get active(): boolean {
+    return this.graph !== null && this.current.enabled;
+  }
+
+  /** Call in a tap or key handler. Makes or wakes the audio context. */
+  unlock(): void {
+    if (!this.graph) {
+      const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!Ctx) return;
+      let ctx: AudioContext;
+      try {
+        ctx = new Ctx({ latencyHint: 'interactive' });
+      } catch {
+        return;
+      }
+      this.graph = this.build(ctx);
+      this.notify();
+    }
+    const ctx = this.graph.ctx;
+    if (this.current.enabled && ctx.state !== 'running' && !document.hidden) {
+      // iOS: a short silent sound in the tap handler opens the audio output.
+      const silent = ctx.createBufferSource();
+      silent.buffer = ctx.createBuffer(1, 1, ctx.sampleRate);
+      silent.connect(ctx.destination);
+      silent.start();
+      ctx.resume().then(() => this.notify(), () => undefined);
+    }
+  }
+
+  /** Change settings. They stay on this device. */
+  update(change: Partial<SoundSettings>): void {
+    const next: SoundSettings = { ...this.current, ...change };
+    for (const key of ['master', 'drive', 'effects', 'ui'] as const) next[key] = clamp01(next[key]);
+    this.current = next;
+    if (this.persist) saveSoundSettings(next);
+    this.apply();
+    if (change.enabled !== undefined && this.graph) {
+      if (next.enabled) this.unlock();
+      else void this.graph.ctx.suspend().catch(() => undefined);
+    }
+    this.notify();
+  }
+
+  /** Play a short sound now. Does nothing before the first tap or when the sound is off. */
+  play(name: EffectName, options?: EffectOptions): void {
+    const g = this.graph;
+    if (!g || !this.current.enabled) return;
+    playEffect({ ctx: g.ctx, out: g.buses[EFFECT_BUS[name]], noise: g.noise }, name, options);
+  }
+
+  createDrive(voice: GliderVoice): DriveVoice | null {
+    const g = this.graph;
+    return g ? new DriveVoice(g.ctx, g.buses.drive, g.noise, voice) : null;
+  }
+
+  createSlip(): SlipVoice | null {
+    const g = this.graph;
+    return g ? new SlipVoice(g.ctx, g.buses.drive, g.noise) : null;
+  }
+
+  /**
+   * Output for the race sound of one glider. The drive starts at the first
+   * frame after the first tap, so a race that starts before it is not silent
+   * for the rest of the race.
+   */
+  raceOutput(glider: number): RaceSoundOutput {
+    let drive: DriveVoice | null = null;
+    let slip: SlipVoice | null = null;
+    const voice = gliderVoice(glider);
+    return {
+      play: (name, options) => this.play(name, options),
+      setDrive: (input: DriveInput) => {
+        drive ??= this.createDrive(voice);
+        drive?.update(input);
+      },
+      setSlip: (level, speed) => {
+        slip ??= this.createSlip();
+        slip?.update(level, speed);
+      },
+      stop: () => {
+        drive?.stop();
+        slip?.stop();
+        drive = null;
+        slip = null;
+      },
+    };
+  }
+
+  /** Called on each change of the settings or of the unlock state. Returns a function to stop. */
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /**
+   * Listen to the page: unlock at the first tap or key, pause the sound in the
+   * background, and play a click for buttons in the menus.
+   */
+  install(doc: Document = document): () => void {
+    const unlock = (): void => this.unlock();
+    const gestures = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+    for (const type of gestures) doc.addEventListener(type, unlock, { capture: true, passive: true });
+    const visibility = (): void => {
+      const ctx = this.graph?.ctx;
+      if (!ctx) return;
+      if (doc.hidden) void ctx.suspend().catch(() => undefined);
+      else if (this.current.enabled) void ctx.resume().catch(() => undefined);
+    };
+    doc.addEventListener('visibilitychange', visibility);
+    const click = (e: MouseEvent): void => {
+      const name = uiSoundFor(e.target);
+      if (name) this.play(name);
+    };
+    doc.addEventListener('click', click, true);
+    return () => {
+      for (const type of gestures) doc.removeEventListener(type, unlock, { capture: true });
+      doc.removeEventListener('visibilitychange', visibility);
+      doc.removeEventListener('click', click, true);
+    };
+  }
+
+  private build(ctx: AudioContext): Graph {
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -14;
+    compressor.knee.value = 10;
+    compressor.ratio.value = 4;
+    compressor.attack.value = 0.004;
+    compressor.release.value = 0.2;
+    compressor.connect(ctx.destination);
+    const master = ctx.createGain();
+    master.connect(compressor);
+    const bus = (): GainNode => {
+      const g = ctx.createGain();
+      g.connect(master);
+      return g;
+    };
+    const graph: Graph = { ctx, master, buses: { drive: bus(), fx: bus(), ui: bus() }, noise: createNoise(ctx) };
+    this.graph = graph;
+    this.apply();
+    return graph;
+  }
+
+  private apply(): void {
+    const g = this.graph;
+    if (!g) return;
+    const s = this.current;
+    const t = g.ctx.currentTime;
+    // Volume sliders feel more even with a square curve.
+    g.master.gain.setTargetAtTime(s.enabled ? s.master * s.master : 0, t, 0.02);
+    g.buses.drive.gain.setTargetAtTime(s.drive * s.drive, t, 0.02);
+    g.buses.fx.gain.setTargetAtTime(s.effects * s.effects, t, 0.02);
+    g.buses.ui.gain.setTargetAtTime(s.ui * s.ui, t, 0.02);
+  }
+
+  private notify(): void {
+    for (const fn of this.listeners) fn();
+  }
+}
+
+/**
+ * Click sound for a tapped element in the menus, or null. The race screen
+ * has no buttons, so taps on the track stay silent. An element can choose its
+ * sound with data-sound="select", or data-sound="" for none.
+ */
+export function uiSoundFor(target: EventTarget | null): EffectName | null {
+  if (!(target instanceof Element)) return null;
+  const el = target.closest('[data-sound], button, .ptile, .plabel, input[type="checkbox"], select');
+  if (!el || (el instanceof HTMLButtonElement && el.disabled)) return null;
+  const chosen = el.getAttribute('data-sound');
+  if (chosen !== null) return isUiSound(chosen) ? chosen : null;
+  if (el.classList.contains('ptile') || el.classList.contains('plabel')) return 'select';
+  if (el.classList.contains('primary')) return 'confirm';
+  if (el.classList.contains('ghost')) return 'back';
+  return 'click';
+}
+
+function isUiSound(name: string): name is 'click' | 'select' | 'confirm' | 'back' {
+  return name === 'click' || name === 'select' || name === 'confirm' || name === 'back';
+}
+
+/** The sound of this device. */
+export const sound = new SoundEngine();

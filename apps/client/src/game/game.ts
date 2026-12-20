@@ -12,6 +12,7 @@ import {
   TICK_RATE,
   TrackGeometry,
   type CarState,
+  type Lane,
   type TileRect,
   type TrackDef,
   type PhysicsParams,
@@ -19,6 +20,8 @@ import {
   type SimEvent,
   type WorldState,
 } from '@nightlane/shared';
+import { sound } from '../audio/engine.ts';
+import { RaceSound } from '../audio/raceSound.ts';
 import { botGas } from './bot.ts';
 import { CarPresenter } from './presenter.ts';
 import { playerColor } from './colors.ts';
@@ -89,6 +92,8 @@ export class Game {
   private readonly presenter: CarPresenter;
   private flashes: ({ text: string; best: boolean; until: number } | null)[] = [];
   private slipWarned = false;
+  /** Sound of car 1 (KONZEPT.md, section 8.6). */
+  private readonly sound = new RaceSound(sound.raceOutput(0), 0);
 
   private pointers = new Set<number>();
   private keys: boolean[] = [];
@@ -135,6 +140,7 @@ export class Game {
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.releaseAll);
+    this.sound.destroy();
     this.renderer.destroy();
   }
 
@@ -144,6 +150,7 @@ export class Game {
     this.flashes = this.state.cars.map(() => null);
     this.presenter.reset();
     this.slipWarned = false;
+    this.sound.reset();
     this.renderer.reset();
     this.accumulator = 0;
     this.hash = hashWorld(this.state);
@@ -260,6 +267,8 @@ export class Game {
     }
     if (steps === 24) this.accumulator = 0;
     this.warnSlip();
+    const own = this.state.cars[0];
+    this.sound.frame(this.time, own ? { car: own, lane: this.ctx.lanes[own.lane] as Lane, maxSpeed: this.ctx.params.maxSpeed } : null);
 
     const alpha = this.accumulator / DT;
     this.renderer.render(
@@ -271,6 +280,7 @@ export class Game {
   }
 
   private handleEvents(events: SimEvent[]): void {
+    this.sound.events(events, 0, this.state.cars, this.ctx.params.maxSpeed);
     for (const e of events) {
       if (e.type === 'lap') {
         this.flashes[e.car] = { text: formatTime(e.lapTicks / TICK_RATE), best: e.best, until: this.time + 1.6 };

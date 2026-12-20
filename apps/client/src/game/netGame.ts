@@ -7,11 +7,14 @@ import {
   TICK_RATE,
   TrackGeometry,
   type InputChange,
+  type Lane,
   type RaceSetup,
   type SimContext,
   type SimEvent,
   type WorldState,
 } from '@nightlane/shared';
+import { sound } from '../audio/engine.ts';
+import { RaceSound } from '../audio/raceSound.ts';
 import type { RaceMessage, Session } from '../net/session.ts';
 import { playerColor } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
@@ -83,6 +86,8 @@ export class NetGame {
   private time = 0;
   private stats: NetStats = { fps: 0, tick: 0, offset: 0, rtt: 0, rollbacksPerSec: 0, hashOk: 0, hashBad: 0, resyncs: 0 };
   private rollbackWindow = { at: 0, count: 0 };
+  /** Sound of the own car. Each device plays only its own car (KONZEPT.md, section 8.6). */
+  private readonly sound: RaceSound;
 
   onHud: ((hud: NetHudState) => void) | null = null;
 
@@ -105,6 +110,8 @@ export class NetGame {
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
     this.corrections = setup.cars.map(() => 0);
+    // Until there is a choice of gliders in the lobby (M4), the color chooses the drive sound.
+    this.sound = new RaceSound(sound.raceOutput(this.car >= 0 ? (colors[this.car] ?? 0) : 0), setup.laps);
   }
 
   async mount(host: HTMLElement): Promise<void> {
@@ -132,6 +139,7 @@ export class NetGame {
     window.removeEventListener('blur', this.releaseAll);
     window.removeEventListener('resize', this.updateView);
     screen.orientation?.removeEventListener('change', this.updateView);
+    this.sound.destroy();
     this.renderer.destroy();
   }
 
@@ -211,6 +219,7 @@ export class NetGame {
   end(): void {
     if (this.ended) return;
     this.ended = true;
+    this.sound.raceEnd();
     const tick = this.sim.tick + 1;
     this.sim.state.cars.forEach((_, car) => {
       this.sim.apply({ car, tick, gas: false, seq: -1 - car, n: Number.MAX_SAFE_INTEGER });
@@ -280,6 +289,12 @@ export class NetGame {
       this.checkHashes();
     }
     this.warnSlip();
+    const own = this.sim.state.cars[this.car];
+    this.sound.frame(
+      this.time,
+      own ? { car: own, lane: this.ctx.lanes[own.lane] as Lane, maxSpeed: this.ctx.params.maxSpeed } : null,
+      exact < 0 ? -exact / TICK_RATE : 0,
+    );
 
     const decay = Math.exp(-CORRECTION_DECAY * dt);
     const prev = this.sim.saved(this.sim.tick - 1);
@@ -320,6 +335,7 @@ export class NetGame {
   }
 
   private handleEvents(events: SimEvent[]): void {
+    this.sound.events(events, this.car, this.sim.state.cars, this.ctx.params.maxSpeed);
     for (const e of events) {
       if (e.type === 'crash') {
         this.presenter.crashed(e.car);
