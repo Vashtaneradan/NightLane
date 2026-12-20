@@ -4,7 +4,7 @@ Ein Slotbahn-Rennspiel für 2 bis 6 Handys. Die Handys liegen nebeneinander, und
 
 Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT.md).
 
-## Stand: M1 (Mehrspieler)
+## Stand
 
 - **Server** (`apps/server`): Cloudflare Worker mit einem Durable Object pro Raum. Raumcode mit 4 Zeichen, Lobby, Host, Wiederverbinden über ein Token.
 - **Uhrenabgleich** per Ping wie bei NTP, nur die schnellsten Antworten zählen.
@@ -13,9 +13,10 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Vorlagen „Eine Linie“ und „Zwei Linien“** (der Host wählt in der Lobby) mit Kachelwahl und Kontrollanzeige mit Kachelnummer und Pfeilen zu den Nachbarn. Der Pfeil „diese Seite zeigt nach oben“ ist zurzeit zurückgestellt: Alle Geräte liegen aufrecht.
 - **Strecke** als Runde über alle Geräte, ohne Lücke an den Kanten. Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
 - Beitreten per Raumcode, Link oder QR-Code in der Lobby.
+- **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve, Pfütze.
 - Countdown mit Fehlstart-Sperre (wer zu früh drückt, hat nach dem Start 1 s kein Gas), 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
 
-Der Prototyp M0 für ein einzelnes Gerät ist weiter unter `?debug` erreichbar (siehe unten).
+Offene Punkte stehen in [KONZEPT.md, Abschnitt 11](KONZEPT.md#11-stand-und-offene-punkte). Der Debug-Modus für ein einzelnes Gerät ist unter `?debug` erreichbar (siehe unten).
 
 ## Entwicklung
 
@@ -66,7 +67,7 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
-## Prototyp M0 (ein Gerät, ohne Server)
+## Debug-Modus (ein Gerät, ohne Server)
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
 

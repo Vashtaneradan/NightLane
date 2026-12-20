@@ -21,7 +21,7 @@ Die Idee ist von Googles Experiment „Racer“ inspiriert. NightLane ist aber e
 8. [Optik und Sound](#8-optik-und-sound)
 9. [Besonderheiten bei iOS und Android](#9-besonderheiten-bei-ios-und-android)
 10. [Entwicklung und Debugging](#10-entwicklung-und-debugging)
-11. [Meilensteine](#11-meilensteine)
+11. [Stand und offene Punkte](#11-stand-und-offene-punkte)
 12. [Risiken](#12-risiken)
 13. [Nächste Schritte](#13-nächste-schritte)
 
@@ -128,21 +128,23 @@ nightlane/
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| C → S | `join` | Name, Reconnect-Token, zuletzt gewählter Gleiter (Farbe folgt in M2) |
+| C → S | `join` | Name, Reconnect-Token, zuletzt gewählter Gleiter |
 | C → S | `vehicle` | neuer Gleiter in der Lobby (0–10) |
 | C → S | `ping` | Client-Zeit |
 | C → S | `input` | Gas an/aus, Tick, laufende Nummer des Geräts |
 | C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
+| C → S | `name` | neuer Name in der Lobby |
+| C → S | `template` / `track` / `elements` | Host wählt die Vorlage, die nächste Strecke und die Streckenelemente |
 | C → S | `start` / `lobby` | Host startet das Rennen bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Kachelbelegung, Host, ob die Strecke passt |
+| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Streckenelemente, Kachelbelegung, Host, ob die Strecke passt |
 | S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
 | S → C | `state` | Snapshot und offene Eingaben |
-| S → C | `pause` / `resume` | bei Verbindungsabbruch (M2) |
+| S → C | `pause` / `resume` | bei Verbindungsabbruch (offen) |
 | S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge |
 
 ---
@@ -297,13 +299,13 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
-   **Zurückgestellt (M1-Test):** Der Pfeil hat im Test nicht zuverlässig funktioniert und kostete Platz in der Lobby. Er ist vorerst entfernt. Jedes Gerät liegt aufrecht, mit seiner Oberkante zur Oberkante der Vorlage. Der Pfeil kommt später wieder (M2 oder M3), zusammen mit einem Test auf echten Geräten. Der Code für die Drehung bleibt.
+   **Zurückgestellt (M1-Test):** Der Pfeil hat im Test nicht zuverlässig funktioniert und kostete Platz in der Lobby. Er ist vorerst entfernt. Jedes Gerät liegt aufrecht, mit seiner Oberkante zur Oberkante der Vorlage. Der Pfeil kommt später wieder, zusammen mit einem Test auf echten Geräten (offener Punkt, siehe 11). Der Code für die Drehung bleibt.
 5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
 Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
 
-**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180° (der Pfeil ist zurzeit zurückgestellt, siehe Schritt 4). Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen erst mit „Zwei Linien“ (M3) zurück, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann.
+**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180° (der Pfeil ist zurzeit zurückgestellt, siehe Schritt 4). Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen mit dem Pfeil zurück. „Zwei Linien“ ist schon da, dort läuft eine Fahrbahn oft nur einmal über ein Gerät.
 
 | Spieler | Straßenbreite | kleinste Bildhöhe (einfaches Oval) | bei 0,16 mm/px |
 |---|---|---|---|
@@ -313,7 +315,7 @@ Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant m
 | 5 | 32 mm | 110 mm | 685 px |
 | 6 | 36 mm | 118 mm | 740 px |
 
-Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft es, die Adressleiste auszublenden. Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen für M2: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
+Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft es, die Adressleiste auszublenden. Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
 
 **Hochkant und quer gemischt** (Beispiel „Eine Linie“):
 
@@ -374,7 +376,7 @@ Für freie Anordnungen (nicht nur Linien) kann später eine Wisch-Kalibrierung d
   +-------------+             |  |       +-------------+
 ```
 
-Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrichtung) und das Größenverhältnis der Bildschirme (die Fingergeschwindigkeit ist über die Kante hinweg gleich). Genauigkeit über mehrmaliges Wischen und eine Testlinie als Feedback. Diese Erweiterung ist optional (Meilenstein M5) und für das Spiel nicht nötig.
+Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrichtung) und das Größenverhältnis der Bildschirme (die Fingergeschwindigkeit ist über die Kante hinweg gleich). Genauigkeit über mehrmaliges Wischen und eine Testlinie als Feedback. Diese Erweiterung ist optional und für das Spiel nicht nötig.
 
 ---
 
@@ -562,15 +564,15 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 
 #### Zusammenfassung
 
-| Element | Wirkung im Spiel | Aufwand | Wann |
+| Element | Wirkung im Spiel | Aufwand | Stand |
 |---|---|---|---|
-| Kreuzung | Zusammenstöße, Taktik, gleich lange Spuren | mittel | M3 |
-| Haarnadel, Schikane | Bremspunkte | gering | M3 |
-| Steilkurve | höhere Haftgrenze | gering | M3 |
-| Rutschige Stelle | niedrigere Haftgrenze | gering | M3 |
-| Brücke | Kreuzung ohne Zusammenstoß | mittel | M4 |
-| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | M1 |
-| Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | später |
+| Kreuzung | Zusammenstöße, Taktik, gleich lange Spuren | mittel | eingebaut (Acht) |
+| Haarnadel, Schikane | Bremspunkte | gering | offen |
+| Steilkurve | höhere Haftgrenze | gering | eingebaut |
+| Rutschige Stelle | niedrigere Haftgrenze | gering | eingebaut (Pfütze) |
+| Brücke | Kreuzung ohne Zusammenstoß | mittel | eingebaut (Acht) |
+| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | eingebaut |
+| Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | offen |
 
 ---
 
@@ -643,7 +645,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tipp
 
 ### 8.6 Sound
 
-Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenzthema. Der Sound ist schon vor M4 eingebaut, damit er früh auf echten Handys getestet werden kann. Der Code liegt in `apps/client/src/audio`, getrennt vom Rest des Clients.
+Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenzthema. Der Sound ist früh eingebaut, damit er auf echten Handys getestet werden kann. Der Code liegt in `apps/client/src/audio`, getrennt vom Rest des Clients.
 
 - **Antrieb:** Jedes Handy spielt den Antrieb seines eigenen Gleiters, so entsteht am Tisch ein räumliches Klangbild. Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Jeder der elf Gleiter (8.8) hat eine eigene Stimme, passend zur Form: die Nadel hoch und dünn, der Hammer tief mit langsamem Puls, der Vierling wie eine Renn-Drohne. Die Stimme gehört zum Gleiter, den die Person in der Lobby wählt. Beim Wählen spielt das Handy kurz den Antrieb des Gleiters an.
 - **Handy-Lautsprecher** spielen unter etwa 300 Hz kaum etwas. Die Tonhöhe ist darum vor allem über die Obertöne und das Pfeifen zu hören.
@@ -727,20 +729,32 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 ---
 
-## 11. Meilensteine
+## 11. Stand und offene Punkte
 
-Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Die Wisch-Kalibrierung ist als optionaler Meilenstein M5 abgetrennt.
+Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026). Was fertig ist, kommt in kleinen Schritten auf `main`. Die offenen Punkte haben keine feste Reihenfolge. Was als Nächstes kommt, entscheidet der nächste Test.
 
-| Meilenstein | Inhalt | Aufwand |
-|---|---|---|
-| **M0** | Prototyp für das Spielgefühl auf einem Gerät: Simulation, Abflug, Feintuning | 2–3 PT |
-| **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
-| **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
-| **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, PWA, Brücke, Tests auf echten Geräten | 4–6 PT |
-| M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
+**Eingebaut:**
 
-M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.
+| Bereich | Stand |
+|---|---|
+| Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
+| Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
+| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Vorlagen „Eine Linie“ und „Zwei Linien“, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
+| Rennen | Countdown mit Fehlstart-Sperre (1 s), 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen („Zwei Linien“), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Pfütze, Start ganz auf einem Gerät |
+| Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
+
+**Offen** (ohne Reihenfolge):
+
+- Pfeil „diese Seite zeigt nach oben“ und quer liegende Handys (6.2), mit Test auf echten Geräten.
+- Pause bei Verbindungsabbruch (`pause` / `resume`).
+- Haarnadel und Schikane als eigene Bausteine (7.5).
+- Brücke: sichtbares Herunterfallen beim Abflug.
+- Acht auch bei „Zwei Linien“ mit ungerader Zahl.
+- Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
+- Grand-Prix-Modus (4.5).
+- PWA (Installieren, Vollbild).
+- Wisch-Kalibrierung für freie Anordnungen (6.5, optional).
 
 ---
 
@@ -760,5 +774,5 @@ M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt,
 
 ## 13. Nächste Schritte
 
-1. Dieses Konzept abstimmen.
-2. Optional: mit **Prototyp M0** beginnen (Monorepo anlegen, Simulation in packages/shared, einfache PixiJS-Ansicht mit fester Teststrecke, Abflug und Feintuning).
+1. Den aktuellen Stand mit mehreren Handys testen: QR-Code, Fehlstart-Sperre, „Zwei Linien“, Acht mit Kreuzung und Brücke, Steilkurve und Pfütze.
+2. Aus dem Test die nächsten offenen Punkte aus Abschnitt 11 wählen.
