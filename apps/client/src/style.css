@@ -27,4 +27,14 @@ body,
   user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
+  /* No zoom with a double tap (KONZEPT.md, section 9). Pinch zoom is blocked in noZoom.ts. */
+  touch-action: manipulation;
+}
+
+button,
+a,
+input,
+label,
+svg {
+  touch-action: manipulation;
 }
