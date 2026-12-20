@@ -1,4 +1,4 @@
-import { crashTicks, curvatureAt, distance, TICK_RATE, type CarState, type Lane, type SimContext, type TrackGeometry } from '@nightlane/shared';
+import { crashTicks, curvatureAt, distance, segmentIndexAt, TICK_RATE, type CarState, type Lane, type SimContext, type TrackGeometry } from '@nightlane/shared';
 import type { CarVisual } from './renderer.ts';
 
 /** Speed of the flight after a crash decays with this rate (1/s). Display only. */
@@ -46,6 +46,7 @@ export class CarPresenter {
     if (car.crashTicksLeft === 0) {
       return {
         pose: this.geo.lanePose(lane, d),
+        under: this.under(lane, d),
         alpha: 1,
         slip: car.slip,
         gas: car.gas,
@@ -96,15 +97,24 @@ export class CarPresenter {
     return { x: start.x + flown * Math.cos(start.heading), y: start.y + flown * Math.sin(start.heading) };
   }
 
+  /** True when lane position d is on the lower diagonal of a bridge (diagonal a), which goes under the bridge. */
+  private under(lane: Lane, d: number): boolean {
+    const crossing = this.geo.track.crossing;
+    if (!crossing?.bridge) return false;
+    let pos = d % lane.length;
+    if (pos < 0) pos += lane.length;
+    return segmentIndexAt(lane, pos) === crossing.a;
+  }
+
   /** Light trail points along the lane since the last frame, so the trail follows the curves at each frame rate. */
-  private trailPoints(lane: Lane, i: number, d: number): { x: number; y: number }[] {
+  private trailPoints(lane: Lane, i: number, d: number): { x: number; y: number; under: boolean }[] {
     const last = this.trailDist[i] ?? Number.NaN;
-    const points: { x: number; y: number }[] = [];
+    const points: { x: number; y: number; under: boolean }[] = [];
     let from = Number.isNaN(last) || d < last || d - last > 80 ? d - TRAIL_STEP : last;
     from = Math.floor(from / TRAIL_STEP) * TRAIL_STEP;
     for (let x = from + TRAIL_STEP; x <= d; x += TRAIL_STEP) {
       const p = this.geo.lanePose(lane, x - CAR_REAR);
-      points.push({ x: p.x, y: p.y });
+      points.push({ x: p.x, y: p.y, under: this.under(lane, x - CAR_REAR) });
       this.trailDist[i] = x;
     }
     return points;

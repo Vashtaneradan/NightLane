@@ -10,6 +10,8 @@ import { VEHICLE_UNIT, vehicle } from './vehicles.ts';
 export interface CarVisual {
   /** Pose of the car, or null when it is not visible. */
   pose: Pose | null;
+  /** True when the car is on the lower diagonal of a bridge. Under the bridge it is not visible. */
+  under?: boolean;
   alpha: number;
   /** 0 to 1. Makes the car shake and the light trail fray. */
   slip: number;
@@ -18,7 +20,7 @@ export interface CarVisual {
   /** False when the car leaves no light trail in this frame (blinking before the respawn). */
   trail: boolean;
   /** New points of the light trail since the last frame, oldest first. */
-  trailPoints: readonly { x: number; y: number }[];
+  trailPoints: readonly { x: number; y: number; under?: boolean }[];
   /** Spark burst in this frame, at this position. */
   sparks?: { x: number; y: number } | undefined;
 }
@@ -122,6 +124,10 @@ export class Renderer {
   private readonly glowLayer = new Container();
   private readonly glowTrail = new Graphics();
   private readonly carLayer = new Container();
+  /** Gliders on the lower diagonal of a bridge. This layer is below the bridge. */
+  private readonly underLayer = new Container();
+  /** Area of the bridge deck: middle, direction of the upper diagonal, half width and half length in mm. */
+  private deck: { x: number; y: number; dx: number; dy: number; half: number; span: number } | null = null;
   private readonly fxLayer = new Graphics();
   private readonly blur = new BlurFilter({ strength: 8, quality: 3 });
   private readonly cars: CarSprite[] = [];
@@ -171,6 +177,14 @@ export class Renderer {
     };
     this.root.addChild(drawCity(this.geo, cityArea));
     this.root.addChild(this.drawRoad());
+    // A bridge covers the gliders under it (KONZEPT.md, section 7.5).
+    const crossing = this.geo.track.crossing;
+    if (crossing?.bridge) {
+      this.root.addChild(this.underLayer);
+      const deck = new Graphics();
+      this.drawCrossing(deck, crossing);
+      this.root.addChild(deck);
+    }
 
     const lamps = this.drawLamps();
     lamps.blendMode = 'add';
@@ -315,7 +329,7 @@ export class Renderer {
     });
 
     const crossing = this.geo.track.crossing;
-    if (crossing) this.drawCrossing(g, crossing);
+    if (crossing && !crossing.bridge) this.drawCrossing(g, crossing);
 
     // Start and finish line as a small checker pattern across the road.
     const start = this.geo.segStartPose[0] as Pose;
@@ -364,6 +378,11 @@ export class Renderer {
     if (!crossing.bridge) {
       for (const i of [crossing.a, crossing.b]) g.poly(part(i, 0), false).stroke({ width: half * 2, color: 0xffffff, alpha: 0.05 });
       return;
+    }
+    const seg = this.geo.track.segments[crossing.b];
+    if (seg) {
+      const mid = this.geo.centerPose(crossing.b, seg.length / 2);
+      this.deck = { x: mid.x, y: mid.y, dx: Math.cos(mid.heading), dy: Math.sin(mid.heading), half: half + 3, span };
     }
     const shadow = part(crossing.b, 0).map((v, k) => v + (k % 2 === 0 ? 1.6 : -1.6));
     g.poly(shadow, false).stroke({ width: half * 2 + 6, color: 0x000000, alpha: 0.45 });
@@ -566,9 +585,13 @@ export class Renderer {
       const car = this.cars[i];
       if (!car) return;
       const visible = v.pose !== null && v.alpha > 0;
+      // Under a bridge the glider goes below the bridge layer, and its light is off.
+      const layer = v.under ? this.underLayer : this.carLayer;
+      if (car.body.parent !== layer) layer.addChild(car.body);
+      const covered = v.under === true && v.pose !== null && this.underDeck(v.pose.x, v.pose.y, 8);
       car.body.visible = visible;
-      car.beam.visible = visible;
-      car.halo.visible = visible;
+      car.beam.visible = visible && !covered;
+      car.halo.visible = visible && !covered;
 
       if (v.pose && visible) {
         // Shake when the car slips (KONZEPT.md, section 8.3). Display only.
@@ -589,6 +612,10 @@ export class Renderer {
 
       if (visible && v.trail) {
         for (const p of v.trailPoints) {
+          if (p.under && this.underDeck(p.x, p.y, 3)) {
+            car.trailOpen = false;
+            continue;
+          }
           const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 : 0;
           car.trail.push({ x: p.x + fray, y: p.y - fray, t: time, gas: v.gas, gap: !car.trailOpen });
           car.trailOpen = true;
@@ -605,6 +632,17 @@ export class Renderer {
     this.updateSparks(dt);
     this.updateLabels(visuals);
     if (this.options.view === 'follow') this.follow(visuals[0]?.pose ?? null, dt);
+  }
+
+  /** True when a point is under the bridge deck, or nearer to it than margin (mm). */
+  private underDeck(x: number, y: number, margin: number): boolean {
+    const d = this.deck;
+    if (!d) return false;
+    const px = x - d.x;
+    const py = y - d.y;
+    const along = px * d.dx + py * d.dy;
+    const across = px * d.dy - py * d.dx;
+    return Math.abs(along) < d.span + margin && Math.abs(across) < d.half + margin;
   }
 
   /** In real size the camera follows car 1, a little ahead of it. */
