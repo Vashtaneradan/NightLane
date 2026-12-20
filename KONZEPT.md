@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -16,7 +16,7 @@ Die Idee ist von Googles Experiment „Racer“ inspiriert. NightLane ist aber e
 3. [Netzwerk und Synchronisation](#3-netzwerk-und-synchronisation)
 4. [Spielmechanik](#4-spielmechanik)
 5. [Ablauf einer Runde](#5-ablauf-einer-runde)
-6. [Geräte anordnen: Vorlagen und Kachelwahl](#6-geräte-anordnen-vorlagen-und-kachelwahl)
+6. [Geräte anordnen: Verbinden an der Kante](#6-geräte-anordnen-verbinden-an-der-kante)
 7. [Streckengenerator](#7-streckengenerator)
 8. [Optik und Sound](#8-optik-und-sound)
 9. [Besonderheiten bei iOS und Android](#9-besonderheiten-bei-ios-und-android)
@@ -134,12 +134,14 @@ nightlane/
 | C → S | `input` | Gas an/aus, Tick, laufende Nummer des Geräts |
 | C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
 | C → S | `name` | neuer Name in der Lobby |
-| C → S | `template` / `track` / `elements` | Host wählt die Vorlage, die nächste Strecke und die Streckenelemente |
+| C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
+| C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
+| C → S | `track` / `elements` | Host wählt die nächste Strecke und die Streckenelemente |
 | C → S | `start` / `lobby` | Host startet das Rennen bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Streckenelemente, Kachelbelegung, Host, ob die Strecke passt |
+| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Kachelbelegung, Host, ob die Strecke passt |
 | S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
@@ -238,9 +240,9 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
  [Host erstellt Raum] -> [Spieler treten bei] -> [Handys auflegen + verbinden]
           |                                                |
           v                                                v
-   Raumcode + QR-Code                         Vorlage wählen (eine oder
-                                              zwei Linien), jeder tippt
-                                              seine Kachel an
+   Raumcode + QR-Code                         „Jetzt verbinden“: je zwei
+                                              Geräte gleichzeitig an der
+                                              Kante antippen
                                                            |
                                                            v
  [Ergebnis] <- [5 Runden] <- [Startampel] <- [Strecke erzeugen / neu würfeln]
@@ -248,7 +250,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 
 1. **Raum erstellen:** Der Host erstellt einen Raum und bekommt einen kurzen **Raumcode** und einen **QR-Code**.
 2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
-3. **Handys auflegen und verbinden:** Der Host wählt eine Vorlage, jede Person tippt ihre Kachel an (Abschnitt 6).
+3. **Handys auflegen und verbinden:** Die Geräte liegen beliebig auf dem Tisch. Im Verbinden-Modus tippt man an jeder Kante, an der zwei Geräte aneinanderliegen, gleichzeitig auf beide Ränder (Abschnitt 6.5). Ohne Verbinden liegen die Geräte in einer Linie, in der Reihenfolge des Beitritts.
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
 6. **Rennen über 5 Runden.**
@@ -262,13 +264,15 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 
 ---
 
-## 6. Geräte anordnen: Vorlagen und Kachelwahl
+## 6. Geräte anordnen: Verbinden an der Kante
 
-### 6.1 Idee
+**Stand Dezember 2026:** Die Vorlagen „Eine Linie“ und „Zwei Linien“ sind nicht mehr im Menü. Die Spieler verbinden die Geräte an ihren Kanten (6.5), die Lage der Geräte ist dabei egal. Ohne Verbindungen gilt weiter „Eine Linie“ in der Reihenfolge des Beitritts (6.1 und 6.2). Die Abschnitte 6.1 und 6.2 beschreiben die frühere Lösung mit Vorlagen.
+
+### 6.1 Idee (bis Dezember 2026: Vorlagen)
 
 Statt die Lage der Handys zu messen, wählt der Host eine **Vorlage**, und jede Person tippt auf ihrem Handy an, **welche Kachel** der Vorlage ihr Handy ist. Das ist schnell, braucht keine Übung und funktioniert auch mit vielen Geräten zuverlässig.
 
-Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gemischt (siehe 6.3). Die Skizzen zeigen der Einfachheit halber alle hochkant.
+Es gab zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gemischt (siehe 6.3). Die Skizzen zeigen der Einfachheit halber alle hochkant.
 
 **Vorlage „Eine Linie“** (2–6 Geräte):
 
@@ -367,20 +371,32 @@ Zwischen zwei Displays liegt immer der Rand beider Gehäuse. **Entscheidung nach
 - Im Debug-Modus (`?debug&devices=6`) zeichnet die Ansicht die Gehäuse, und ein Regler „Abstand zwischen Geräten“ (0 bis 20 mm, Standard 5 mm) baut Anordnung und Strecke neu (auch `&gap=10`).
 - Kurven und Abflüge dürfen über Kanten hinweg laufen. Ein Auto, das rausfliegt, fliegt sichtbar über mehrere Displays.
 
-### 6.5 Spätere Erweiterung: Wisch-Kalibrierung
+### 6.5 Verbinden an der Kante (seit Dezember 2026)
 
-Für freie Anordnungen (nicht nur Linien) kann später eine Wisch-Kalibrierung dazukommen. Man wischt mit einem Finger über die Kante zweier benachbarter Handys. Beide Geräte melden, wo und wann der Finger den Bildschirm verlassen bzw. betreten hat.
+**Idee:** Zwei Geräte liegen aneinander. Man tippt mit zwei Fingern gleichzeitig auf beide Ränder, je ein Finger auf jedem Gerät, direkt nebeneinander. Aus den zwei Tipps folgen die Kanten, die sich berühren, der Versatz entlang der Kante und die Drehung des zweiten Geräts in Vierteldrehungen. Die Geräte können beliebig liegen, hochkant, quer oder auf dem Kopf.
 
 ```
-     Gerät A                 Lücke         Gerät B
-  +-------------+             |  |       +-------------+
-  |    o--------+---------->  |  |  -----+------->     |
-  |  Start      | Austritt    |  |       | Eintritt    |
-  |             | (y_A, t_A)  |  |       | (y_B, t_B)  |
-  +-------------+             |  |       +-------------+
+     Gerät A        Gerät B (quer, Oberkante zeigt nach A)
+  +----------+   +----------------+
+  |          |   |                |
+  |        ● | ● |                |   ● = die zwei Finger, gleichzeitig
+  |          |   +----------------+
+  +----------+
 ```
 
-Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrichtung) und das Größenverhältnis der Bildschirme (die Fingergeschwindigkeit ist über die Kante hinweg gleich). Genauigkeit über mehrmaliges Wischen und eine Testlinie als Feedback. Diese Erweiterung ist optional und für das Spiel nicht nötig.
+**Ablauf in der Lobby:**
+
+1. Jemand tippt auf **„Jetzt verbinden“**. Alle Geräte wechseln in den Verbinden-Modus: Die vier Ränder leuchten als Tippzonen, in der Mitte stehen eine kurze Anleitung, der Stand („3 von 4 Geräten verbunden“) und die Vorschau.
+2. An jeder Kante, an der zwei Geräte aneinanderliegen, tippen zwei Finger gleichzeitig auf beide Ränder. Das Gerät sendet die Kante (der nächste Rand), die Position in CSS-Pixeln und die Zeit des Tipps in Server-Zeit (Uhrenabgleich, 3.2).
+3. Der Server paart zwei Tipps von zwei Geräten, deren Zeiten höchstens 300 ms auseinanderliegen. Beide Geräte zeigen „Verbunden mit …“, die Kante leuchtet in der Farbe des Partners, und die Vorschau zeigt sofort die neue Anordnung. Ein Tipp ohne Partner zeigt nach etwa einer Sekunde „Nicht erkannt“.
+4. Ein neuer Tipp an denselben zwei Geräten ersetzt die alte Verbindung. „Neu anfangen“ löscht alle Verbindungen.
+5. Sind alle Geräte verbunden, tippt jemand auf **„Fertig“**. Die Lobby ist wieder normal, die Strecke passt zur neuen Anordnung. Ein Gerät ohne Verbindung blockiert den Start, die Lobby nennt es.
+
+**Rechnung (`freeLayout`):** Das erste Gerät der größten verbundenen Gruppe liegt im Ursprung mit Drehung 0. Jede Verbindung legt das nächste Gerät an: Die Kante von B zeigt genau gegen die Kante von A, die Gehäuseränder beider Geräte liegen aneinander (6.4), und die beiden Tipps liegen nebeneinander. Entlang der Kante richtet sich das neue Gerät an den Kanten und Mitten der schon gelegten Geräte aus, wenn der Unterschied höchstens 12 mm ist (zwei Finger nebeneinander sind nicht genauer). So liegen bündig gelegte Geräte auch in der Rechnung bündig, und ein Quadrat aus vier Geräten schließt sich. Geräte ohne Verbindung liegen in der Vorschau rechts daneben.
+
+**Drehung:** Die Drehung jedes Geräts kommt aus den Verbindungen, nicht mehr aus der Lage des Browsers. Dreht der Browser seine Anzeige nach dem Verbinden (Lagesensor), dreht das Spiel zurück wie bisher (6.2). Ein Tipp nach einer solchen Drehung wird in die Ansicht zur Zeit der Größenmeldung zurückgerechnet.
+
+**Die frühere Idee „Wisch-Kalibrierung“** (mit einem Finger über die Kante wischen) ist damit ersetzt. Das Tippen braucht keine Übung und keine Fingergeschwindigkeit.
 
 ---
 
@@ -403,6 +419,8 @@ Bei „Eine Linie“ ist der Spannbaum immer die Kette selbst. Der Umriss ist da
 **Start und Ziel:** Die Start- und Ziellinie und alle Autos in der Startaufstellung liegen immer ganz auf einem Gerät, nie auf der Kante zwischen zwei Geräten. Der Generator sucht dafür auf Reihe 1 die Stelle, die der Mitte am nächsten ist und ganz auf einem Gerät liegt (8 mm vor und nach der Linie, über die ganze Straßenbreite).
 
 **Stand M1 für „Eine Linie“:** Der Generator baut Serpentinen mit 2, 4, 6 … Reihen, längs der Linie und quer dazu, und behält alle, die passen (Mindestradius der Innenspur 20 mm, 6 mm Rand zum Bildschirm, 6 mm Abstand zwischen zwei Fahrbahnen). Die längste kommt zuerst. Der Host kann in der Lobby mit „Andere Strecke“ durchschalten, die Lobby zeigt die Strecke als Vorschau. Beispiele: 2 Handys 32 cm, 3 Handys 43 cm, 6 Handys 76 cm, 2 iPads 4 Varianten bis 148 cm. Mit `?debug&devices=6` zeigt ein Fenster die Linie aus 6 virtuellen Handys mit ihrer Strecke (siehe 10). Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
+
+**Stand freie Anordnung (seit Dezember 2026):** `freeTracks` ersetzt den Generator für „Zwei Linien“ und arbeitet mit jeder Anordnung aus Verbindungen (6.5). Statt des gemeinsamen Rechtecks zweier Linien sucht er die größten Rechtecke, die überall auf einem Bildschirm oder in einem Spalt zwischen zwei Geräten liegen und von denen jedes Gerät mindestens 50 × 50 mm hat (höchstens drei). Darin baut er Serpentinen und Achten, längs und quer. Dazu kommen die Umrisse wie bei „Zwei Linien“. Für „Eine Linie“ und „Zwei Linien“ gibt er dieselben Strecken wie vorher. Beispiele: ein Quadrat aus 4 Handys gibt 1–3 Strecken, ein L aus 3 iPads 1 Strecke, ein T aus 4 Handys keine (der Stiel ist für eine Kehre zu schmal).
 
 **Stand „Zwei Linien“:** Der Generator nimmt zwei Arten von Strecken und zeigt die längste zuerst (höchstens 12):
 
@@ -646,8 +664,8 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tipp
 
 - Oben der Raumcode und die Taste **„Einladen“** (QR-Code mit Link). Die frühere Taste „Teilen“ ist entfernt.
 - Darunter Platz, Name und rechts der **eigene Gleiter groß** mit Stift. Ein Tipp öffnet die Auswahl aller Gleiter. Sie bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Schließen“ zu.
-- In der Mitte die Vorschau mit der Kachelwahl. Darunter eine Zeile mit Vorlage, Art der Strecke und Länge, z. B. „Eine Linie · Acht mit Brücke · 76 cm“.
-- **Nur der Host** hat die Taste „⚙ Strecke“. Sie öffnet ein Menü von unten mit Vorlage, Elementen und „Andere Strecke“. Die Vorschau bleibt darüber sichtbar.
+- In der Mitte die Vorschau mit der Kachelwahl. Darunter eine Zeile mit Anordnung, Art der Strecke und Länge, z. B. „Freie Anordnung · Acht mit Brücke · 76 cm“, und die Taste **„Jetzt verbinden“** für alle (6.5).
+- **Nur der Host** hat die Taste „⚙ Strecke“. Sie öffnet ein Menü von unten mit Elementen und „Andere Strecke“. Die Vorschau bleibt darüber sichtbar. (Die Wahl der Vorlage ist seit Dezember 2026 entfernt.)
 - Unten „Rennen starten“ (Host) und rechts in der Ecke drei kleine Symbole: Vollbild, Ton, Verlassen (mit Rückfrage).
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
@@ -753,23 +771,23 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
-| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Vorlagen „Eine Linie“ und „Zwei Linien“, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
+| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen („Zwei Linien“), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
 
 **Offen** (ohne Reihenfolge):
 
-- Pfeil „diese Seite zeigt nach oben“ und quer liegende Handys (6.2), mit Test auf echten Geräten.
+- Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
+- Mehr Strecken für freie Anordnungen, zum Beispiel Serpentinen in einem Teil des Umrisses (heute oft nur eine Strecke).
 - Pause bei Verbindungsabbruch (`pause` / `resume`).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
-- Acht auch bei „Zwei Linien“ mit ungerader Zahl.
+- Acht auch in freien Anordnungen ohne großes gemeinsames Rechteck.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
 - Gleiter mit eigenen Eigenschaften (zum Beispiel Beschleunigung, Höchstgeschwindigkeit, Haftung). Heute unterscheiden sie sich nur in Form und Klang.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
-- Wisch-Kalibrierung für freie Anordnungen (6.5, optional).
 
 ---
 
@@ -778,7 +796,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Risiko | Gegenmaßnahme |
 |---|---|
 | **Maßstab unbekannter Android-Geräte** | Standardwert 0,16 mm/px, optionaler Kartenabgleich. Gerätetabelle nach Tests ergänzen. |
-| **Handys liegen nicht exakt** | Kontrollanzeige mit Kachelnummer und Pfeil zum Nachbarn, Hinweis „Handys bündig aneinanderlegen“ in der Lobby. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
+| **Handys liegen nicht exakt** | Verbinden an der Kante (6.5) mit Ausrichten bis 12 mm, Kontrollanzeige mit Pfeil zum Nachbarn, Vorschau. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
 | **Eigenheiten von iOS** | Früh auf echten iPhones testen (Vollbild, Wake Lock, Audio, Gesten). PWA-Empfehlung. |
 | **Uhrenabgleich** | Ziel unter 10 ms Abweichung (≈ 3,4 mm, rund 20 px). Viele Pings, nur die schnellsten werten, regelmäßig nachmessen. |
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |

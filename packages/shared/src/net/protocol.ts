@@ -138,7 +138,6 @@ export type ClientMessage =
       bezelMm?: number | undefined;
       chromeMm?: number | undefined;
     }
-  | { t: 'template'; template: Template }
   /**
    * Switch the connect mode on or off (KONZEPT.md, section 6.5). reset removes
    * all edge links.

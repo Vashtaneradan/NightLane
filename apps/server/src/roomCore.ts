@@ -21,7 +21,6 @@ import {
   MAX_LINKS,
   planTrack,
   TAP_WINDOW_MS,
-  TEMPLATES,
   MAX_DEVICES,
   MAX_NAME_LENGTH,
   RACE_LAPS,
@@ -71,6 +70,7 @@ interface Player extends Omit<PlayerInfo, 'position' | 'vehicle'> {
 /** Lobby data that the Durable Object saves. A running race is not saved. */
 export interface RoomData {
   code: string;
+  /** Not used: rooms saved before the connect mode have it. */
   template: Template;
   players: Player[];
   joinCounter: number;
@@ -188,13 +188,6 @@ export class RoomCore {
     switch (msg.t) {
       case 'tile':
         this.setTile(conn, p, msg);
-        break;
-      case 'template':
-        if (p.host && TEMPLATES.includes(msg.template) && msg.template !== this.data.template) {
-          this.data.template = msg.template;
-          this.data.trackVariant = 0;
-        }
-        this.changed();
         break;
       case 'connect':
         if (!this.race) {
@@ -406,10 +399,10 @@ export class RoomCore {
     return out;
   }
 
-  /** Free layout when the devices of the lineup have edge links, else the template. */
+  /** Free layout when the devices of the lineup have edge links, else a line in the order of the lineup. */
   private arrangement(lineup: Player[]): { free: boolean; tiles: TileRect[]; loose: Player[] } {
     const links = this.edgeLinks(lineup);
-    if (links.length === 0) return { free: false, tiles: layoutFor(this.data.template, this.devices(lineup)), loose: [] };
+    if (links.length === 0) return { free: false, tiles: layoutFor('line', this.devices(lineup)), loose: [] };
     const free = freeLayout(this.devices(lineup), links);
     return { free: true, tiles: free.tiles, loose: free.loose.map((t) => lineup[t] as Player) };
   }
@@ -462,7 +455,7 @@ export class RoomCore {
       const names = loose.map((p) => p.name).join(', ');
       return { ok: false, reason: `Noch nicht verbunden: ${names}. Tippe auf „Jetzt verbinden“.` };
     }
-    const plan = planTrack(free ? 'free' : this.data.template, tiles, lineup.length, this.data.trackVariant ?? 0, this.elements());
+    const plan = planTrack(free ? 'free' : 'line', tiles, lineup.length, this.data.trackVariant ?? 0, this.elements());
     if (!plan.ok && plan.lowTile !== undefined) {
       const low = lineup[plan.lowTile];
       if (low) {
@@ -598,7 +591,7 @@ export class RoomCore {
     this.broadcast({
       t: 'lobby',
       phase: this.phase,
-      template: free ? 'free' : this.data.template,
+      template: free ? 'free' : 'line',
       connecting: this.data.connecting === true,
       links,
       elements: this.elements(),
