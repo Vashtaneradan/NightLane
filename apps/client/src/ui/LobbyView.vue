@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
+import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
+import { VEHICLES } from '../game/vehicles.ts';
 import QrCode from './QrCode.vue';
 import FullscreenButton from './FullscreenButton.vue';
 import SoundButton from './SoundButton.vue';
@@ -62,7 +64,6 @@ const template = computed<Template>(() => lobby.value?.template ?? 'line');
 // Track elements that the host can switch on and off (KONZEPT.md, section 7.5).
 const ELEMENT_KEYS = Object.keys(DEFAULT_ELEMENTS) as (keyof TrackElements)[];
 const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEFAULT_ELEMENTS });
-const activeElements = computed(() => ELEMENT_KEYS.filter((k) => elements.value[k]).map((k) => ELEMENT_NAMES[k]).join(', ') || 'keine');
 function toggleElement(key: keyof TrackElements): void {
   props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
 }
@@ -149,23 +150,20 @@ function start(): void {
 }
 
 const link = computed(() => `${location.origin}${location.pathname}?room=${st.code}`);
-const copied = ref(false);
-async function share(): Promise<void> {
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: 'NightLane', text: `Raum ${st.code}`, url: link.value });
-      return;
-    }
-    await navigator.clipboard.writeText(link.value);
-    copied.value = true;
-    setTimeout(() => (copied.value = false), 1500);
-  } catch {
-    // Share sheet closed.
-  }
-}
 
-// QR code to join (KONZEPT.md, section 5, step 1). "localhost" does not work on another device.
+// "Einladen": QR code to join (KONZEPT.md, section 5, step 1). "localhost" does not work on another device.
 const showQr = ref(false);
+// Menu of the host: template, track and elements (KONZEPT.md, section 5, step 3).
+const showSettings = ref(false);
+// The own glider is shown large. A tap opens the list of all gliders.
+const pickGlider = ref(false);
+function chooseGlider(v: number): void {
+  props.session.chooseVehicle(v);
+  pickGlider.value = false;
+}
+function leave(): void {
+  if (window.confirm('Raum verlassen?')) emit('leave');
+}
 const localOnly = computed(() => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
 
 function nextTrack(): void {
@@ -188,10 +186,7 @@ function nextTrack(): void {
         <div class="room">
           Raum <strong>{{ st.code }}</strong>
         </div>
-        <div class="share">
-          <button class="small" @click="showQr = true">QR-Code</button>
-          <button class="small" @click="share">{{ copied ? 'Kopiert' : 'Teilen' }}</button>
-        </div>
+        <button class="small invite" @click="showQr = true">Einladen</button>
       </header>
 
       <div v-if="me" class="me">
@@ -213,9 +208,11 @@ function nextTrack(): void {
           </button>
           <div class="muted">{{ template === 'twoLines' ? 'Handys hochkant in zwei Reihen' : 'Handys hochkant nebeneinander' }}, dann deine Kachel antippen.</div>
         </div>
+        <button class="glider" title="Gleiter wählen" @click="pickGlider = true">
+          <GliderIcon :vehicle="me.vehicle" :color="playerColor(me.color)" />
+          <span class="gname">{{ VEHICLES[me.vehicle]?.name }} <span class="pen">✎</span></span>
+        </button>
       </div>
-
-      <GliderPicker v-if="me" :selected="me.vehicle" :color="playerColor(me.color)" @choose="(v) => session.chooseVehicle(v)" />
 
       <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
           <g transform="scale(1 -1)">
@@ -269,34 +266,54 @@ function nextTrack(): void {
             {{ seamName(seam.i) }}
           </text>
       </svg>
-      <div class="templates">
-        <span class="muted">Vorlage</span>
-        <template v-if="isHost">
-          <button v-for="t in TEMPLATES" :key="t" class="small" :class="{ on: t === template }" @click="chooseTemplate(t)">{{ TEMPLATE_NAMES[t] }}</button>
-        </template>
-        <span v-else>{{ TEMPLATE_NAMES[template] }}</span>
-      </div>
-      <div class="templates">
-        <span class="muted">Elemente</span>
-        <template v-if="isHost">
-          <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
-        </template>
-        <span v-else>{{ activeElements }}</span>
-      </div>
-      <div v-if="lobby?.plan.track" class="trackinfo">
-        <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
-        <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
+      <div class="trackinfo">
+        <span class="muted">
+          {{ TEMPLATE_NAMES[template] }}<template v-if="lobby?.plan.track"> · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</template>
+        </span>
+        <button v-if="isHost" class="small settings" title="Strecke einstellen" @click="showSettings = true">⚙ Strecke</button>
       </div>
       <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
 
       <div class="actions">
-        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start"><span class="wide">Rennen starten</span><span class="narrow">Starten</span></button>
+        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
         <p v-else class="muted wait">Der Host startet das Rennen.</p>
-        <FullscreenButton inline />
-        <SoundButton inline />
-        <button class="small ghost" @click="emit('leave')">Verlassen</button>
+        <div class="corner">
+          <FullscreenButton inline />
+          <SoundButton inline />
+          <button class="icon" aria-label="Verlassen" title="Verlassen" @click="leave">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></svg>
+          </button>
+        </div>
       </div>
     </main>
+
+    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. -->
+    <div v-if="showSettings && isHost" class="sheet-back" @click.self="showSettings = false">
+      <div class="sheet">
+        <div class="templates">
+          <span class="muted">Vorlage</span>
+          <button v-for="t in TEMPLATES" :key="t" class="small" :class="{ on: t === template }" @click="chooseTemplate(t)">{{ TEMPLATE_NAMES[t] }}</button>
+        </div>
+        <div class="templates">
+          <span class="muted">Elemente</span>
+          <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
+        </div>
+        <div class="templates">
+          <span class="muted">Strecke</span>
+          <span v-if="lobby?.plan.track">{{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
+          <span v-else class="muted">keine</span>
+          <button v-if="lobby && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
+        </div>
+        <button class="small done" @click="showSettings = false">Fertig</button>
+      </div>
+    </div>
+
+    <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
+      <div class="sheet">
+        <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
+        <button class="small done" @click="pickGlider = false">Schließen</button>
+      </div>
+    </div>
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
       <div class="qr-box"><QrCode :text="link" /></div>
       <div class="qr-code">Raum <strong>{{ st.code }}</strong></div>
@@ -315,6 +332,7 @@ function nextTrack(): void {
 }
 .content {
   position: absolute;
+  z-index: 1;
   inset: max(8px, env(safe-area-inset-top)) 28px max(8px, env(safe-area-inset-bottom));
   display: flex;
   flex-direction: column;
@@ -328,17 +346,80 @@ header {
   justify-content: space-between;
   gap: 8px;
 }
-.share {
-  display: flex;
-  gap: 6px;
-}
-.share button {
+.invite {
   white-space: nowrap;
+}
+.glider {
+  margin-left: auto;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  width: 84px;
+  padding: 4px 6px;
+  background: #0c1220;
+}
+.glider :deep(svg) {
+  width: 72px;
+  height: 36px;
+}
+.gname {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.corner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.corner :deep(.sound.inline),
+.corner :deep(.full.inline),
+.icon {
+  width: 36px;
+  height: 36px;
+  padding: 7px;
+  border-radius: 50%;
+}
+.icon svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.sheet-back {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: flex-end;
+  background: rgba(5, 8, 15, 0.35);
+}
+.sheet {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  background: var(--panel);
+  border-top: 1px solid var(--line);
+  border-radius: 16px 16px 0 0;
+  backdrop-filter: blur(6px);
+}
+.sheet .done {
+  align-self: flex-end;
 }
 .qr-overlay {
   position: absolute;
   inset: 0;
-  z-index: 10;
+  z-index: 20;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -485,17 +566,6 @@ button.name {
   min-width: 0;
   padding-inline: 8px;
   white-space: nowrap;
-}
-.actions .narrow {
-  display: none;
-}
-@media (max-width: 380px) {
-  .actions .wide {
-    display: none;
-  }
-  .actions .narrow {
-    display: inline;
-  }
 }
 .actions .wait {
   flex: 1;

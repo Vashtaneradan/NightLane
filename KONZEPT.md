@@ -642,6 +642,14 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tippen, Enter. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
 
+**Aufgeräumte Lobby (Dezember 2026):**
+
+- Oben der Raumcode und die Taste **„Einladen“** (QR-Code mit Link). Die frühere Taste „Teilen“ ist entfernt.
+- Darunter Platz, Name und rechts der **eigene Gleiter groß** mit Stift. Ein Tipp öffnet die Auswahl aller Gleiter, die Wahl schließt sie wieder.
+- In der Mitte die Vorschau mit der Kachelwahl. Darunter eine Zeile mit Vorlage, Art der Strecke und Länge, z. B. „Eine Linie · Acht mit Brücke · 76 cm“.
+- **Nur der Host** hat die Taste „⚙ Strecke“. Sie öffnet ein Menü von unten mit Vorlage, Elementen und „Andere Strecke“. Die Vorschau bleibt darüber sichtbar.
+- Unten „Rennen starten“ (Host) und rechts in der Ecke drei kleine Symbole: Vollbild, Ton, Verlassen (mit Rückfrage).
+
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
 - Logo „NightLane“ als Schriftzug, unter dem eine Lichtspur entlangzieht. Darunter klein der Untertitel „race across screens“.
@@ -759,6 +767,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Acht auch bei „Zwei Linien“ mit ungerader Zahl.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
+- Gleiter mit eigenen Eigenschaften (zum Beispiel Beschleunigung, Höchstgeschwindigkeit, Haftung). Heute unterscheiden sie sich nur in Form und Klang.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Wisch-Kalibrierung für freie Anordnungen (6.5, optional).
 

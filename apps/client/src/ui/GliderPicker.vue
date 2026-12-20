@@ -5,7 +5,7 @@ import { VEHICLES } from '../game/vehicles.ts';
 import GliderIcon from './GliderIcon.vue';
 
 /** Choice of the own glider in the lobby (KONZEPT.md, section 8.8). */
-const props = defineProps<{ selected: number; color: string }>();
+const props = defineProps<{ selected: number; color: string; grid?: boolean }>();
 const emit = defineEmits<{ choose: [vehicle: number] }>();
 
 const list = ref<HTMLDivElement | null>(null);
@@ -31,7 +31,7 @@ function choose(i: number): void {
     <div class="title">
       Gleiter: <strong :style="{ color }">{{ VEHICLES[selected]?.name ?? '' }}</strong>
     </div>
-    <div ref="list" class="list" role="group" aria-label="Gleiter wählen">
+    <div ref="list" class="list" :class="{ grid }" role="group" aria-label="Gleiter wählen">
       <button
         v-for="(v, i) in VEHICLES"
         :key="v.id"
@@ -71,6 +71,11 @@ function choose(i: number): void {
   padding: 2px 2px 6px;
   scrollbar-width: thin;
   touch-action: pan-x;
+}
+.list.grid {
+  flex-wrap: wrap;
+  overflow: visible;
+  touch-action: manipulation;
 }
 .item {
   flex: none;
