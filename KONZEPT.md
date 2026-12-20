@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: sechs Fahrzeugformen, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -589,7 +589,7 @@ Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber ei
 | **Hintergrund** | Häuserblocks als flache, dunkle Rechtecke in zwei bis drei Blau-Grau-Tönen, Parks als etwas grünere Flächen. Keine Texturen, keine Fensterdetails, nur hier und da ein einzelner warmer Lichtpunkt. Alles in Welt-mm, also nahtlos über alle Displays. Der Generator füllt die Fläche neben der Strecke automatisch mit Blocks. |
 | **Fahrbahn** | Eine einheitlich dunkle Fläche, etwas heller als die Blocks. Spuren durch feine, gestrichelte Linien getrennt, Ränder als dünne helle Linie. |
 | **Kurven** | Am Außenrand enger Kurven eine Reihe kleiner Punkte, die kurz aufleuchten, wenn ein Scheinwerfer darüberstreicht. |
-| **Fahrzeuge** | Sechs verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
+| **Fahrzeuge** | Elf verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
 | **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
 | **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
 | **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
@@ -633,49 +633,40 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 Ein dunkles Design spart auf OLED-Displays Akku. Gleichzeitig muss die Strecke auch bei Tageslicht gut sichtbar sein. Darum: Fahrbahn und Bordsteine nicht zu dunkel, Autos und Lichtspuren mit hohem Kontrast, und in der Lobby der Hinweis, die Displayhelligkeit hochzudrehen.
 
 
-### 8.8 Fahrzeuge: sechs Gleiter
+### 8.8 Fahrzeuge: elf Gleiter
 
-Statt eines einzigen Autos gibt es **bis zu sechs verschiedene Fahrzeuge**. Es sind keine klassischen Autos, sondern flache **Gleiter**, die knapp über der Straße schweben. Das passt zur Nachtstadt und zu den Lichtspuren.
+Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also mehr Formen als Spieler. Es sind keine klassischen Autos, sondern flache **Gleiter**, die knapp über der Straße schweben. Das passt zur Nachtstadt und zu den Lichtspuren.
 
 **Inspiration und Abgrenzung:** Die Stimmung erinnert an Rennszenen aus Science-Fiction-Filmen: schnelle, schwebende Renner mit leuchtendem Antrieb. NightLane übernimmt nur dieses Genre-Gefühl. Alle Formen sind eigene Entwürfe. Es werden keine Fahrzeuge aus Filmen oder Spielen nachgebildet, und es gibt keine Namen aus Filmen.
 
 **Gemeinsame Regeln:**
 
 - **Gleiche Physik für alle.** Die Form ist reine Optik. Alle Fahrzeuge fahren, rutschen und fliegen gleich. So bleibt das Rennen fair.
-- **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen.
-- **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), ein dunkleres Cockpit, keine Texturen.
-- **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen in der Spielerfarbe. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt.
+- **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
+- **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
+- **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
 - **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
-- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit ihrer Beitrittsnummer.
+- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste.
 
-**Die sechs Formen:**
+**Die elf Formen** (Draufsicht, Nase in Fahrtrichtung):
 
-| Nr. | Name | Form |
-|---|---|---|
-| 1 | **Pfeil** | Schmales Dreieck mit spitzer Nase, ein Antrieb in der Mitte. Der Allrounder. |
-| 2 | **Rochen** | Breiter, flacher Flügel mit runden Kanten, Cockpit vorne in der Mitte. Wirkt ruhig und schwer. |
-| 3 | **Zwilling** | Zwei schmale Rümpfe nebeneinander, in der Mitte durch einen Steg mit dem Cockpit verbunden. Zwei Antriebe. |
-| 4 | **Nadel** | Langer, sehr schmaler Körper mit zwei kleinen Finnen hinten. Langer Antriebsstreifen. |
-| 5 | **Ring** | Cockpit in einem offenen Ring, der vorne und hinten leuchtet. Die ungewöhnlichste Form. |
-| 6 | **Keil** | Kantiger, breiter Keil, hinten gerade abgeschnitten, zwei breite Antriebe. Wirkt kräftig. |
+| Nr. | Name | Form | Licht |
+|---|---|---|---|
+| 1 | **Nadel** | Langer, spitzer Dorn mit zwei gepfeilten Deltaflossen hinten. | Ein Scheinwerfer an der Spitze, langer Antriebsstreifen auf dem Rücken. |
+| 2 | **Zwilling** | Zwei schlanke Rümpfe, dazwischen eine eigene Cockpit-Kapsel an zwei dünnen Stegen. | Zwei Scheinwerfer, zwei Antriebe, zwei Lichtspuren. |
+| 3 | **Sichel** | Halbmond mit den Spitzen nach hinten, Cockpit vorne. | Zwei Antriebe an den Spitzen, die zwei weit auseinanderliegende Lichtspuren ziehen. |
+| 4 | **Komet** | Runder Kopf mit großer Kuppel, spitzer Schweif mit zwei kleinen Leitwerken. | Zwei Scheinwerfer, ein Antrieb am Schweif. |
+| 5 | **Dreizack** | Drei Zinken nach vorne, breites Heck. | Drei Scheinwerfer an den Zinken, zwei Antriebe. |
+| 6 | **Stern** | Lang gestreckter, vierzackiger Stern mit dunklen Facetten. | Scheinwerfer an der Spitze, kleine Positionslichter an den Seitenspitzen. |
+| 7 | **Feder** | Die Schwester der Nadel: noch schlanker, lange Federflossen wie bei einem Dartpfeil, kleine Entenflügel vorne. | Wie die Nadel. |
+| 8 | **Hammer** | Schlanker Rumpf mit breitem Querbalken vorne. | Zwei Scheinwerfer ganz außen am Balken, ein großer Antrieb. |
+| 9 | **Zange** | Ovaler Rumpf, vorne zwei Zangen mit nach innen gebogenen Spitzen und einer breiten Lücke dazwischen. | Scheinwerfer an den Zangenspitzen. |
+| 10 | **Sense** | Asymmetrisch: schmaler Rumpf auf einer Seite, eine geschwungene Klinge auf der anderen. | Ein Scheinwerfer, zwei Antriebe (Rumpf und Klingenspitze). |
+| 11 | **Vierling** | Schmaler Mittelrumpf, an schrägen Streben vier spitze Schwebe-Gondeln. Wirkt wie eine Renn-Drohne. | Scheinwerfer an den vorderen, Antriebe an den hinteren Gondeln. |
 
-Skizzen in der Draufsicht, Fahrtrichtung nach rechts (`▓` = Cockpit, `≡` = Antrieb):
+Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel schon gezeichnet. Bis zur Wahl in der Lobby (M4) fährt jede Person die Form mit der Nummer ihrer Farbe. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
 
-```
-  1 Pfeil         2 Rochen        3 Zwilling
-
-   ≡\               .---.          ≡====>
-   ≡▓▓>           ≡(  ▓  )           ▓
-   ≡/               '---'          ≡====>
-
-  4 Nadel         5 Ring          6 Keil
-
-                    .-.            ≡▐▓▓\
-  ≡<---▓--->      ≡( ▓ )           ≡▐▓▓/
-                    '-'
-```
-
-Die Skizzen zeigen nur die Grundidee. Die genaue Gestaltung folgt in M4. Dort wird jede Form als PixiJS-Grafik mit wenigen Flächen gezeichnet und auf dem Handy in Originalgröße geprüft, ob alle sechs gut zu unterscheiden sind.
+**Wie die Auswahl entstanden ist:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite heißt jetzt Feder. Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
 
 ---
 
@@ -714,7 +705,7 @@ Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Di
 | **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
 | **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
 | **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, sechs Fahrzeugformen, PWA, Wake Lock, Brücke, Tests auf echten Geräten | 4–6 PT |
+| **M4** | Sound, Haptik, Effekte, Fahrzeugwahl in der Lobby, PWA, Wake Lock, Brücke, Tests auf echten Geräten | 4–6 PT |
 | M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
 
 M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.

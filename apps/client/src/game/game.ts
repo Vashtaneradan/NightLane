@@ -34,6 +34,8 @@ export interface GameOptions {
   track?: TrackDef | undefined;
   /** Virtual devices to show as outlines on the track (debug view of the device line). */
   devices?: readonly TileRect[] | undefined;
+  /** Glider of each car (index into VEHICLES). Default: the car index. */
+  vehicles?: readonly number[] | undefined;
 }
 
 export interface CarHud {
@@ -108,6 +110,7 @@ export class Game {
     this.renderer = new Renderer(this.geo, this.ctx.lanes, {
       view: options.realScale ? 'follow' : 'fit',
       devices: options.devices,
+      vehicles: options.vehicles,
       // In the view with virtual devices, car 1 shows its lane like on its own device.
       own: options.devices ? 0 : undefined,
     });
