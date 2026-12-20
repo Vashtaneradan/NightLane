@@ -4,8 +4,9 @@ import {
   createContext,
   createWorld,
   crashTicks,
-  curvatureAt,
   DEFAULT_PARAMS,
+  laneGrip,
+  segmentIndexAt,
   hashWorld,
   step,
   TEST_TRACK,
@@ -40,9 +41,10 @@ function carefulDriver(ctx: SimContext, state: WorldState, car: number): boolean
   const p = ctx.params;
   const decel = p.brakeDrag + p.rollDrag;
   for (let x = 0; x <= 250; x += 5) {
-    const k = Math.abs(curvatureAt(lane, (c.s + x) % lane.length));
+    const seg = segmentIndexAt(lane, (c.s + x) % lane.length);
+    const k = Math.abs(lane.curvature[seg]!);
     if (k === 0) continue;
-    const allowed = Math.sqrt((0.85 * p.grip) / k);
+    const allowed = Math.sqrt((0.85 * laneGrip(p, lane, seg)) / k);
     // With gas off the car loses about decel · v · dt per tick, so it can lose decel · x over x mm.
     if (c.v > allowed + decel * x - 10) return false;
   }
@@ -113,6 +115,31 @@ describe('crash', () => {
       expect(car.laps).toBeGreaterThanOrEqual(3);
       expect(car.bestLapTicks).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('lane balance', () => {
+  // Segment 1 is the 180° turn, segment 8 the tight turn with R 35.
+  const criticalSpeeds = (balance: number, seg: number): number[] => {
+    const ctx = createContext(TEST_TRACK, 6, { ...DEFAULT_PARAMS, laneBalance: balance });
+    return ctx.lanes.map((lane) => Math.sqrt(laneGrip(ctx.params, lane, seg) / Math.abs(lane.curvature[seg]!)));
+  };
+
+  it('gives all lanes the same curve speed with laneBalance = 1', () => {
+    for (const seg of [1, 3, 8]) {
+      const speeds = criticalSpeeds(1, seg);
+      for (const v of speeds) expect(v).toBeCloseTo(speeds[0]!, 9);
+    }
+  });
+
+  it('makes the inner lane slower in the curve with laneBalance = 0', () => {
+    const speeds = criticalSpeeds(0, 8);
+    expect(speeds[0]).toBeLessThan(speeds[5]! * 0.8);
+  });
+
+  it('does not change the grip on a straight', () => {
+    const ctx = createContext(TEST_TRACK, 6);
+    for (const lane of ctx.lanes) expect(laneGrip(ctx.params, lane, 0)).toBe(ctx.params.grip);
   });
 });
 

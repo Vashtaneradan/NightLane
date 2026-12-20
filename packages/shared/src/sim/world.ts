@@ -7,7 +7,7 @@
  *   - Fixed tick (TICK_RATE). The same inputs give the same state on every engine.
  */
 import type { Lane } from '../track/lane.ts';
-import { buildLanes, curvatureAt } from '../track/lane.ts';
+import { buildLanes, segmentIndexAt } from '../track/lane.ts';
 import type { TrackDef } from '../track/track.ts';
 import { DEFAULT_PARAMS, DT, TICK_RATE, type PhysicsParams } from './params.ts';
 
@@ -137,12 +137,16 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     }
 
     // Lateral acceleration and slip meter (KONZEPT.md, section 4.2).
-    const k = curvatureAt(lane, car.s);
+    const seg = segmentIndexAt(lane, car.s);
+    const k = lane.curvature[seg] as number;
     const kAbs = k < 0 ? -k : k;
     const lateral = car.v * car.v * kAbs;
-    car.load = lateral / p.grip;
+    const balance = laneBalanceFactor(p, lane, seg);
+    car.load = lateral / (p.grip * balance);
     if (car.load > 1) {
-      car.slip += p.slipFill * (car.load - 1) * DT;
+      // On the inner lane the car is a shorter time in the curve. A faster fill
+      // gives the same slip for the same curve on all lanes.
+      car.slip += p.slipFill * balance * (car.load - 1) * DT;
     } else {
       car.slip -= p.slipDrain * DT;
       if (car.slip < 0) car.slip = 0;
@@ -159,6 +163,22 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     }
   }
   return events;
+}
+
+/**
+ * Grip limit on segment seg of a lane. With laneBalance = 1 the grip grows by
+ * the same factor as the lane curvature, so v² · κ / grip is the same on all
+ * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
+ * The slip meter fills faster by the same factor.
+ */
+export function laneGrip(p: PhysicsParams, lane: Lane, seg: number): number {
+  return p.grip * laneBalanceFactor(p, lane, seg);
+}
+
+/** 1 on the centerline and on straights, lane curvature / centerline curvature with laneBalance = 1. */
+function laneBalanceFactor(p: PhysicsParams, lane: Lane, seg: number): number {
+  const tightness = lane.tightness[seg] as number;
+  return 1 + p.laneBalance * (tightness - 1);
 }
 
 export function crashTicks(p: PhysicsParams): number {

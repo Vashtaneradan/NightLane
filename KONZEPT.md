@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -185,7 +185,8 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 
 ### 4.4 Innen- und Außenspur, versetzter Start
 
-- Die Spur mit seitlichem Abstand `d` von der Mittellinie hat die Krümmung **κ_d = κ / (1 − d·κ)**. Innen ist die Kurve also enger und damit kritischer.
+- Die Spur mit seitlichem Abstand `d` von der Mittellinie hat die Krümmung **κ_d = κ / (1 − d·κ)**. Innen ist die Kurve also enger und ohne Ausgleich kritischer.
+- **Spurausgleich der Haftung:** Ohne Ausgleich fliegt man innen deutlich früher raus als außen. Im Prototyp M0 war der Unterschied zu groß. Darum wächst die Haftgrenze einer Spur mit ihrer Krümmung: **Haftgrenze_d = Haftgrenze · κ_d / κ = Haftgrenze / (1 − d·κ)**. Damit ist `v² · κ_d / Haftgrenze_d` auf allen Spuren gleich, und alle Spuren haben dieselbe Kurvengeschwindigkeit. Weil das Auto innen kürzer in der Kurve ist, füllt sich die Rutschanzeige dort um denselben Faktor schneller. So rutscht man in derselben Kurve auf jeder Spur gleich stark. Ein Regler `laneBalance` (0 bis 1) mischt zwischen echter Physik (0) und vollem Ausgleich (1). Standard ist 1. Die Spuren bleiben verschieden lang, das gleicht der versetzte Start aus.
 - Innen ist die Spur aber kürzer. Für eine geschlossene Runde ohne Selbstüberschneidung gilt: Die Gesamtdrehung ist immer 360°. Daraus folgt:
 
   **Längenunterschied zwischen zwei Spuren = 2π · Abstand der Spuren**

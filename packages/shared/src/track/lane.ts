@@ -18,6 +18,12 @@ export interface Lane {
   readonly segLength: readonly number[];
   /** Signed lane curvature of each segment, in 1/mm. */
   readonly curvature: readonly number[];
+  /**
+   * Lane curvature divided by centerline curvature for each segment, 1 / (1 - d * k).
+   * Greater than 1 on the inner side of a curve, 1 on a straight.
+   * Used to balance the grip between the lanes (KONZEPT.md, section 4.4).
+   */
+  readonly tightness: readonly number[];
   /** Length of one lap on this lane, in mm. */
   readonly length: number;
 }
@@ -26,6 +32,7 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
   const segStart: number[] = [];
   const segLength: number[] = [];
   const curvature: number[] = [];
+  const tightness: number[] = [];
   let s = 0;
   for (const seg of track.segments) {
     const factor = 1 - offset * seg.curvature;
@@ -36,9 +43,10 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
     const length = seg.length * factor;
     segLength.push(length);
     curvature.push(seg.curvature / factor);
+    tightness.push(1 / factor);
     s += length;
   }
-  return { index, offset, segStart, segLength, curvature, length: s };
+  return { index, offset, segStart, segLength, curvature, tightness, length: s };
 }
 
 /**
