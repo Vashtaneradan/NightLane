@@ -332,8 +332,8 @@ function crossingPlace(ctx: SimContext, car: CarState): { zone: number; u: numbe
  * Grip limit on segment seg of a lane. With laneBalance = 1 the grip grows by
  * the same factor as the lane curvature, so v² · κ / grip is the same on all
  * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
- * The slip meter fills faster by the same factor. A banked curve or a slick
- * spot multiplies the grip by its factor (KONZEPT.md, section 7.5).
+ * The slip meter fills faster by the same factor. A banked curve multiplies
+ * the grip by its factor (KONZEPT.md, section 7.5).
  */
 export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0): number {
   return carGrip(p, assist) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);

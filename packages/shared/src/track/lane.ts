@@ -32,7 +32,7 @@ export interface Lane {
   readonly swaps: readonly SwapZone[];
   /** Centerline distance where each segment starts, in mm. */
   readonly centerStart: readonly number[];
-  /** Grip factor of each segment: 1, or the factor of a banked curve or a slick spot (TrackDef.grip). */
+  /** Grip factor of each segment: 1, or the factor of a banked curve (TrackDef.grip). */
   readonly grip: readonly number[];
 }
 

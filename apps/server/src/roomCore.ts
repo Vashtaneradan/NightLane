@@ -347,7 +347,11 @@ export class RoomCore {
   }
 
   private elements(): TrackElements {
-    return { ...DEFAULT_ELEMENTS, ...this.data.elements };
+    // Only the known elements: rooms saved earlier can have elements that no longer exist.
+    const saved = this.data.elements ?? {};
+    const out = { ...DEFAULT_ELEMENTS };
+    for (const key of Object.keys(out) as (keyof TrackElements)[]) if (typeof saved[key] === 'boolean') out[key] = saved[key];
+    return out;
   }
 
   private layout(lineup: Player[]): TileRect[] {

@@ -391,7 +391,7 @@ Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrich
 1. **Nachbarschaftsgraph:** Knoten = Geräte, Kanten = benachbarte Kacheln der Vorlage. Bei „Eine Linie“ ist das eine Kette, bei „Zwei Linien“ ein Gitter mit vielen möglichen Bäumen. Zwei Kacheln gelten nur als benachbart, wenn ihre gemeinsame Kante mindestens ca. 50 mm lang ist (Streckenbreite plus Rand). Das ist wichtig, wenn bei „Zwei Linien“ hochkant und quer gemischt sind und die Geräte dadurch versetzt liegen.
 2. **Spannbaum** über diesen Graphen bilden (zufällig, damit jedes Würfeln eine andere Strecke ergibt).
 3. **Umriss des „verdickten“ Baums** nehmen. Den Baum gedanklich wie mit einem dicken Stift nachzeichnen. Der Rand dieser Form ist **immer eine geschlossene Runde, die jedes Gerät besucht**.
-4. **Variation und Elemente ergänzen:** Schikanen, Haarnadeln, Geraden, dazu Kreuzung, Steilkurve, rutschige Stelle usw. (siehe 7.5).
+4. **Variation und Elemente ergänzen:** Schikanen, Haarnadeln, Geraden, dazu Kreuzung, Steilkurve usw. (siehe 7.5).
 5. **Glätten** (z. B. Splines bzw. Klothoiden-Übergänge zwischen Geraden und Kreisbögen).
 6. **Prüfen:** Mindestradius (auch für die innerste Spur), keine Selbstüberschneidung außer an geplanten Kreuzungen und Brücken, genug Abstand zum Bildschirmrand. Wenn die Prüfung fehlschlägt: neuer Versuch.
 7. **Krümmungstabellen** pro Spur berechnen und mit der Strecke an alle schicken.
@@ -485,7 +485,7 @@ Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes El
 
 Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
 
-**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve, Pfütze, Kreuzung und Brücke (alle sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
+**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve, Kreuzung und Brücke (alle sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
 
 #### Kreuzung (Hauptelement)
 
@@ -553,7 +553,7 @@ Ein kurzer Bereich mit **niedrigerer Haftgrenze** (z. B. 0,6-fach), dargestellt 
 
 - Liegt bevorzugt am Anfang einer Kurve, damit man die Stelle bewusst anfahren muss.
 - Variante: Die Stelle wandert zwischen den Läufen im Grand Prix.
-- **Stand:** Haftfaktor 0,6. Die Pfütze liegt am Anfang der Kurve nach der längsten Geraden, wo die Autos schnell ankommen, nie in einer Steilkurve. Sie ist 30 mm lang, höchstens 60 % des ersten Bogens. Auf einer Geraden hätte sie keine Wirkung, weil dort keine Querbeschleunigung wirkt. Darstellung: blaue Pfütze mit Glanzpunkten.
+- **Stand: gestrichen (Dezember 2026).** Die Pfütze war eingebaut (Haftfaktor 0,6 am Anfang der Kurve nach der längsten Geraden) und ist nach dem Test wieder entfernt. Es gibt keinen Schalter mehr in der Lobby.
 
 #### Haarnadel und Schikane
 
@@ -573,7 +573,7 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Kreuzung | Zusammenstöße, Taktik, gleich lange Spuren | mittel | eingebaut (Acht) |
 | Haarnadel, Schikane | Bremspunkte | gering | offen |
 | Steilkurve | höhere Haftgrenze | gering | eingebaut |
-| Rutschige Stelle | niedrigere Haftgrenze | gering | eingebaut (Pfütze) |
+| Rutschige Stelle | niedrigere Haftgrenze | gering | gestrichen |
 | Brücke | Kreuzung ohne Zusammenstoß | mittel | eingebaut (Acht) |
 | Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | eingebaut |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | offen |
@@ -614,7 +614,7 @@ Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber ei
 | **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
 | **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
 | **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
-| **Elemente** | Kreuzung als hellere Fläche mit Querstreifen, Brücke mit einfachem Schlagschatten, Steilkurve mit Farbverlauf zum Rand, rutschige Stelle als glänzende Fläche, die Lichter spiegelt. |
+| **Elemente** | Kreuzung als hellere Fläche mit Querstreifen, Brücke mit einfachem Schlagschatten, Steilkurve mit Farbverlauf zum Rand. |
 
 Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht und Lichtspuren, ein leichter Glow-Filter. Auf schwachen Geräten wird der Glow abgeschaltet.
 
@@ -746,7 +746,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Vorlagen „Eine Linie“ und „Zwei Linien“, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen („Zwei Linien“), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Pfütze, Start ganz auf einem Gerät |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen („Zwei Linien“), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
 
 **Offen** (ohne Reihenfolge):
@@ -779,5 +779,5 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 
 ## 13. Nächste Schritte
 
-1. Den aktuellen Stand mit mehreren Handys testen: QR-Code, Gas an der Startampel, „Zwei Linien“, Acht mit Kreuzung und Brücke, Steilkurve und Pfütze.
+1. Den aktuellen Stand mit mehreren Handys testen: QR-Code, Gas an der Startampel, „Zwei Linien“, Acht mit Kreuzung und Brücke, Steilkurve, Abstand zwischen den Geräten, Vollbild.
 2. Aus dem Test die nächsten offenen Punkte aus Abschnitt 11 wählen.

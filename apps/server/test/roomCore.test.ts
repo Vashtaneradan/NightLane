@@ -247,13 +247,13 @@ describe('lobby', () => {
     const c = join('C');
     [a, b, c].forEach((conn, i) => room.message(conn, { t: 'tile', tile: i, ...phone }));
     const withAll = a.last('lobby')!;
-    expect(withAll.elements).toEqual({ banked: true, slick: true, cross: true, bridge: true });
-    expect(withAll.plan.track!.grip!.map((z) => z.kind)).toContain('slick');
-    room.message(b, { t: 'elements', elements: { slick: false } });
-    expect(a.last('lobby')!.elements.slick).toBe(true);
-    room.message(a, { t: 'elements', elements: { slick: false, banked: false, cross: false, bridge: false } });
+    expect(withAll.elements).toEqual({ banked: true, cross: true, bridge: true });
+    expect(withAll.plan.track!.grip!.map((z) => z.kind)).toContain('banked');
+    room.message(b, { t: 'elements', elements: { banked: false } });
+    expect(a.last('lobby')!.elements.banked).toBe(true);
+    room.message(a, { t: 'elements', elements: { banked: false, cross: false, bridge: false } });
     const none = a.last('lobby')!;
-    expect(none.elements).toEqual({ banked: false, slick: false, cross: false, bridge: false });
+    expect(none.elements).toEqual({ banked: false, cross: false, bridge: false });
     expect(none.plan.track!.grip ?? []).toHaveLength(0);
     expect(none.plan.track!.crossing).toBeUndefined();
   });
@@ -299,7 +299,7 @@ describe('race', () => {
     const last = hashes[hashes.length - 1]!;
     while (device.tick < last.tick + 10) device.advanceTo(last.tick + 10);
     expect(device.hashAt(last.tick)).toBe(last.hash);
-    // Two cars on a small loop finish 5 laps in 40 s, also with the slick spot.
+    // Two cars on a small loop finish 5 laps in 40 s.
     const result = a.last('result')!;
     expect(result.rows.map((r) => r.place).sort()).toEqual([1, 2]);
     // The late inputs of B were moved to the earliest open tick.
