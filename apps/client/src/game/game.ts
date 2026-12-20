@@ -2,8 +2,10 @@ import {
   cloneWorld,
   createContext,
   createWorld,
+  carBaseGrip,
   carGrip,
   DEFAULT_PARAMS,
+  gliderStats,
   distance,
   DT,
   hashWorld,
@@ -12,6 +14,7 @@ import {
   TICK_RATE,
   TrackGeometry,
   type CarState,
+  type GliderStats,
   type Lane,
   type TileRect,
   type TrackDef,
@@ -39,6 +42,11 @@ export interface GameOptions {
   devices?: readonly TileRect[] | undefined;
   /** Glider of each car (index into VEHICLES). Default: the car index. */
   vehicles?: readonly number[] | undefined;
+  /**
+   * Properties of the glider of each car (KONZEPT.md, section 8.9). Default: the
+   * properties of the gliders in vehicles. null: all cars drive the same.
+   */
+  gliders?: GliderStats[] | null | undefined;
 }
 
 export interface CarHud {
@@ -110,7 +118,12 @@ export class Game {
   constructor(private readonly options: GameOptions) {
     const track = options.track ?? TEST_TRACK;
     this.geo = new TrackGeometry(track);
-    this.ctx = createContext(track, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) });
+    // Each car has the properties of its glider (KONZEPT.md, section 8.9), unless the options switch them off with null.
+    const gliders =
+      options.gliders === undefined
+        ? gliderStats(Array.from({ length: options.carCount }, (_, i) => options.vehicles?.[i] ?? i))
+        : options.gliders;
+    this.ctx = createContext(track, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) }, 0, gliders);
     this.state = createWorld(this.ctx);
     this.renderer = new Renderer(this.geo, this.ctx.lanes, {
       view: options.realScale ? 'follow' : 'fit',
@@ -241,7 +254,7 @@ export class Game {
 
   private inputs(): boolean[] {
     return this.state.cars.map((car, i) => {
-      if (this.isBot(i)) return botGas(this.ctx, car, this.bots[i] ?? 0.9);
+      if (this.isBot(i)) return botGas(this.ctx, car, this.bots[i] ?? 0.9, i);
       if (i === 0 && this.pointers.size > 0) return true;
       return this.keys[i] === true;
     });
@@ -335,7 +348,7 @@ export class Game {
           lastLap: c.lastLapTicks / TICK_RATE,
           bestLap: c.bestLapTicks / TICK_RATE,
           crashes: c.crashes,
-          grip: carGrip(this.ctx.params, c.assist),
+          grip: carGrip(this.ctx.params, c.assist, carBaseGrip(this.ctx, i, c)),
           assist: c.assist,
           slip: c.slip,
           load: c.load,

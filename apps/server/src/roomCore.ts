@@ -14,6 +14,7 @@ import {
   MAX_CHROME_MM,
   DEFAULT_PARAMS,
   FINISH_GRACE_MS,
+  gliderStats,
   HASH_INTERVAL_TICKS,
   isVehicle,
   freeLayout,
@@ -79,6 +80,8 @@ export interface RoomData {
   trackVariant?: number;
   /** Track elements that the host switched on. Default: all. */
   elements?: TrackElements;
+  /** False when the host switched the properties of the gliders off (KONZEPT.md, section 8.9). Default: on. */
+  gliderStats?: boolean;
   /** True while the players connect their devices (KONZEPT.md, section 6.5). */
   connecting?: boolean;
   /** Edge links between the devices, by player id, the oldest first. */
@@ -224,6 +227,10 @@ export class RoomCore {
           }
           this.data.elements = next;
         }
+        this.changed();
+        break;
+      case 'gliderStats':
+        if (p.host && !this.race && typeof msg.on === 'boolean') this.data.gliderStats = msg.on;
         this.changed();
         break;
       case 'track':
@@ -510,8 +517,10 @@ export class RoomCore {
       tiles: tiles.map((t) => ({ ...t, player: (lineup[t.tile] as Player).id, mmPerPx: (lineup[t.tile] as Player).mmPerPx })),
       startAt: this.env.now() + COUNTDOWN_MS,
       laps: RACE_LAPS,
+      // Each car gets the properties of its glider (KONZEPT.md, section 8.9).
+      gliders: this.data.gliderStats === false ? null : gliderStats(lineup.map((p) => p.vehicle ?? p.color)),
     };
-    const ctx = createContext(plan.track, lineup.length, params, RACE_LAPS);
+    const ctx = createContext(plan.track, lineup.length, params, RACE_LAPS, setup.gliders);
     this.race = {
       setup,
       sim: new AuthoritySim(ctx, createWorld(ctx)),
@@ -595,6 +604,7 @@ export class RoomCore {
       connecting: this.data.connecting === true,
       links,
       elements: this.elements(),
+      gliderStats: this.data.gliderStats !== false,
       players: this.data.players.map((p) => ({
         id: p.id,
         name: p.name,

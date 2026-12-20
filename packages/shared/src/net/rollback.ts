@@ -104,6 +104,6 @@ export class RollbackSim {
   /** Hash of the state at tick, or null when that state is not saved. */
   hashAt(tick: number): string | null {
     const s = this.saved(tick);
-    return s ? hashWorld(s, this.ctx.params) : null;
+    return s ? hashWorld(s, this.ctx.params, this.ctx.gliders) : null;
   }
 }

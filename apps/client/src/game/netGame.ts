@@ -103,7 +103,7 @@ export class NetGame {
     private readonly setup: RaceSetup,
     you: string,
   ) {
-    this.ctx = createContext(setup.track, setup.cars.length, { ...setup.params }, setup.laps);
+    this.ctx = createContext(setup.track, setup.cars.length, { ...setup.params }, setup.laps, setup.gliders ?? null);
     this.sim = new RollbackSim(this.ctx, createWorld(this.ctx));
     this.geo = new TrackGeometry(setup.track);
     this.car = setup.cars.indexOf(you);

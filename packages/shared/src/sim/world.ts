@@ -9,6 +9,7 @@
 import type { Lane } from '../track/lane.ts';
 import { buildLanes, segmentIndexAt, swapCurve } from '../track/lane.ts';
 import type { TrackDef } from '../track/track.ts';
+import { STANDARD_WEIGHT, type GliderStats } from './gliders.ts';
 import { DEFAULT_PARAMS, DT, TICK_RATE, type PhysicsParams } from './params.ts';
 
 export interface CarState {
@@ -42,6 +43,12 @@ export interface CarState {
   crashS: number;
   /** Speed when the car left the track. */
   crashV: number;
+  /** Shield points left (KONZEPT.md, section 8.9). 0 when the glider properties are off. */
+  shield: number;
+  /** True after a crash with an empty shield: less top speed and grip until the repair. */
+  damaged: boolean;
+  /** Laps without a crash since the glider was damaged. */
+  cleanLaps: number;
 }
 
 export interface WorldState {
@@ -60,6 +67,12 @@ export interface SimContext {
    * hard and stops on its lane just after the finish line. 0 = no end (solo mode).
    */
   readonly finishLaps: number;
+  /**
+   * Properties of the glider of each car (KONZEPT.md, section 8.9). null = the
+   * properties are off: all cars have the physics values and no shield.
+   * Can change between ticks (tuning in the debug mode).
+   */
+  gliders: GliderStats[] | null;
 }
 
 /** Deceleration of a car after the finish, in mm/s². From full speed it stops in about 6 cm. */
@@ -75,8 +88,9 @@ export function createContext(
   laneCount: number,
   params: PhysicsParams = { ...DEFAULT_PARAMS },
   finishLaps = 0,
+  gliders: GliderStats[] | null = null,
 ): SimContext {
-  return { track, lanes: buildLanes(track, laneCount), params, finishLaps };
+  return { track, lanes: buildLanes(track, laneCount), params, finishLaps, gliders };
 }
 
 export function createWorld(ctx: SimContext): WorldState {
@@ -99,6 +113,9 @@ export function createWorld(ctx: SimContext): WorldState {
       crashTicksLeft: 0,
       crashS: 0,
       crashV: 0,
+      shield: ctx.gliders?.[lane.index]?.shield ?? 0,
+      damaged: false,
+      cleanLaps: 0,
     })),
   };
 }
@@ -147,10 +164,11 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     const on = gas[i] === true;
     car.gas = on;
 
-    // Motor model (KONZEPT.md, section 4.1).
+    // Motor model (KONZEPT.md, section 4.1), with the weight and the top speed of the glider (section 8.9).
+    const weight = carWeightFactor(ctx, i);
     const a = on
-      ? p.motorAccel * (1 - car.v / p.maxSpeed) - p.rollDrag * car.v
-      : -p.brakeDrag * car.v - p.rollDrag * car.v;
+      ? p.motorAccel * weight * (1 - car.v / carMaxSpeed(ctx, i, car)) - p.rollDrag * car.v
+      : -p.brakeDrag * weight * car.v - p.rollDrag * car.v;
     car.v += a * DT;
     if (car.v < 0) car.v = 0;
 
@@ -168,6 +186,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
         car.assist -= p.assistDown;
         if (car.assist < 0) car.assist = 0;
       }
+      lapShield(ctx, i, car);
       car.lapCrashes = 0;
       events.push({ type: 'lap', car: i, lapTicks, best });
     }
@@ -178,7 +197,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     const kAbs = k < 0 ? -k : k;
     const lateral = car.v * car.v * kAbs;
     const balance = laneBalanceFactor(p, lane, seg);
-    car.load = lateral / (carGrip(p, car.assist) * balance * (lane.grip[seg] as number));
+    car.load = lateral / (carGrip(p, car.assist, carBaseGrip(ctx, i, car)) * balance * (lane.grip[seg] as number));
     if (car.load > 1) {
       // On the inner lane the car is a shorter time in the curve. A faster fill
       // gives the same slip for the same curve on all lanes.
@@ -195,6 +214,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
       // Driving aid: each crash adds some grip, up to grip + assistMax.
       car.assist += p.assistUp;
       if (car.assist > 1) car.assist = 1;
+      hitShield(ctx, i, car);
       car.crashS = car.s;
       car.crashV = car.v;
       car.v = 0;
@@ -258,6 +278,7 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
     const place = (places[i] ?? xPlaces[i]) as { after: number };
     car.crashes += 1;
     car.lapCrashes += 1;
+    hitShield(ctx, i, car);
     car.crashS = place.after;
     car.crashV = car.v;
     car.slip = 0;
@@ -333,15 +354,79 @@ function crossingPlace(ctx: SimContext, car: CarState): { zone: number; u: numbe
  * the same factor as the lane curvature, so v² · κ / grip is the same on all
  * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
  * The slip meter fills faster by the same factor. A banked curve multiplies
- * the grip by its factor (KONZEPT.md, section 7.5).
+ * the grip by its factor (KONZEPT.md, section 7.5). base is the grip of the
+ * glider (carBaseGrip).
  */
-export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0): number {
-  return carGrip(p, assist) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);
+export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0, base = p.grip): number {
+  return carGrip(p, assist, base) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);
 }
 
-/** Grip limit of a car on the centerline, with its driving aid. */
-export function carGrip(p: PhysicsParams, assist: number): number {
-  return p.grip + assist * p.assistMax;
+/** Grip limit of a car on the centerline, with its driving aid. base is the grip of the glider (carBaseGrip). */
+export function carGrip(p: PhysicsParams, assist: number, base = p.grip): number {
+  return base + assist * p.assistMax;
+}
+
+/**
+ * Factor for the motor force and the motor brake of car i: STANDARD_WEIGHT / weight
+ * (KONZEPT.md, section 8.9). A light glider accelerates and brakes faster. 1 when
+ * the glider properties are off.
+ */
+export function carWeightFactor(ctx: SimContext, i: number): number {
+  const g = ctx.gliders?.[i];
+  return g ? STANDARD_WEIGHT / g.weight : 1;
+}
+
+/** Top speed of car i in mm/s, with its glider and its damage (KONZEPT.md, section 8.9). */
+export function carMaxSpeed(ctx: SimContext, i: number, car: CarState): number {
+  const p = ctx.params;
+  const g = ctx.gliders?.[i];
+  if (!g) return p.maxSpeed;
+  const top = (p.maxSpeed * g.maxSpeed) / DEFAULT_PARAMS.maxSpeed;
+  return car.damaged ? top * p.damageSpeed : top;
+}
+
+/** Grip limit of car i on the centerline without the driving aid, with its glider and its damage. */
+export function carBaseGrip(ctx: SimContext, i: number, car: CarState): number {
+  const p = ctx.params;
+  const g = ctx.gliders?.[i];
+  if (!g) return p.grip;
+  const grip = (p.grip * g.grip) / DEFAULT_PARAMS.grip;
+  return car.damaged ? grip * p.damageGrip : grip;
+}
+
+/**
+ * A crash or a collision costs one shield point (KONZEPT.md, section 8.9). A
+ * crash with an empty shield damages the glider. A crash of a damaged glider
+ * starts the count of the laps for the repair again.
+ */
+function hitShield(ctx: SimContext, i: number, car: CarState): void {
+  if (!ctx.gliders?.[i]) return;
+  if (car.shield > 0) {
+    car.shield -= 1;
+  } else {
+    car.damaged = true;
+    car.cleanLaps = 0;
+  }
+}
+
+/**
+ * End of a lap: a lap without a crash gives one shield point back, up to the
+ * shield of the glider. A damaged glider is repaired after repairLaps laps
+ * without a crash, and then has a full shield.
+ */
+function lapShield(ctx: SimContext, i: number, car: CarState): void {
+  const g = ctx.gliders?.[i];
+  if (!g || car.lapCrashes > 0) return;
+  if (car.damaged) {
+    car.cleanLaps += 1;
+    if (car.cleanLaps >= ctx.params.repairLaps) {
+      car.damaged = false;
+      car.cleanLaps = 0;
+      car.shield = g.shield;
+    }
+  } else if (car.shield < g.shield) {
+    car.shield += 1;
+  }
 }
 
 /** 1 on the centerline and on straights, lane curvature / centerline curvature with laneBalance = 1. */

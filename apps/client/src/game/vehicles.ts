@@ -1,7 +1,8 @@
 /**
  * The gliders (KONZEPT.md, section 8.8). Top view, nose to +x, center at 0/0.
  * Unit: 0.1 mm, so a glider is about 100 × 50 units (10 × 5 mm). All gliders
- * have the same footprint and the same physics. The shape is only optics.
+ * have the same footprint. Their physics is in GLIDER_STATS (packages/shared,
+ * KONZEPT.md, section 8.9), with the same order.
  *
  * Paths are SVG path data with the commands M, L, H, V, C, Q and Z only.
  * The order is the default order: without a choice, a player gets the glider
