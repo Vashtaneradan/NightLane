@@ -65,3 +65,25 @@ export function onFullscreenChange(f: () => void): () => void {
     document.removeEventListener('webkitfullscreenchange', f);
   };
 }
+
+/**
+ * Go to full screen at the first tap on a touch device (KONZEPT.md, section 9).
+ * Browsers allow it only in a tap or a click. When the player leaves the full
+ * screen later, it stays off: the button can switch it on again. Returns a
+ * function that removes the handlers.
+ */
+export function fullscreenAtFirstTap(): () => void {
+  if (navigator.maxTouchPoints === 0 || !fullscreenSupported() || isFullscreen()) return () => {};
+  const types = ['touchend', 'click'] as const;
+  const stop = (): void => {
+    for (const type of types) document.removeEventListener(type, onTap, true);
+  };
+  const onTap = (e: Event): void => {
+    stop();
+    // A tap on the full-screen button: the button does it.
+    if (e.target instanceof Element && e.target.closest('.full')) return;
+    if (!isFullscreen()) void toggleFullscreen();
+  };
+  for (const type of types) document.addEventListener(type, onTap, true);
+  return stop;
+}
