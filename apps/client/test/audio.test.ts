@@ -11,6 +11,7 @@ import {
 } from '@nightlane/shared';
 import { driveTargets, GLIDER_VOICES, gliderVoice, slipTargets, type DriveInput } from '../src/audio/drive.ts';
 import { EFFECT_BUS, EFFECT_NAMES, type EffectName } from '../src/audio/effects.ts';
+import { VEHICLES } from '../src/game/vehicles.ts';
 import { finishPlace, inCrossing, RaceSound, SLIP_BEEP, type RaceSoundOutput } from '../src/audio/raceSound.ts';
 import { DEFAULT_SOUND, parseSoundSettings } from '../src/audio/settings.ts';
 
@@ -63,8 +64,11 @@ describe('sound settings', () => {
 });
 
 describe('drive sound', () => {
-  it('rises in pitch and level with the speed, for all six gliders', () => {
-    expect(GLIDER_VOICES).toHaveLength(6);
+  it('has one voice for each glider, in the same order', () => {
+    expect(GLIDER_VOICES.map((v) => v.name)).toEqual(VEHICLES.map((v) => v.name));
+  });
+
+  it('rises in pitch and level with the speed, for all gliders', () => {
     GLIDER_VOICES.forEach((_, i) => {
       const v = gliderVoice(i);
       const slow = driveTargets({ speed: 0.1, gas: true, power: 1 }, v);
@@ -100,8 +104,8 @@ describe('drive sound', () => {
 
   it('gives each glider its own pitch', () => {
     const pitches = GLIDER_VOICES.map((_, i) => driveTargets({ speed: 0.5, gas: true, power: 1 }, gliderVoice(i)).freq);
-    expect(new Set(pitches.map((p) => Math.round(p))).size).toBe(6);
-    expect(gliderVoice(6).name).toBe(GLIDER_VOICES[0]?.name);
+    expect(new Set(pitches.map((p) => Math.round(p))).size).toBe(GLIDER_VOICES.length);
+    expect(gliderVoice(GLIDER_VOICES.length).name).toBe(GLIDER_VOICES[0]?.name);
   });
 });
 
@@ -209,11 +213,12 @@ describe('race sound', () => {
       { type: 'crash', car: 1, s: 10, v: 300 },
       { type: 'crash', car: 0, s: 10, v: 170 },
       { type: 'respawn', car: 0, s: 10 },
+      { type: 'crash', car: 0, s: 20, v: 340, collision: true },
       { type: 'lap', car: 1, lapTicks: 300, best: true },
       { type: 'lap', car: 0, lapTicks: 300, best: true },
     ];
     race.events(events, 0, cars, 340);
-    expect(out.names()).toEqual(['crash', 'respawn', 'bestLap']);
+    expect(out.names()).toEqual(['crash', 'respawn', 'collision', 'crash', 'bestLap']);
     expect(out.played[0]?.level).toBeCloseTo(0.5, 5);
 
     out.played = [];

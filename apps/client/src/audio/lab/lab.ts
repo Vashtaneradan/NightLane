@@ -28,6 +28,7 @@ import {
 import { botGas } from '../../game/bot.ts';
 import { PLAYER_COLORS } from '../../game/colors.ts';
 import { CarPresenter } from '../../game/presenter.ts';
+import { vehicle, VEHICLE_UNIT, type Vehicle } from '../../game/vehicles.ts';
 import { GLIDER_VOICES, gliderVoice, type DriveInput, type DriveVoice, type GliderVoice, type SlipVoice } from '../drive.ts';
 import type { EffectName, EffectOptions } from '../effects.ts';
 import type { SoundEngine } from '../engine.ts';
@@ -84,6 +85,7 @@ const FX_GROUPS: { title: string; items: { name: EffectName | 'countdownAll'; la
     title: 'Im Rennen',
     items: [
       { name: 'crash', label: 'Abflug', hint: 'Antrieb fällt aus, Aufprall, Funken' },
+      { name: 'collision', label: 'Zusammenstoß', hint: 'in der Kreuzung, mit Abflug' },
       { name: 'respawn', label: 'Wieder auf der Spur', hint: 'nach 1,5 s' },
       { name: 'crossing', label: 'Kreuzung', hint: 'Durchfahrt Spurtausch' },
       { name: 'slipBeep', label: 'Rutsch-Warnung', hint: 'Piepen ab 70 %' },
@@ -271,7 +273,10 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
     b.addEventListener('click', () => {
       engine.unlock();
       const name = b.dataset.fx as EffectName | 'countdownAll';
-      if (name === 'countdownAll') {
+      if (name === 'collision') {
+        engine.play('collision', { level: 0.9 });
+        engine.play('crash', { level: 0.9 });
+      } else if (name === 'countdownAll') {
         engine.play('countdown');
         [1, 2].forEach((s) => setTimeout(() => engine.play('countdown'), s * 1000));
         setTimeout(() => engine.play('go'), 3000);
@@ -510,6 +515,30 @@ class LabRace {
     this.wasInCrossing = false;
   }
 
+  /** Color of the other glider: the next player color. */
+  private rivalColor(): string {
+    return PLAYER_COLORS[(this.state().glider + 1) % PLAYER_COLORS.length] as string;
+  }
+
+  private readonly paths = new Map<string, Path2D | null>();
+
+  private path(veh: Vehicle, part: 'body' | 'wing' | 'panel' | 'cockpit' | 'line' | 'engines'): Path2D | null {
+    const key = `${veh.id}.${part}`;
+    let p = this.paths.get(key);
+    if (p === undefined) {
+      p = veh[part] ? new Path2D(veh[part]) : null;
+      this.paths.set(key, p);
+    }
+    return p;
+  }
+
+  private fill(g: CanvasRenderingContext2D, veh: Vehicle, part: 'body' | 'wing' | 'panel' | 'cockpit' | 'engines', color: string): void {
+    const p = this.path(veh, part);
+    if (!p) return;
+    g.fillStyle = color;
+    g.fill(p);
+  }
+
   private addLog(line: string): void {
     this.log = [line, ...this.log].slice(0, 6);
     this.logChanged = true;
@@ -727,8 +756,8 @@ class LabRace {
       g.closePath();
       g.lineCap = 'round';
       g.lineWidth = i === 0 ? 1.6 : 1;
-      g.strokeStyle = i === 0 ? this.accent() : 'rgba(240, 160, 32, 0.45)';
-      g.globalAlpha = i === 0 ? 0.75 : 1;
+      g.strokeStyle = i === 0 ? this.accent() : this.rivalColor();
+      g.globalAlpha = i === 0 ? 0.75 : 0.45;
       g.stroke();
       g.globalAlpha = 1;
     });
@@ -757,7 +786,7 @@ class LabRace {
     g.setTransform(1, 0, 0, 1, 0, 0);
     g.drawImage(this.background, 0, 0);
     g.setTransform(v.dpr, 0, 0, v.dpr, 0, 0);
-    const colors = [this.accent(), '#f0a020'];
+    const colors = [this.accent(), this.rivalColor()];
 
     this.world.cars.forEach((car, i) => {
       const now = distanceOf(this.ctx, car);
@@ -795,36 +824,41 @@ class LabRace {
       g.globalAlpha = 1;
       g.globalCompositeOperation = 'source-over';
       if (!vis.pose) return;
-      // Glider: a flat arrow with a light at the front.
+      // Glider: the real shape from vehicles.ts, with a headlight cone.
       const [cx, cy] = this.px(vis.pose.x, vis.pose.y);
       const wobble = vis.slip > 0.3 ? (Math.random() - 0.5) * vis.slip * 0.3 : 0;
+      const glider = this.state().glider;
+      const veh = vehicle(i === 0 ? glider : glider + 1);
       g.save();
       g.translate(cx, cy);
       g.rotate(-(vis.pose.heading + wobble));
       g.globalAlpha = vis.alpha;
       const s = v.scale;
-      g.fillStyle = 'rgba(255, 243, 214, 0.16)';
-      g.beginPath();
-      g.moveTo(4 * s, 0);
-      g.lineTo(16 * s, -4.5 * s);
-      g.lineTo(16 * s, 4.5 * s);
-      g.closePath();
-      g.fill();
-      g.shadowColor = color;
-      g.shadowBlur = 10;
-      g.fillStyle = color;
+      g.fillStyle = 'rgba(255, 243, 214, 0.1)';
       g.beginPath();
       g.moveTo(5 * s, 0);
-      g.lineTo(-5 * s, -2.6 * s);
-      g.lineTo(-3.4 * s, 0);
-      g.lineTo(-5 * s, 2.6 * s);
+      g.lineTo(17 * s, -4.5 * s);
+      g.lineTo(17 * s, 4.5 * s);
       g.closePath();
       g.fill();
+      g.scale(s * VEHICLE_UNIT, -s * VEHICLE_UNIT);
+      const dark = shade(color, 0.55);
+      this.fill(g, veh, 'wing', dark);
+      g.shadowColor = color;
+      g.shadowBlur = 10;
+      this.fill(g, veh, 'body', color);
       g.shadowBlur = 0;
-      g.fillStyle = '#0a0f1b';
-      g.beginPath();
-      g.ellipse(0.6 * s, 0, 1.6 * s, 0.9 * s, 0, 0, Math.PI * 2);
-      g.fill();
+      this.fill(g, veh, 'panel', dark);
+      this.fill(g, veh, 'cockpit', '#0a0f1b');
+      const line = this.path(veh, 'line');
+      if (line) {
+        g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+        g.lineWidth = 1.2;
+        g.stroke(line);
+      }
+      g.shadowColor = color;
+      g.shadowBlur = car.gas ? 12 : 5;
+      this.fill(g, veh, 'engines', car.gas ? '#ffffff' : shade(color, 1.35));
       g.restore();
     });
 
@@ -839,6 +873,13 @@ class LabRace {
     }
     g.globalCompositeOperation = 'source-over';
   }
+}
+
+/** A player color made darker (f < 1) or lighter (f > 1). */
+function shade(hex: string, f: number): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  const c = (v: number): number => Math.max(0, Math.min(255, Math.round(v * f)));
+  return `rgb(${c((n >> 16) & 255)}, ${c((n >> 8) & 255)}, ${c(n & 255)})`;
 }
 
 function distanceOf(ctx: SimContext, car: WorldState['cars'][number]): number {

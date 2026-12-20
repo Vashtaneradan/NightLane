@@ -79,6 +79,7 @@ export class RaceSound {
     for (const e of events) {
       if (e.car !== own) continue;
       if (e.type === 'crash') {
+        if (e.collision) this.out.play('collision', { level: e.v / maxSpeed });
         this.out.play('crash', { level: e.v / maxSpeed });
       } else if (e.type === 'respawn') {
         this.out.play('respawn');

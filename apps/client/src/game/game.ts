@@ -95,7 +95,7 @@ export class Game {
   private flashes: ({ text: string; best: boolean; until: number } | null)[] = [];
   private slipWarned = false;
   /** Sound of car 1 (KONZEPT.md, section 8.6). */
-  private readonly sound = new RaceSound(sound.raceOutput(0), 0);
+  private readonly sound: RaceSound;
 
   private pointers = new Set<number>();
   private keys: boolean[] = [];
@@ -120,6 +120,8 @@ export class Game {
       own: options.devices ? 0 : undefined,
     });
     this.presenter = new CarPresenter(this.ctx, this.geo);
+    // Car 1 has the glider of color 1 unless ?gleiter chooses one.
+    this.sound = new RaceSound(sound.raceOutput(options.vehicles?.[0] ?? 0), 0);
     // Each bot drives with a slightly different safety margin.
     this.bots = this.ctx.lanes.map((_, i) => 0.8 + ((i * 37) % 17) / 100);
     this.reset();

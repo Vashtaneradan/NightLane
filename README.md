@@ -57,7 +57,7 @@ Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEP
 
 Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jedes Handy spielt den Antrieb seines eigenen Gleiters, dazu Rutschen, Abflug mit Funken, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol oben rechts (Startseite, Lobby, Ergebnis) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
 
-`?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der sechs Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
+`?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der elf Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
 
 Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web Audio, wann was klingt, und hat Tests (`pnpm test`).
 

@@ -7,6 +7,7 @@
 /** Names of all short sounds. The race logic uses only these names, so it does not need Web Audio. */
 export const EFFECT_NAMES = [
   'crash',
+  'collision',
   'respawn',
   'crossing',
   'slipBeep',
@@ -34,6 +35,7 @@ export interface EffectOptions {
 /** Bus of each sound: race effects or menu clicks. */
 export const EFFECT_BUS: Record<EffectName, 'fx' | 'ui'> = {
   crash: 'fx',
+  collision: 'fx',
   respawn: 'fx',
   crossing: 'fx',
   slipBeep: 'fx',
@@ -64,6 +66,7 @@ type Effect = (t: FxTarget, at: number, level: number) => void;
 
 const EFFECTS: Record<EffectName, Effect> = {
   crash,
+  collision,
   respawn,
   crossing,
   slipBeep,
@@ -129,7 +132,7 @@ function crash(t: FxTarget, at: number, level: number): void {
   // Thump.
   tone(t, hit, 'sine', 140, { to: 38, peak: 0.6 * strength, attack: 0.004, decay: 0.24 });
   // Crunch.
-  noiseHit(t, hit, { type: 'lowpass', freq: 3500, freqTo: 400, peak: 0.6 * strength, attack: 0.003, decay: 0.22 });
+  noiseHit(t, hit, { type: 'lowpass', freq: 3500, freqTo: 400, peak: 0.5 * strength, attack: 0.003, decay: 0.22 });
   // Metal ring with a few partials that do not fit one pitch.
   [523, 1187, 1873, 2631, 3512].forEach((f, i) => {
     tone(t, hit, 'sine', f * (0.97 + Math.random() * 0.06), { peak: (0.15 - i * 0.015) * strength, attack: 0.002, decay: 0.12 + Math.random() * 0.35 });
@@ -151,6 +154,14 @@ function crash(t: FxTarget, at: number, level: number): void {
   }
   // Sizzle under the sparks.
   noiseHit(t, hit, { type: 'highpass', freq: 5000, peak: 0.12 * strength, attack: 0.01, decay: 0.6 });
+}
+
+/** Two gliders touch in a lane crossing: a short bright zap before the crash (KONZEPT.md, section 8.3). */
+function collision(t: FxTarget, at: number, level: number): void {
+  const strength = 0.6 + 0.4 * level;
+  noiseHit(t, at, { type: 'highpass', freq: 2000, peak: 0.5 * strength, attack: 0.001, decay: 0.08 });
+  tone(t, at, 'sine', 2400, { to: 300, peak: 0.3 * strength, attack: 0.002, decay: 0.12 });
+  tone(t, at, 'square', 180, { to: 90, peak: 0.18 * strength, attack: 0.002, decay: 0.07, out: filter(t, 'lowpass', 2000, 0.7) });
 }
 
 /** The glider is back on its lane: a short rising "reboot". */
@@ -202,9 +213,9 @@ function raceEnd(t: FxTarget, at: number): void {
   g.gain.linearRampToValueAtTime(0, at + swell + 0.02);
   src.connect(hp).connect(g).connect(t.out);
   const hit = at + swell;
-  pad(t, hit, [110, 164.81, 220, 277.18, 329.63], 1.8, 0.28, 2400);
-  tone(t, hit, 'sine', 90, { to: 40, peak: 0.55, attack: 0.004, decay: 0.5 });
-  bell(t, hit, 1760, 1.2, 0.35);
+  pad(t, hit, [110, 164.81, 220, 277.18, 329.63], 1.8, 0.22, 2400);
+  tone(t, hit, 'sine', 90, { to: 40, peak: 0.45, attack: 0.004, decay: 0.5 });
+  bell(t, hit, 1760, 1.2, 0.3);
   bell(t, hit + 0.12, 2637, 1, 0.2);
 }
 

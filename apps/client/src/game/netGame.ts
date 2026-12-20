@@ -113,7 +113,7 @@ export class NetGame {
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
     this.corrections = setup.cars.map(() => 0);
-    // Until there is a choice of gliders in the lobby (M4), the color chooses the drive sound.
+    // Until there is a choice of gliders in the lobby (M4), the color chooses the glider and its drive sound.
     this.sound = new RaceSound(sound.raceOutput(this.car >= 0 ? (colors[this.car] ?? 0) : 0), setup.laps);
   }
 
