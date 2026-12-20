@@ -622,11 +622,20 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 ### 8.6 Sound
 
-- **Motor:** Jedes Handy spielt den Motor seines eigenen Autos. Synthetisch mit der Web Audio API erzeugt (Oszillator + Filter), Tonhöhe folgt der Geschwindigkeit. Passend zur Nacht etwas elektrisch und surrend. Keine Audiodateien, kein Lizenzthema.
-- **Reifen:** Quietschen beim Rutschen, Lautstärke nach Füllstand der Rutschanzeige.
-- **Abflug und Zusammenstoß:** kurzes Krachen mit Funkengeräusch.
-- **Ampel und Ziel:** Piepen bei jeder Lampe, höherer Ton beim Start.
-- **Atmosphäre (optional):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
+Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenzthema. Der Sound ist schon vor M4 eingebaut, damit er früh auf echten Handys getestet werden kann. Der Code liegt in `apps/client/src/audio`, getrennt vom Rest des Clients.
+
+- **Antrieb:** Jedes Handy spielt den Antrieb seines eigenen Gleiters, so entsteht am Tisch ein räumliches Klangbild. Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Jeder der sechs Gleiter (8.8) hat eine eigene Stimme. Bis es die Wahl des Gleiters gibt, wählt die Spielerfarbe die Stimme.
+- **Handy-Lautsprecher** spielen unter etwa 300 Hz kaum etwas. Die Tonhöhe ist darum vor allem über die Obertöne und das Pfeifen zu hören.
+- **Rutschen:** Gleiter haben keine Reifen. Statt Quietschen kreischen und schaben die Stabilisatoren, die Lautstärke folgt der Rutschanzeige. Ab 70 % kommt ein Warnpiepen, das mit der Anzeige schneller wird.
+- **Abflug:** Der Antrieb fällt mit einem fallenden Ton aus, nach 0,33 s kommt der Aufprall mit Krachen, kurzem Metallklang und Funkenknistern, im selben Moment wie die Funken im Bild. Nach der Abflug-Pause ein kurzer steigender Ton, wenn der Gleiter wieder auf der Spur steht. Zusammenstöße an Kreuzungen (M3) bekommen denselben Ton.
+- **Kreuzung:** kurzes Rauschen mit hellem Ton beim Durchfahren, lauter bei mehr Tempo.
+- **Startampel:** Piepen bei 3, 2 und 1, höherer und längerer Ton beim Start. Ein Piepen, das nach einem langen Frame mehr als 0,3 s zu spät käme, fällt weg, damit nie zwei Töne zusammen kommen.
+- **Runde:** zwei Glockentöne, bei neuer Bestzeit vier, vor der letzten Runde ein eigener Ton.
+- **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord, danach geht der Antrieb aus.
+- **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
+- **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite, Lobby und Ergebnis (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
+- **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter und „Werte kopieren“. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
+- **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
 
 ### 8.7 Hinweis zur Helligkeit
 
@@ -685,7 +694,7 @@ Die Skizzen zeigen nur die Grundidee. Die genaue Gestaltung folgt in M4. Dort wi
 |---|---|
 | **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** empfehlen (Manifest mit `display: fullscreen` bzw. `standalone`). Android: Fullscreen API beim ersten Tippen. |
 | **Display anlassen** | **Wake Lock API**. Als Ausweichlösung ein **stummes Video in Schleife**. |
-| **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung. |
+| **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung: jedes erste Tippen und jede erste Taste auf der Seite schaltet den Ton frei. Im Hintergrund pausiert der Ton. Auf dem iPhone ist Web Audio stumm, wenn der Stummschalter an ist. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
 | **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
 | **Verbindung** | Bricht ein Gerät weg, **pausiert das Rennen** für alle. **Wiederverbinden über ein Token in localStorage**: Das Gerät bekommt seinen Platz, seine Farbe und seine Position in der Anordnung zurück. |
