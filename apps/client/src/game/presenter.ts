@@ -89,6 +89,13 @@ export class CarPresenter {
     return { pose, alpha: fade, slip: 0.6, gas: false, braking: false, trail: fade > 0.5, trailPoints: [rear], sparks };
   }
 
+  /** Point where a car that leaves lane position s with speed v hits the ground, in mm: there the sparks fly. */
+  impactPoint(lane: Lane, s: number, v: number): { x: number; y: number } {
+    const start = this.geo.lanePose(lane, s);
+    const flown = (v * (1 - Math.exp(-FLIGHT_DECAY * SPARK_TIME))) / FLIGHT_DECAY;
+    return { x: start.x + flown * Math.cos(start.heading), y: start.y + flown * Math.sin(start.heading) };
+  }
+
   /** Light trail points along the lane since the last frame, so the trail follows the curves at each frame rate. */
   private trailPoints(lane: Lane, i: number, d: number): { x: number; y: number }[] {
     const last = this.trailDist[i] ?? Number.NaN;

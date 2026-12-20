@@ -1,6 +1,6 @@
 import { DriveVoice, gliderVoice, SlipVoice, type DriveInput, type GliderVoice } from './drive.ts';
 import { createNoise, EFFECT_BUS, playEffect, type EffectName, type EffectOptions } from './effects.ts';
-import type { RaceSoundOutput } from './raceSound.ts';
+import type { CarSoundOutput, RaceSoundOutput } from './raceSound.ts';
 import { clamp01, loadSoundSettings, saveSoundSettings, type SoundSettings } from './settings.ts';
 
 type Bus = 'drive' | 'fx' | 'ui';
@@ -24,6 +24,77 @@ interface Graph {
  *   fx    ─┼─ master ─ compressor ─ speaker
  *   ui    ─┘
  */
+/** Time constant of a change of a glider's volume on this device, in s. */
+const PRESENCE_GLIDE = 0.03;
+
+/**
+ * Drive and slip sound of one glider, through a gain node for its volume on
+ * this device. The voices start at the first frame after the first tap.
+ */
+export class CarChannel implements CarSoundOutput {
+  private presence = 0;
+  private gain: GainNode | null = null;
+  private drive: DriveVoice | null = null;
+  private slip: SlipVoice | null = null;
+  private last: DriveInput | null = null;
+
+  constructor(
+    private readonly engine: SoundEngine,
+    private voice: GliderVoice,
+  ) {}
+
+  /** Use another glider voice at once (sound lab). */
+  setVoice(voice: GliderVoice): void {
+    this.voice = voice;
+    if (!this.drive) return;
+    this.drive.setVoice(voice);
+    if (this.last) this.drive.update(this.last);
+  }
+
+  play(name: EffectName, options?: EffectOptions): void {
+    this.engine.play(name, options);
+  }
+
+  setPresence(gain: number): void {
+    const next = clamp01(gain);
+    if (Math.abs(next - this.presence) < 0.005 && (next > 0 || this.presence === 0)) return;
+    this.presence = next;
+    this.gain?.gain.setTargetAtTime(next, this.gain.context.currentTime, PRESENCE_GLIDE);
+  }
+
+  setDrive(input: DriveInput): void {
+    this.last = input;
+    if (this.start()) this.drive?.update(input);
+  }
+
+  setSlip(slip: number, speed: number): void {
+    if (this.start()) this.slip?.update(slip, speed);
+  }
+
+  stop(): void {
+    this.drive?.stop();
+    this.slip?.stop();
+    const gain = this.gain;
+    if (gain) setTimeout(() => gain.disconnect(), 1000);
+    this.drive = null;
+    this.slip = null;
+    this.gain = null;
+    this.last = null;
+  }
+
+  private start(): boolean {
+    if (this.gain) return true;
+    const out = this.engine.output;
+    if (!out) return false;
+    this.gain = out.ctx.createGain();
+    this.gain.gain.value = this.presence;
+    this.gain.connect(out.drive);
+    this.drive = new DriveVoice(out.ctx, this.gain, out.noise, this.voice);
+    this.slip = new SlipVoice(out.ctx, this.gain, out.noise);
+    return true;
+  }
+}
+
 export class SoundEngine {
   private graph: Graph | null = null;
   private current: SoundSettings;
@@ -96,7 +167,16 @@ export class SoundEngine {
     const g = this.graph;
     if (!g || !this.current.enabled) return;
     const style = name === 'crash' ? this.current.crashStyle : name === 'collision' ? this.current.collisionStyle : undefined;
-    playEffect({ ctx: g.ctx, out: g.buses[EFFECT_BUS[name]], noise: g.noise }, name, { ...options, style: options?.style ?? style });
+    let out: AudioNode = g.buses[EFFECT_BUS[name]];
+    const gain = options?.gain ?? 1;
+    if (!(gain > 0)) return;
+    if (gain < 1) {
+      const node = g.ctx.createGain();
+      node.gain.value = gain;
+      node.connect(out);
+      out = node;
+    }
+    playEffect({ ctx: g.ctx, out, noise: g.noise }, name, { ...options, style: options?.style ?? style });
   }
 
   createDrive(voice: GliderVoice): DriveVoice | null {
@@ -139,31 +219,33 @@ export class SoundEngine {
   private stopPreview: (() => void) | null = null;
 
   /**
-   * Output for the race sound of one glider. The drive starts at the first
-   * frame after the first tap, so a race that starts before it is not silent
-   * for the rest of the race.
+   * Output for the race sound. gliders gives the glider of each car, for its
+   * drive sound. The drive of a car starts at its first frame after the first
+   * tap, so a race that starts before it is not silent for the rest of the race.
    */
-  raceOutput(glider: number): RaceSoundOutput {
-    let drive: DriveVoice | null = null;
-    let slip: SlipVoice | null = null;
-    const voice = gliderVoice(glider);
+  raceOutput(gliders: readonly number[]): RaceSoundOutput {
+    const channels = new Map<number, CarChannel>();
     return {
       play: (name, options) => this.play(name, options),
-      setDrive: (input: DriveInput) => {
-        drive ??= this.createDrive(voice);
-        drive?.update(input);
-      },
-      setSlip: (level, speed) => {
-        slip ??= this.createSlip();
-        slip?.update(level, speed);
+      car: (index) => {
+        let channel = channels.get(index);
+        if (!channel) {
+          channel = new CarChannel(this, gliderVoice(gliders[index] ?? index));
+          channels.set(index, channel);
+        }
+        return channel;
       },
       stop: () => {
-        drive?.stop();
-        slip?.stop();
-        drive = null;
-        slip = null;
+        for (const channel of channels.values()) channel.stop();
+        channels.clear();
       },
     };
+  }
+
+  /** The node graph after the first tap, for the car channels. */
+  get output(): { ctx: AudioContext; drive: AudioNode; noise: AudioBuffer } | null {
+    const g = this.graph;
+    return g ? { ctx: g.ctx, drive: g.buses.drive, noise: g.noise } : null;
   }
 
   /** Called on each change of the settings or of the unlock state. Returns a function to stop. */

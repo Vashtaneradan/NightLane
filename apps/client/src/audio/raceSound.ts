@@ -2,20 +2,33 @@ import { segmentIndexAt, type CarState, type Lane, type SimEvent } from '@nightl
 import type { DriveInput } from './drive.ts';
 import type { EffectName, EffectOptions } from './effects.ts';
 
-/** Where the race sound goes. The sound engine gives one; tests use a fake. */
-export interface RaceSoundOutput {
+/** Sound channel of one glider on this device. */
+export interface CarSoundOutput {
+  /** A short sound of this glider. options.gain is its volume on this device. */
   play(name: EffectName, options?: EffectOptions): void;
   setDrive(input: DriveInput): void;
   setSlip(slip: number, speed: number): void;
+  /** Volume of the drive and the slip sound on this device, 0 to 1. */
+  setPresence(gain: number): void;
+}
+
+/** Where the race sound goes. The sound engine gives one; tests use a fake. */
+export interface RaceSoundOutput {
+  /** Sounds of the whole race, on each device: start lights and FINISH. */
+  play(name: EffectName, options?: EffectOptions): void;
+  /** Sound channel of car `index`. The same channel at each call. */
+  car(index: number): CarSoundOutput;
   stop(): void;
 }
 
-/** The own car in this frame. */
-export interface OwnCar {
+/** A car in this frame, with its volume on this device. */
+export interface HeardCar {
   car: CarState;
   lane: Lane;
   /** Top speed of the physics (PhysicsParams.maxSpeed), in mm/s. */
   maxSpeed: number;
+  /** Volume on this device, 0 to 1. See presenceAt. */
+  presence: number;
 }
 
 /** Slip level for the warning beeps. The squeal starts earlier. */
@@ -25,16 +38,26 @@ const LAMPS = 3;
 /** A lamp beep that comes later than this after its lamp, in s, is skipped (a long frame), so two beeps never come together. */
 const LAMP_LATE = 0.3;
 
+/** Width of the crossfade at the edge of a screen, in mm: half of it on the screen, half outside. */
+export const PRESENCE_FADE = 24;
+
+interface CarChannel {
+  out: CarSoundOutput;
+  inCrossing: boolean;
+  nextBeep: number;
+}
+
 /**
- * Turns the race of the own car into sound (KONZEPT.md, section 8.6). Each
- * device plays only its own car, so the table gets a spatial sound.
- * No Web Audio here, so the logic can be tested in Node.
+ * Turns the race into sound (KONZEPT.md, section 8.6). Each glider sounds on
+ * the device that shows it: a device plays the gliders on its screen, and the
+ * sound goes from one phone to the next with the glider. The start lights and
+ * FINISH play on all devices. No Web Audio here, so the logic can be tested
+ * in Node.
  */
 export class RaceSound {
   private lastCount: number | null = null;
-  private inCrossing = false;
-  private nextBeep = 0;
   private ended = false;
+  private readonly channels = new Map<number, CarChannel>();
 
   constructor(
     private readonly out: RaceSoundOutput,
@@ -43,49 +66,36 @@ export class RaceSound {
   ) {}
 
   /**
-   * Call once per frame. time is a clock in seconds, countdown the seconds
-   * until the start (0 after the start or without start lights).
+   * Call once per frame. time is a clock in seconds, cars the cars by index
+   * with their volume on this device, countdown the seconds until the start
+   * (0 after the start or without start lights).
    */
-  frame(time: number, own: OwnCar | null, countdown = 0): void {
+  frame(time: number, cars: readonly (HeardCar | null)[], countdown = 0): void {
     this.countdown(countdown);
-    if (!own) return;
-    const { car, lane } = own;
-    const crashed = car.crashTicksLeft > 0;
-    const finished = this.totalLaps > 0 && car.laps >= this.totalLaps;
-    const speed = Math.min(1, Math.max(0, car.v / own.maxSpeed));
-
-    this.out.setDrive({ speed, gas: car.gas && !finished, power: crashed || this.ended ? 0 : 1 });
-    const slip = crashed || finished ? 0 : car.slip;
-    this.out.setSlip(slip, speed);
-
-    if (!crashed && slip >= SLIP_BEEP) {
-      if (time >= this.nextBeep) {
-        const over = (slip - SLIP_BEEP) / (1 - SLIP_BEEP);
-        this.out.play('slipBeep', { level: over });
-        this.nextBeep = time + 0.24 - 0.15 * over;
-      }
-    } else {
-      this.nextBeep = 0;
-    }
-
-    const inside = !crashed && inCrossing(lane, car.s);
-    if (inside && !this.inCrossing) this.out.play('crossing', { level: speed });
-    this.inCrossing = inside;
+    for (const [i, channel] of this.channels) if (!cars[i]) channel.out.setPresence(0);
+    cars.forEach((heard, i) => {
+      if (heard) this.carFrame(time, i, heard);
+    });
   }
 
-  /** Events of the simulation since the last call. Only the own car makes sound. */
-  events(events: readonly SimEvent[], own: number, cars: readonly CarState[], maxSpeed: number): void {
-    if (own < 0) return;
+  /**
+   * Events of the simulation since the last call. presence gives the volume
+   * of an event on this device, 0 to 1, from the place of the event.
+   */
+  events(events: readonly SimEvent[], presence: (e: SimEvent) => number, cars: readonly CarState[], maxSpeed: number): void {
     for (const e of events) {
-      if (e.car !== own) continue;
+      const gain = presence(e);
+      if (!(gain > 0)) continue;
+      const out = this.channel(e.car).out;
       if (e.type === 'crash') {
+        const level = e.v / maxSpeed;
         // After a collision, the collision sound comes first and the crash plays only its impact loud.
-        if (e.collision) this.out.play('collision', { level: e.v / maxSpeed });
-        this.out.play('crash', e.collision ? { level: e.v / maxSpeed, afterCollision: true } : { level: e.v / maxSpeed });
+        if (e.collision) out.play('collision', { level, gain });
+        out.play('crash', e.collision ? { level, afterCollision: true, gain } : { level, gain });
       } else if (e.type === 'respawn') {
-        this.out.play('respawn');
+        out.play('respawn', { gain });
       } else {
-        this.out.play(this.lapSound(own, cars, e.best));
+        out.play(this.lapSound(e.car, cars, e.best), { gain });
       }
     }
   }
@@ -100,13 +110,55 @@ export class RaceSound {
   /** New race on the same track (solo mode). */
   reset(): void {
     this.lastCount = null;
-    this.inCrossing = false;
-    this.nextBeep = 0;
     this.ended = false;
+    for (const channel of this.channels.values()) {
+      channel.inCrossing = false;
+      channel.nextBeep = 0;
+    }
   }
 
   destroy(): void {
     this.out.stop();
+    this.channels.clear();
+  }
+
+  private channel(i: number): CarChannel {
+    let channel = this.channels.get(i);
+    if (!channel) {
+      channel = { out: this.out.car(i), inCrossing: false, nextBeep: 0 };
+      this.channels.set(i, channel);
+    }
+    return channel;
+  }
+
+  private carFrame(time: number, i: number, heard: HeardCar): void {
+    // A glider that was never on this screen gets no channel.
+    if (!this.channels.has(i) && !(heard.presence > 0)) return;
+    const channel = this.channel(i);
+    const { car, lane, presence } = heard;
+    const out = channel.out;
+    const crashed = car.crashTicksLeft > 0;
+    const finished = this.totalLaps > 0 && car.laps >= this.totalLaps;
+    const speed = Math.min(1, Math.max(0, car.v / heard.maxSpeed));
+
+    out.setPresence(presence);
+    out.setDrive({ speed, gas: car.gas && !finished, power: crashed || this.ended ? 0 : 1 });
+    const slip = crashed || finished ? 0 : car.slip;
+    out.setSlip(slip, speed);
+
+    if (!crashed && slip >= SLIP_BEEP) {
+      if (time >= channel.nextBeep) {
+        const over = (slip - SLIP_BEEP) / (1 - SLIP_BEEP);
+        if (presence > 0) out.play('slipBeep', { level: over, gain: presence });
+        channel.nextBeep = time + 0.24 - 0.15 * over;
+      }
+    } else {
+      channel.nextBeep = 0;
+    }
+
+    const inside = !crashed && inCrossing(lane, car.s);
+    if (inside && !channel.inCrossing && presence > 0) out.play('crossing', { level: speed, gain: presence });
+    channel.inCrossing = inside;
   }
 
   /** Lamp beeps at 3, 2, 1, and a higher tone at the start. */
@@ -123,14 +175,30 @@ export class RaceSound {
     }
   }
 
-  private lapSound(own: number, cars: readonly CarState[], best: boolean): EffectName {
-    const car = cars[own];
+  private lapSound(car: number, cars: readonly CarState[], best: boolean): EffectName {
+    const c = cars[car];
     const total = this.totalLaps;
-    if (!car || total <= 0) return best ? 'bestLap' : 'lap';
-    if (car.laps >= total) return finishPlace(own, cars, total) === 1 ? 'win' : 'finish';
-    if (car.laps === total - 1) return 'finalLap';
+    if (!c || total <= 0) return best ? 'bestLap' : 'lap';
+    if (c.laps >= total) return finishPlace(car, cars, total) === 1 ? 'win' : 'finish';
+    if (c.laps === total - 1) return 'finalLap';
     return best ? 'bestLap' : 'lap';
   }
+}
+
+/**
+ * Volume of a sound at point (x, y), in mm, on the device that shows rect:
+ * 1 on the screen, 0 away from it. Over the edge it fades with equal power,
+ * so a glider that goes from one phone to the next does not get quieter.
+ */
+export function presenceAt(x: number, y: number, rect: { x: number; y: number; w: number; h: number }): number {
+  const inside = Math.min(x - rect.x, rect.x + rect.w - x, y - rect.y, rect.y + rect.h - y);
+  const t = Math.min(1, Math.max(0, 0.5 + inside / PRESENCE_FADE));
+  return Math.sin((t * Math.PI) / 2);
+}
+
+/** Volume 1 for car `car` and 0 for all others: one device that plays only this car (solo mode, sound lab). */
+export function onlyCar(car: number): (e: SimEvent) => number {
+  return (e) => (e.car === car ? 1 : 0);
 }
 
 /** True when lane position s is in a lane crossing (KONZEPT.md, section 7.5). */

@@ -12,29 +12,62 @@ import {
 import { driveTargets, GLIDER_VOICES, gliderVoice, slipTargets, type DriveInput } from '../src/audio/drive.ts';
 import { COLLISION_STYLES, CRASH_STYLES, EFFECT_BUS, EFFECT_NAMES, STYLE_LABELS, type EffectName, type EffectOptions } from '../src/audio/effects.ts';
 import { VEHICLES } from '../src/game/vehicles.ts';
-import { finishPlace, inCrossing, RaceSound, SLIP_BEEP, type RaceSoundOutput } from '../src/audio/raceSound.ts';
+import {
+  finishPlace,
+  inCrossing,
+  onlyCar,
+  PRESENCE_FADE,
+  presenceAt,
+  RaceSound,
+  SLIP_BEEP,
+  type CarSoundOutput,
+  type HeardCar,
+  type RaceSoundOutput,
+} from '../src/audio/raceSound.ts';
 import { DEFAULT_SOUND, parseSoundSettings } from '../src/audio/settings.ts';
+
+interface Played {
+  name: EffectName;
+  /** Car of the sound, null for a sound of the whole race. */
+  car: number | null;
+  level: number | undefined;
+  gain: number | undefined;
+  afterCollision?: boolean;
+}
 
 /** Records what the race sound plays. */
 class FakeOutput implements RaceSoundOutput {
-  played: { name: EffectName; level: number | undefined; afterCollision?: boolean }[] = [];
-  drive: DriveInput | null = null;
-  slip = 0;
+  played: Played[] = [];
+  drives = new Map<number, DriveInput>();
+  slips = new Map<number, number>();
+  presence = new Map<number, number>();
   stopped = false;
   play(name: EffectName, options?: EffectOptions): void {
-    this.played.push({ name, level: options?.level, afterCollision: options?.afterCollision });
+    this.record(name, null, options);
   }
-  setDrive(input: DriveInput): void {
-    this.drive = input;
-  }
-  setSlip(slip: number): void {
-    this.slip = slip;
+  car(index: number): CarSoundOutput {
+    return {
+      play: (name, options) => this.record(name, index, options),
+      setDrive: (input) => this.drives.set(index, input),
+      setSlip: (slip) => this.slips.set(index, slip),
+      setPresence: (gain) => this.presence.set(index, gain),
+    };
   }
   stop(): void {
     this.stopped = true;
   }
+  /** Drive and slip of car 0. */
+  get drive(): DriveInput | null {
+    return this.drives.get(0) ?? null;
+  }
+  get slip(): number {
+    return this.slips.get(0) ?? 0;
+  }
   names(): EffectName[] {
     return this.played.map((p) => p.name);
+  }
+  private record(name: EffectName, car: number | null, options?: EffectOptions): void {
+    this.played.push({ name, car, level: options?.level, gain: options?.gain, afterCollision: options?.afterCollision });
   }
 }
 
@@ -154,7 +187,7 @@ describe('effects', () => {
 describe('race sound', () => {
   const ctx = lineContext();
   const lane = ctx.lanes[0] as Lane;
-  const own = (c: CarState) => ({ car: c, lane, maxSpeed: ctx.params.maxSpeed });
+  const own = (c: CarState): HeardCar[] => [{ car: c, lane, maxSpeed: ctx.params.maxSpeed, presence: 1 }];
 
   it('beeps for 3, 2, 1 and plays a higher tone at the start', () => {
     const out = new FakeOutput();
@@ -226,7 +259,7 @@ describe('race sound', () => {
     expect(out.stopped).toBe(true);
   });
 
-  it('plays crash, respawn and lap sounds of the own car only', () => {
+  it('plays crash, respawn and lap sounds only of the cars that the device hears', () => {
     const out = new FakeOutput();
     const race = new RaceSound(out, 3);
     const cars = [car({ laps: 1 }), car({ laps: 1 })];
@@ -238,33 +271,99 @@ describe('race sound', () => {
       { type: 'lap', car: 1, lapTicks: 300, best: true },
       { type: 'lap', car: 0, lapTicks: 300, best: true },
     ];
-    race.events(events, 0, cars, 340);
+    race.events(events, onlyCar(0), cars, 340);
     expect(out.names()).toEqual(['crash', 'respawn', 'collision', 'crash', 'bestLap']);
     expect(out.played[0]?.level).toBeCloseTo(0.5, 5);
     // Only the crash after a collision plays its flight quietly, so the collision sound is clear.
     expect(out.played.map((p) => p.afterCollision === true)).toEqual([false, false, false, true, false]);
 
     out.played = [];
-    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], 0, [car({ laps: 1 }), car()], 340);
-    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], 0, [car({ laps: 2 }), car()], 340);
+    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], onlyCar(0), [car({ laps: 1 }), car()], 340);
+    race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], onlyCar(0), [car({ laps: 2 }), car()], 340);
     expect(out.names()).toEqual(['lap', 'finalLap']);
   });
 
   it('plays the win for the first place and the finish for the others', () => {
     const out = new FakeOutput();
     const race = new RaceSound(out, 3);
-    race.events([{ type: 'lap', car: 0, lapTicks: 300, best: false }], 0, [car({ laps: 3, lapStartTick: 900 }), car({ laps: 2 })], 340);
-    race.events([{ type: 'lap', car: 1, lapTicks: 300, best: false }], 1, [car({ laps: 3, lapStartTick: 900 }), car({ laps: 3, lapStartTick: 950 })], 340);
+    race.events([{ type: 'lap', car: 0, lapTicks: 300, best: false }], onlyCar(0), [car({ laps: 3, lapStartTick: 900 }), car({ laps: 2 })], 340);
+    race.events([{ type: 'lap', car: 1, lapTicks: 300, best: false }], onlyCar(1), [car({ laps: 3, lapStartTick: 900 }), car({ laps: 3, lapStartTick: 950 })], 340);
     expect(out.names()).toEqual(['win', 'finish']);
   });
 
-  it('does nothing for a device without a car', () => {
+  it('plays no car sound when the device hears no car', () => {
     const out = new FakeOutput();
     const race = new RaceSound(out, 5);
-    race.events([{ type: 'crash', car: 0, s: 1, v: 100 }], -1, [car()], 340);
-    race.frame(0, null, 0);
+    race.events([{ type: 'crash', car: 0, s: 1, v: 100 }], () => 0, [car()], 340);
+    race.frame(0, [], 0);
+    race.frame(0.1, [{ car: car({ s: 1, v: 100, gas: true }), lane, maxSpeed: 340, presence: 0 }], 0);
     expect(out.names()).toEqual([]);
     expect(out.drive).toBeNull();
+  });
+
+  it('plays each car with its volume on this device, and fades it out when it leaves the screen', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    const heard = (p0: number, p1: number): HeardCar[] => [
+      { car: car({ s: 1, v: 200, gas: true }), lane, maxSpeed: 340, presence: p0 },
+      { car: car({ s: 1, v: 300, gas: true }), lane: ctx.lanes[1] as Lane, maxSpeed: 340, presence: p1 },
+    ];
+    race.frame(0, heard(1, 0));
+    // Car 1 was never on this screen: no channel, no drive.
+    expect([...out.drives.keys()]).toEqual([0]);
+    expect(out.presence.get(0)).toBe(1);
+    race.frame(0.1, heard(0.4, 0.8));
+    expect(out.presence.get(0)).toBe(0.4);
+    expect(out.presence.get(1)).toBe(0.8);
+    expect(out.drives.get(1)).toMatchObject({ speed: 300 / 340, gas: true, power: 1 });
+    race.frame(0.2, [heard(0, 1)[0] as HeardCar]);
+    // A car that is not given at all is silent.
+    expect(out.presence.get(1)).toBe(0);
+  });
+
+  it('gives each event the volume of its place, and the start lights to all devices', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    for (const left of [3, 2, 1, 0]) race.frame(3 - left, [], left);
+    const at: Record<number, number> = { 0: 0.5, 1: 0 };
+    race.events(
+      [
+        { type: 'crash', car: 0, s: 10, v: 170, collision: true },
+        { type: 'crash', car: 1, s: 10, v: 170, collision: true },
+      ],
+      (e) => at[e.car] ?? 0,
+      [car(), car()],
+      340,
+    );
+    expect(out.played.map((p) => [p.name, p.car, p.gain])).toEqual([
+      ['countdown', null, undefined],
+      ['countdown', null, undefined],
+      ['countdown', null, undefined],
+      ['go', null, undefined],
+      ['collision', 0, 0.5],
+      ['crash', 0, 0.5],
+    ]);
+  });
+});
+
+describe('sound per device', () => {
+  const rect = { x: 0, y: 0, w: 60, h: 130 };
+
+  it('is full on the screen, silent away from it, and fades over the edge', () => {
+    expect(presenceAt(30, 65, rect)).toBe(1);
+    expect(presenceAt(60 - PRESENCE_FADE / 2, 65, rect)).toBeCloseTo(1, 5);
+    expect(presenceAt(60 + PRESENCE_FADE / 2, 65, rect)).toBeCloseTo(0, 5);
+    expect(presenceAt(200, 65, rect)).toBe(0);
+    expect(presenceAt(60, 65, rect)).toBeCloseTo(Math.SQRT1_2, 5);
+  });
+
+  it('keeps the same power when a glider goes to the next phone', () => {
+    const next = { x: 60, y: 0, w: 60, h: 130 };
+    for (let x = 40; x <= 80; x += 2) {
+      const a = presenceAt(x, 65, rect);
+      const b = presenceAt(x, 65, next);
+      expect(a * a + b * b).toBeCloseTo(1, 5);
+    }
   });
 });
 

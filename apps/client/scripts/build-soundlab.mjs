@@ -28,7 +28,7 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>NightLane Klanglabor</title>
-<meta name="claude:search" content="Klanglabor des Rennspiels NightLane: alle Töne zum Durchhören und Abstimmen. Ein kleines Rennen über drei virtuelle Handys spielt Antrieb, Rutschen, Abflug mit Funken, Kreuzung, Startampel, Runde und Ziel. Dazu Tasten für jeden Effekt, Regler für Lautstärke und für den Klang der elf Gleiter. Dunkle Nachtstadt-Optik mit Leuchtspuren, wie ein Synthesizer für Spielsounds." />
+<meta name="claude:search" content="Klanglabor des Rennspiels NightLane: alle Töne zum Durchhören und Abstimmen. Ein kleines Rennen über drei virtuelle Handys spielt Antrieb, Rutschen, Abflug, Zusammenstoß, Kreuzung, Startampel, Runde und Ziel, auch so, wie es ein einzelnes Handy hört. Dazu Tasten für jeden Effekt, Varianten für Abflug und Zusammenstoß, Regler für Lautstärke und für den Klang der elf Gleiter. Dunkle Nachtstadt-Optik mit Leuchtspuren, wie ein Synthesizer für Spielsounds." />
 <style>
 :root { color-scheme: dark; }
 html, body { margin: 0; height: 100%; background: #05080f; color: #e8eefc; }
