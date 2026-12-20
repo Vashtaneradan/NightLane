@@ -13,6 +13,7 @@ import {
   DEFAULT_PARAMS,
   FINISH_GRACE_MS,
   HASH_INTERVAL_TICKS,
+  isVehicle,
   lineLayout,
   lineTrack,
   MAX_DEVICES,
@@ -48,7 +49,9 @@ export interface RoomEnv {
   persist(data: RoomData): void;
 }
 
-interface Player extends Omit<PlayerInfo, 'position'> {
+interface Player extends Omit<PlayerInfo, 'position' | 'vehicle'> {
+  /** Chosen glider. Not set when the player did not choose one (or in rooms saved before the choice). */
+  vehicle?: number | undefined;
   token: string;
   /** Order of the join. */
   joined: number;
@@ -136,7 +139,7 @@ export class RoomCore {
       return;
     }
     if (msg.t === 'join') {
-      this.join(conn, msg.name, msg.token);
+      this.join(conn, msg.name, msg.token, msg.vehicle);
       return;
     }
     const p = this.player(conn.playerId);
@@ -161,6 +164,12 @@ export class RoomCore {
         }
         break;
       }
+      case 'vehicle':
+        if (isVehicle(msg.vehicle) && msg.vehicle !== p.vehicle) {
+          p.vehicle = msg.vehicle;
+          this.changed();
+        }
+        break;
       case 'track':
         if (p.host && !this.race) {
           this.data.trackVariant = (this.data.trackVariant ?? 0) + 1;
@@ -214,7 +223,7 @@ export class RoomCore {
 
   // ------------------------------------------------------------------ lobby
 
-  private join(conn: Conn, rawName: string, token: string | undefined): void {
+  private join(conn: Conn, rawName: string, token: string | undefined, vehicle?: unknown): void {
     const name = cleanName(rawName);
     const known = token ? this.data.players.find((q) => q.token === token) : undefined;
     let p: Player;
@@ -234,6 +243,7 @@ export class RoomCore {
         token: this.env.randomId(),
         name: name || `Spieler ${this.data.joinCounter + 1}`,
         color: this.freeColor(),
+        vehicle: isVehicle(vehicle) ? vehicle : undefined,
         connected: true,
         host: false,
         tile: null,
@@ -247,6 +257,7 @@ export class RoomCore {
     } else {
       p = known;
       if (name) p.name = name;
+      if (isVehicle(vehicle)) p.vehicle = vehicle;
     }
     // An older connection of the same player is no longer used.
     const id = p.id;
@@ -443,6 +454,7 @@ export class RoomCore {
         id: p.id,
         name: p.name,
         color: p.color,
+        vehicle: p.vehicle ?? p.color,
         connected: p.connected,
         host: p.host,
         tile: p.tile,
