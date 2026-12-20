@@ -6,7 +6,6 @@ import {
   crashTicks,
   carGrip,
   DEFAULT_PARAMS,
-  FALSE_START_TICKS,
   FINISH_BRAKE,
   laneGrip,
   segmentIndexAt,
@@ -103,28 +102,16 @@ describe('finish', () => {
   });
 });
 
-describe('false start', () => {
+describe('gas in the countdown', () => {
   const track = { id: 'oval', name: 'oval', width: 36, segments: [{ length: 1000, curvature: 0 }] };
 
-  it('locks the gas for 1 s when the gas is on at the first tick of a race', () => {
+  it('gives no penalty for gas that is on at the first tick of a race', () => {
     const ctx = createContext(track, 2, { ...DEFAULT_PARAMS }, 5);
     const state = createWorld(ctx);
-    // Car 0 pressed in the countdown, car 1 presses one tick after the start.
-    run(ctx, state, FALSE_START_TICKS, (tick, car) => car === 0 || tick >= 1);
-    expect(FALSE_START_TICKS).toBe(TICK_RATE);
-    expect(state.cars[0]!.s).toBe(0);
-    expect(state.cars[0]!.gas).toBe(false);
-    expect(state.cars[1]!.s).toBeGreaterThan(0);
-    run(ctx, state, 10, () => true);
-    expect(state.cars[0]!.lockTicksLeft).toBe(0);
-    expect(state.cars[0]!.s).toBeGreaterThan(0);
-  });
-
-  it('does not lock the gas without a race (solo mode)', () => {
-    const ctx = createContext(track, 1);
-    const state = createWorld(ctx);
-    run(ctx, state, 10, () => true);
-    expect(state.cars[0]!.s).toBeGreaterThan(0);
+    // Car 0 held the gas in the countdown, car 1 presses one tick after the start.
+    run(ctx, state, 10, (tick, car) => car === 0 || tick >= 1);
+    expect(state.cars[0]!.gas).toBe(true);
+    expect(state.cars[0]!.s).toBeGreaterThan(state.cars[1]!.s);
   });
 });
 

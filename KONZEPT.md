@@ -250,7 +250,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
 3. **Handys auflegen und verbinden:** Der Host wählt eine Vorlage, jede Person tippt ihre Kachel an (Abschnitt 6).
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
-5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). **Wer zu früh drückt, wird 1 s gesperrt.**
+5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), auf allen Geräten hörbar. Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
 6. **Rennen über 5 Runden.**
 7. **Ergebnis:** Platzierung, Gesamtzeit, **beste Runde** und **Zahl der Abflüge**. Danach Revanche oder neue Strecke.
 
@@ -740,7 +740,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Vorlagen „Eine Linie“ und „Zwei Linien“, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown mit Fehlstart-Sperre (1 s), 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen („Zwei Linien“), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Pfütze, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
 
@@ -774,5 +774,5 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 
 ## 13. Nächste Schritte
 
-1. Den aktuellen Stand mit mehreren Handys testen: QR-Code, Fehlstart-Sperre, „Zwei Linien“, Acht mit Kreuzung und Brücke, Steilkurve und Pfütze.
+1. Den aktuellen Stand mit mehreren Handys testen: QR-Code, Gas an der Startampel, „Zwei Linien“, Acht mit Kreuzung und Brücke, Steilkurve und Pfütze.
 2. Aus dem Test die nächsten offenen Punkte aus Abschnitt 11 wählen.
