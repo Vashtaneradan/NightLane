@@ -31,9 +31,9 @@ export const DEFAULT_PARAMS: Readonly<PhysicsParams> = Object.freeze({
   maxSpeed: 340,
   rollDrag: 0.15,
   brakeDrag: 3,
-  grip: 1300,
-  slipFill: 7,
-  slipDrain: 1.5,
+  grip: 1600,
+  slipFill: 5,
+  slipDrain: 2,
   crashTime: 1.5,
 });
 
