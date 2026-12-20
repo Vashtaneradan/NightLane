@@ -275,7 +275,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
       const name = b.dataset.fx as EffectName | 'countdownAll';
       if (name === 'collision') {
         engine.play('collision', { level: 0.9 });
-        engine.play('crash', { level: 0.9 });
+        engine.play('crash', { level: 0.9, afterCollision: true });
       } else if (name === 'countdownAll') {
         engine.play('countdown');
         [1, 2].forEach((s) => setTimeout(() => engine.play('countdown'), s * 1000));
@@ -300,7 +300,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
       engine.unlock();
       engine.update({ collisionStyle: b.dataset.collisionStyle as CollisionStyle });
       engine.play('collision', { level: 0.9 });
-      if (withCrash.checked) engine.play('crash', { level: 0.9 });
+      if (withCrash.checked) engine.play('crash', { level: 0.9, afterCollision: true });
     });
   });
   const showStyles = (): void => {
@@ -629,7 +629,7 @@ class LabRace {
     for (const e of events) {
       if (e.type === 'crash') this.presenter.crashed(e.car);
       if (e.car !== 0) continue;
-      if (e.type === 'crash') this.addLog('Abflug');
+      if (e.type === 'crash') this.addLog(e.collision ? 'Zusammenstoß in der Kreuzung' : 'Abflug');
       else if (e.type === 'respawn') this.addLog('Wieder auf der Spur');
       else {
         const own = this.world.cars[0];
