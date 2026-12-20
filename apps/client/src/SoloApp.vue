@@ -3,8 +3,8 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
   DEFAULT_MM_PER_PX,
   DEFAULT_PARAMS,
-  lineLayout,
-  lineTrack,
+  layoutFor,
+  planTrack,
   MAX_DEVICES,
   type DeviceSetup,
   type PhysicsParams,
@@ -27,6 +27,7 @@ import { clearParams, loadParams, saveParams } from './ui/params.ts';
  *              &px=390x844 viewport of each phone in CSS pixels (portrait)
  *              &mm=0.16    mm per CSS pixel
  *              &variant=K  track K of the tracks that fit (key V shows the next track)
+ *              &template=two  template "Zwei Linien" instead of "Eine Linie"
  */
 const query = new URLSearchParams(window.location.search);
 const debug = query.has('debug');
@@ -57,8 +58,9 @@ function virtualLine(): { track: TrackDef; tiles: TileRect[]; label: string } | 
     heightPx,
     mmPerPx,
   }));
-  const tiles = lineLayout(devices);
-  const plan = lineTrack(tiles, carCount, variant);
+  const template = query.get('template') === 'two' ? 'twoLines' : 'line';
+  const tiles = layoutFor(template, devices);
+  const plan = planTrack(template, tiles, carCount, variant);
   if (!plan.ok) return { error: plan.reason };
   const cm = Math.round(plan.track.segments.reduce((sum, s) => sum + s.length, 0) / 10);
   return {

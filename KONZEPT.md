@@ -278,7 +278,7 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
   +----+ +----+ +----+ +----+ +----+ +----+
 ```
 
-**Vorlage „Zwei Linien“** (4–6 Geräte, bei ungerader Zahl ist die untere Linie kürzer):
+**Vorlage „Zwei Linien“** (gut ab 4 Geräten, bei ungerader Zahl ist die untere Linie kürzer). Die erste Hälfte der Kacheln (aufgerundet) liegt oben, der Rest darunter. Beide Linien beginnen links:
 
 ```
   +----+ +----+ +----+
@@ -293,7 +293,7 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 
 ### 6.2 Ablauf der Kachelwahl
 
-1. Der Host wählt die Vorlage. Vorschlag: bis 3 Geräte „Eine Linie“, ab 4 Geräten „Zwei Linien“ (kompakter auf dem Tisch).
+1. Der Host wählt die Vorlage in der Lobby („Vorlage: Eine Linie | Zwei Linien“). Vorschlag: bis 3 Geräte „Eine Linie“, ab 4 Geräten „Zwei Linien“ (kompakter auf dem Tisch). Die anderen sehen die gewählte Vorlage. Die Kanten-Anzeige am Bildschirmrand zeigt bei „Zwei Linien“ auch die Nachbarn oben und unten.
 2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
@@ -397,6 +397,13 @@ Bei „Eine Linie“ ist der Spannbaum immer die Kette selbst. Der Umriss ist da
 **Start und Ziel:** Die Start- und Ziellinie und alle Autos in der Startaufstellung liegen immer ganz auf einem Gerät, nie auf der Kante zwischen zwei Geräten. Der Generator sucht dafür auf Reihe 1 die Stelle, die der Mitte am nächsten ist und ganz auf einem Gerät liegt (8 mm vor und nach der Linie, über die ganze Straßenbreite).
 
 **Stand M1 für „Eine Linie“:** Der Generator baut Serpentinen mit 2, 4, 6 … Reihen, längs der Linie und quer dazu, und behält alle, die passen (Mindestradius der Innenspur 20 mm, 6 mm Rand zum Bildschirm, 6 mm Abstand zwischen zwei Fahrbahnen). Die längste kommt zuerst. Der Host kann in der Lobby mit „Andere Strecke“ durchschalten, die Lobby zeigt die Strecke als Vorschau. Beispiele: 2 Handys 32 cm, 3 Handys 43 cm, 6 Handys 76 cm, 2 iPads 4 Varianten bis 148 cm. Mit `?debug&devices=6` zeigt ein Fenster die Linie aus 6 virtuellen Handys mit ihrer Strecke (siehe 10). Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
+
+**Stand „Zwei Linien“:** Der Generator nimmt zwei Arten von Strecken und zeigt die längste zuerst (höchstens 12):
+
+1. **Serpentinen** im Rechteck, das beide Linien gemeinsam haben, wie bei „Eine Linie“. Das geht, wenn jedes Gerät mindestens 50 mm davon hat, also bei gerader Zahl.
+2. **Umrisse:** Zwei Geräte sind Nachbarn, wenn ihre gemeinsame Kante mindestens 50 mm lang ist. Für jede zusammenhängende Auswahl dieser Verbindungen bekommt jedes Gerät ein Rechteck: bis an die Kante eines verbundenen Nachbarn, sonst mit Rand (halbe Straßenbreite plus 6 mm, an der Kante zu einem nicht verbundenen Nachbarn mindestens den Kurvenradius). Der Umriss aller Rechtecke mit runden Ecken (ein Radius für alle Ecken, 40 mm bis zum Mindestradius) ist die Strecke. Kleine Stufen im Umriss werden geglättet, indem die äußere Kante auf die innere rückt. Aus einer Auswahl wird so ein Oval, ein L, ein C, ein U oder ein S.
+
+Jede Strecke wird geprüft: jede Kante lang genug für ihre zwei Kurven, 6 mm Abstand zwischen zwei Fahrbahnen, die Fahrbahn ganz auf den Bildschirmen, mindestens 40 mm Strecke auf jedem Gerät, zwei Spurkreuzungen mit 180° dazwischen. Der Start liegt möglichst weit (bis 25 mm) von den Gerätekanten entfernt, dann möglichst mittig auf einer langen Geraden. Beispiele mit Handys (69 × 140 mm): 4 Handys 62–76 cm, 5 Handys 71–87 cm, 6 Handys bis 119 cm. 3 Handys passen nicht (das untere Handy ist zu schmal für eine Kehre), dann nennt die Lobby „Eine Linie“. Mit `?debug&devices=5&template=two` zeigt ein Fenster die Vorlage mit virtuellen Geräten.
 
 **a) Geräte auf dem Tisch** (Beispiel mit 5 Geräten):
 

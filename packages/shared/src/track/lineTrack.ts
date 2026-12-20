@@ -1,4 +1,4 @@
-import { lineCore, type TileRect } from '../layout/layout.ts';
+import { lineCore, type Box, type TileRect } from '../layout/layout.ts';
 import { laneOffsets } from './lane.ts';
 import { arc, straight, type Segment, type TrackDef } from './track.ts';
 
@@ -11,11 +11,11 @@ export const MAX_CORNER_RADIUS_MM = 40;
 /** Smallest free space between two parts of the road that run side by side, in mm. */
 export const ROAD_GAP_MM = 6;
 /** Shortest lane crossing zone, in mm. */
-const CROSSING_MIN_MM = 24;
+export const CROSSING_MIN_MM = 24;
 /** Half of the start area along the road: the start line and the cars on it (10 mm long), in mm. */
-const START_HALF_MM = 8;
+export const START_HALF_MM = 8;
 /** Straight road before and after a lane crossing, in mm. */
-const CROSSING_MARGIN_MM = 4;
+export const CROSSING_MARGIN_MM = 4;
 /** Shortest straight between two U-turns, in mm. */
 const MIN_STRAIGHT_MM = 15;
 
@@ -39,7 +39,7 @@ export type TrackPlan =
     };
 
 /** Smallest radius of the centerline, so that the innermost lane keeps MIN_LANE_RADIUS_MM. */
-function minCenterRadius(laneCount: number, width: number): number {
+export function minCenterRadius(laneCount: number, width: number): number {
   const inner = Math.max(...laneOffsets(Math.max(1, laneCount), width).map((o) => (o < 0 ? -o : o)));
   return Math.max(MIN_LANE_RADIUS_MM + inner, width / 2 + 5);
 }
@@ -58,7 +58,14 @@ function minCenterRadius(laneCount: number, width: number): number {
  */
 export function lineTracks(tiles: readonly TileRect[], laneCount: number): TrackDef[] {
   if (tiles.length === 0) return [];
-  const core = lineCore(tiles);
+  return boxTracks(lineCore(tiles), tiles, laneCount, `line-${tiles.length}`, 'Eine Linie');
+}
+
+/**
+ * Serpentines in a box of the world, along x and turned (along y). The box must
+ * be on a screen at each point. Returns all tracks that fit, the longest first.
+ */
+export function boxTracks(core: Box, tiles: readonly TileRect[], laneCount: number, idPrefix: string, name: string): TrackDef[] {
   const width = roadWidth(laneCount);
   const minRadius = minCenterRadius(laneCount, width);
   const out: TrackDef[] = [];
@@ -90,8 +97,8 @@ export function lineTracks(tiles: readonly TileRect[], laneCount: number): Track
         ? { x: cx - shape.start.v, y: cy + shape.start.u, heading: Math.PI / 2 }
         : { x: cx + shape.start.u, y: cy + shape.start.v, heading: 0 };
       out.push({
-        id: `line-${tiles.length}-${turned ? 'c' : 'r'}${2 * k}-${boxU.toFixed(0)}x${boxV.toFixed(0)}`,
-        name: 'Eine Linie',
+        id: `${idPrefix}-${turned ? 'c' : 'r'}${2 * k}-${boxU.toFixed(0)}x${boxV.toFixed(0)}`,
+        name,
         width,
         segments: shape.segments,
         laneSwaps: shape.swaps,
@@ -147,7 +154,7 @@ export function lineTrack(tiles: readonly TileRect[], laneCount: number, variant
   return { ok: true, track: all[v] as TrackDef, variant: v, variants: all.length };
 }
 
-function length(track: TrackDef): number {
+export function length(track: TrackDef): number {
   let sum = 0;
   for (const s of track.segments) sum += s.length;
   return sum;
@@ -163,7 +170,7 @@ export function crossingLength(width: number, laneCount: number): number {
   return Math.max(CROSSING_MIN_MM, 2.5 * (width - width / n));
 }
 
-interface Part {
+export interface Part {
   seg: Segment;
   /** True when a lane crossing can go on this straight. */
   cand: boolean;
@@ -256,7 +263,7 @@ function serpentine(
  * the middle (or to the end) of the row as possible and ok(length) is true. The cars must be
  * on the straight at the start. Returns null when no place is ok.
  */
-function startOffset(full: number, ok: (first: number) => boolean, near: 'middle' | 'end'): number | null {
+export function startOffset(full: number, ok: (first: number) => boolean, near: 'middle' | 'end'): number | null {
   const lo = START_HALF_MM;
   const hi = full - START_HALF_MM;
   if (hi < lo) return null;
@@ -278,7 +285,7 @@ function startOffset(full: number, ok: (first: number) => boolean, near: 'middle
  * Takes the pair with the longest shorter straight. Each crossing sits in the
  * middle of its straight.
  */
-function crossings(parts: Part[], zone: number): { segments: Segment[]; swaps: { from: number; to: number }[] } | null {
+export function crossings(parts: Part[], zone: number): { segments: Segment[]; swaps: { from: number; to: number }[] } | null {
   const turn: number[] = [];
   let sum = 0;
   for (const p of parts) {

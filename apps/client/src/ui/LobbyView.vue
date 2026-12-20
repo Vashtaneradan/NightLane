@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { boundsOf, MAX_NAME_LENGTH, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
+import { boundsOf, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderPicker from './GliderPicker.vue';
@@ -43,10 +43,24 @@ const rotation = computed(() => {
 
 /** Screen edge for a world direction: 0 = north, 1 = east, 2 = south, 3 = west. */
 const EDGES = ['top', 'right', 'bottom', 'left'] as const;
-const eastEdge = computed(() => EDGES[screenDirection(rotation.value, 1)]);
-const westEdge = computed(() => EDGES[screenDirection(rotation.value, 3)]);
-const east = computed(() => line.value[position.value + 1] ?? null);
-const west = computed(() => (position.value > 0 ? (line.value[position.value - 1] ?? null) : null));
+/** Seams of the own tile: the neighbor, the screen edge and the seam number for color and letter. One per edge, the longest. */
+const neighbors = computed(() => {
+  const tiles = lobby.value?.plan.tiles ?? [];
+  const best = new Map<number, { dir: number; i: number; other: PlayerInfo; len: number }>();
+  seamsOf(tiles).forEach((s, i) => {
+    if (s.a !== position.value && s.b !== position.value) return;
+    const dir = s.a === position.value ? s.dir : (s.dir + 2) % 4;
+    const other = line.value[s.a === position.value ? s.b : s.a];
+    const len = Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
+    if (other && len > (best.get(dir)?.len ?? 0)) best.set(dir, { dir, i, other, len });
+  });
+  return [...best.values()].map((n) => ({ ...n, edge: EDGES[screenDirection(rotation.value, n.dir)] }));
+});
+const edgeSides = computed(() => new Set(neighbors.value.map((n) => n.edge)));
+const template = computed<Template>(() => lobby.value?.template ?? 'line');
+function chooseTemplate(t: Template): void {
+  props.session.send({ t: 'template', template: t });
+}
 
 /** Preview of the line: devices and track in world mm, seen from the host (KONZEPT.md, section 7.4). */
 const preview = computed(() => {
@@ -77,7 +91,7 @@ const preview = computed(() => {
     width: plan.track?.width ?? 0,
     start,
     length,
-    seams: plan.tiles.slice(1).map((t, i) => ({ x: t.x, i })),
+    seams: seamsOf(plan.tiles).map((seam, i) => ({ ...seam, i })),
     // Text size in mm, from the narrowest device.
     unit: Math.min(...plan.tiles.map((t) => t.w)) / 10,
   };
@@ -133,18 +147,13 @@ function nextTrack(): void {
 </script>
 
 <template>
-  <div class="lobby">
+  <div class="lobby" :class="{ 'pad-top': edgeSides.has('top'), 'pad-bottom': edgeSides.has('bottom') }">
     <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 5). The arrow "this side points up" comes back later. -->
     <!-- Both devices at one edge show the same color and letter, so it is clear which edges touch. -->
-    <div v-if="east" class="edge neighbor" :class="eastEdge" :style="{ color: seamColor(position) }">
+    <div v-for="n in neighbors" :key="n.dir" class="edge neighbor" :class="n.edge" :style="{ color: seamColor(n.i) }">
       <span class="arrow">↑</span>
-      <span class="seam">{{ seamName(position) }}</span>
-      <span class="label">{{ east.position! + 1 }} {{ east.name }}</span>
-    </div>
-    <div v-if="west" class="edge neighbor" :class="westEdge" :style="{ color: seamColor(position - 1) }">
-      <span class="arrow">↑</span>
-      <span class="seam">{{ seamName(position - 1) }}</span>
-      <span class="label">{{ west.position! + 1 }} {{ west.name }}</span>
+      <span class="seam">{{ seamName(n.i) }}</span>
+      <span class="label">{{ n.other.position! + 1 }} {{ n.other.name }}</span>
     </div>
 
     <main class="content">
@@ -154,7 +163,7 @@ function nextTrack(): void {
         </div>
         <div class="share">
           <button class="small" @click="showQr = true">QR-Code</button>
-          <button class="small" @click="share">{{ copied ? 'Kopiert' : 'Link teilen' }}</button>
+          <button class="small" @click="share">{{ copied ? 'Kopiert' : 'Teilen' }}</button>
         </div>
       </header>
 
@@ -175,7 +184,7 @@ function nextTrack(): void {
           <button v-else class="name" title="Namen ändern" :style="{ color: playerColor(me.color) }" @click="editName">
             {{ me.name }} <span class="pen">✎</span><span v-if="me.host" class="muted"> · Host</span>
           </button>
-          <div class="muted">Handys hochkant nebeneinander, dann deine Kachel antippen.</div>
+          <div class="muted">{{ template === 'twoLines' ? 'Handys hochkant in zwei Reihen' : 'Handys hochkant nebeneinander' }}, dann deine Kachel antippen.</div>
         </div>
       </div>
 
@@ -209,10 +218,10 @@ function nextTrack(): void {
             <line
               v-for="seam in preview.seams"
               :key="seam.i"
-              :x1="seam.x"
-              :x2="seam.x"
-              :y1="-200"
-              :y2="200"
+              :x1="seam.x1"
+              :x2="seam.x2"
+              :y1="seam.y1"
+              :y2="seam.y2"
               :stroke="seamColor(seam.i)"
               stroke-width="1.2"
               stroke-dasharray="3 3"
@@ -224,10 +233,17 @@ function nextTrack(): void {
               {{ t.player?.name ?? '' }}
             </text>
           </g>
-          <text v-for="seam in preview.seams" :key="'s' + seam.i" :x="seam.x" :y="-preview.tiles[0]!.y - preview.unit" class="seamtext" :font-size="preview.unit * 2" :fill="seamColor(seam.i)">
+          <text v-for="seam in preview.seams" :key="'s' + seam.i" :x="(seam.x1 + seam.x2) / 2" :y="seam.x1 === seam.x2 ? -Math.min(seam.y1, seam.y2) - preview.unit : -seam.y1 + preview.unit * 0.7" class="seamtext" :font-size="preview.unit * 2" :fill="seamColor(seam.i)">
             {{ seamName(seam.i) }}
           </text>
       </svg>
+      <div class="templates">
+        <span class="muted">Vorlage</span>
+        <template v-if="isHost">
+          <button v-for="t in TEMPLATES" :key="t" class="small" :class="{ on: t === template }" @click="chooseTemplate(t)">{{ TEMPLATE_NAMES[t] }}</button>
+        </template>
+        <span v-else>{{ TEMPLATE_NAMES[template] }}</span>
+      </div>
       <div v-if="lobby?.plan.track" class="trackinfo">
         <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
         <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
@@ -396,6 +412,16 @@ button.name {
   font-weight: 800;
   text-anchor: middle;
 }
+.templates {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.templates .on {
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 700;
+}
 .trackinfo {
   display: flex;
   align-items: center;
@@ -444,7 +470,14 @@ button:disabled {
 }
 
 /* Arrows at the screen edges. Each edge turns the arrow to point outwards. */
+.lobby.pad-top .content {
+  top: max(40px, env(safe-area-inset-top));
+}
+.lobby.pad-bottom .content {
+  bottom: max(40px, env(safe-area-inset-bottom));
+}
 .edge {
+  pointer-events: none;
   position: absolute;
   display: flex;
   align-items: center;

@@ -1,5 +1,6 @@
 import { Application, BlurFilter, Container, Graphics, GraphicsPath, Text } from 'pixi.js';
 import type { Bounds, Lane, Pose, TileRect, TrackGeometry } from '@nightlane/shared';
+import { seamsOf } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
@@ -346,14 +347,9 @@ export class Renderer {
       g.roundRect(t.x - bezel, t.y - bezel, t.w + 2 * bezel, t.h + 2 * bezel, 6).stroke({ width: 1.2, color: 0x8892a6, alpha: 0.7 });
       g.rect(t.x, t.y, t.w, t.h).stroke({ width: 0.4, color: 0xffffff, alpha: 0.35 });
     });
-    for (let i = 0; i + 1 < tiles.length; i++) {
-      const a = tiles[i] as TileRect;
-      const b = tiles[i + 1] as TileRect;
-      const x = a.x + a.w;
-      const y0 = Math.max(a.y, b.y);
-      const y1 = Math.min(a.y + a.h, b.y + b.h);
-      g.moveTo(x, y0).lineTo(x, y1).stroke({ width: 1, color: hex(seamColor(i)), alpha: 0.8 });
-    }
+    seamsOf(tiles).forEach((s, i) => {
+      g.moveTo(s.x1, s.y1).lineTo(s.x2, s.y2).stroke({ width: 1, color: hex(seamColor(i)), alpha: 0.8 });
+    });
     return g;
   }
 
