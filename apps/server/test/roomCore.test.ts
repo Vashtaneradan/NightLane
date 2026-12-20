@@ -222,7 +222,7 @@ describe('lobby', () => {
       [3, false],
     ]);
     expect(lobby.plan.ok).toBe(true);
-    expect(lobby.plan.track!.name).toBe('Zwei Linien');
+    expect(lobby.plan.track!.name).toBe('Freie Anordnung');
     room.message(conns[0]!, { t: 'start' });
     expect(conns[3]!.last('race')!.tiles.filter((t) => t.y < 0)).toHaveLength(2);
   });

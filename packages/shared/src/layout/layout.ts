@@ -8,11 +8,16 @@
  * not visible.
  */
 
-export type Template = 'line' | 'twoLines';
+/**
+ * How the devices lie: "line" in the order of the tiles, "free" from the edge
+ * links of the players (freeLayout.ts). "twoLines" is a fixed layout for tests
+ * and the solo view.
+ */
+export type Template = 'line' | 'twoLines' | 'free';
 
 export const TEMPLATES: readonly Template[] = ['line', 'twoLines'];
 
-export const TEMPLATE_NAMES: Record<Template, string> = { line: 'Eine Linie', twoLines: 'Zwei Linien' };
+export const TEMPLATE_NAMES: Record<Template, string> = { line: 'Eine Linie', twoLines: 'Zwei Linien', free: 'Freie Anordnung' };
 
 /**
  * Direction on the screen that points to the top of the template, in
@@ -160,6 +165,7 @@ export function upperCount(devices: number): number {
   return Math.ceil(devices / 2);
 }
 
+/** Layout of a fixed template. A free layout comes from freeLayout. */
 export function layoutFor(template: Template, devices: readonly DeviceSetup[]): TileRect[] {
   return template === 'twoLines' ? twoLineLayout(devices) : lineLayout(devices);
 }

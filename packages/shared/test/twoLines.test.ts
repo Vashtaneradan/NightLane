@@ -9,7 +9,7 @@ import {
   totalTurn,
   TrackGeometry,
   twoLineLayout,
-  twoLineTracks,
+  freeTracks,
   type DeviceSetup,
 } from '../src/index.ts';
 
@@ -60,7 +60,7 @@ describe('template "Zwei Linien"', () => {
     it(`gives closed tracks with equal lanes that go over each device (${name})`, () => {
       const tiles = twoLineLayout(devices);
       const n = devices.length;
-      const tracks = twoLineTracks(tiles, n);
+      const tracks = freeTracks(tiles, n);
       expect(tracks.length).toBeGreaterThan(0);
       for (const track of tracks) {
         expect(totalTurn(track)).toBeCloseTo(2 * Math.PI, 9);
@@ -85,6 +85,6 @@ describe('template "Zwei Linien"', () => {
   it('explains when no track fits (3 phones)', () => {
     const plan = planTrack('twoLines', twoLineLayout([0, 1, 2].map(phone)), 3);
     expect(plan.ok).toBe(false);
-    if (!plan.ok) expect(plan.reason).toContain('Eine Linie');
+    if (!plan.ok) expect(plan.reason).toContain('anders hin');
   });
 });
