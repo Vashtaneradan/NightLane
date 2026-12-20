@@ -159,6 +159,32 @@ describe('lobby', () => {
     expect(a.last('lobby')!.players[0]!.name).toBe('Andrea');
   });
 
+  it('gives each player the glider of the color until the player chooses one', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    expect(a.last('lobby')!.players.map((p) => p.vehicle)).toEqual([0, 1]);
+    room.message(b, { t: 'vehicle', vehicle: 7 });
+    expect(a.last('lobby')!.players[1]!.vehicle).toBe(7);
+    // Numbers outside the list change nothing.
+    room.message(b, { t: 'vehicle', vehicle: 11 });
+    room.message(b, { t: 'vehicle', vehicle: 2.5 });
+    expect(a.last('lobby')!.players[1]!.vehicle).toBe(7);
+  });
+
+  it('takes the glider from the join, also when a player comes back', () => {
+    const { room } = setup();
+    const c = new FakeConn();
+    room.open(c);
+    room.message(c, { t: 'join', name: 'A', vehicle: 9 });
+    expect(c.last('lobby')!.players[0]!.vehicle).toBe(9);
+    const token = c.last('welcome')!.token;
+    const d = new FakeConn();
+    room.open(d);
+    room.message(d, { t: 'join', name: 'A', token, vehicle: 4 });
+    expect(d.last('lobby')!.players[0]!.vehicle).toBe(4);
+  });
+
   it('lets the host switch between the tracks that fit', () => {
     const { room, join } = setup();
     const a = join('A');

@@ -99,10 +99,12 @@ export class NetGame {
     this.geo = new TrackGeometry(setup.track);
     this.car = setup.cars.indexOf(you);
     this.tile = setup.tiles.find((t) => t.player === you);
-    const colors = setup.cars.map((id) => session.state.lobby?.players.find((p) => p.id === id)?.color ?? 0);
+    const players = setup.cars.map((id) => session.state.lobby?.players.find((p) => p.id === id));
+    const colors = players.map((p) => p?.color ?? 0);
     this.renderer = new Renderer(this.geo, this.ctx.lanes, {
       view: this.tile ? 'tile' : 'fit',
       colors,
+      vehicles: players.map((p, i) => p?.vehicle ?? colors[i] ?? 0),
       own: this.car >= 0 ? this.car : undefined,
     });
     this.presenter = new CarPresenter(this.ctx, this.geo);

@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import {
   ClockSync,
   DEFAULT_MM_PER_PX,
+  isVehicle,
   MAX_NAME_LENGTH,
   type ClientMessage,
   type RaceSetup,
@@ -43,10 +44,18 @@ const PING_MS = 1000;
 const FINISH_SHOW_MS = 4000;
 
 const NAME_KEY = 'nightlane.name';
+const VEHICLE_KEY = 'nightlane.vehicle';
 const MMPX_KEY = 'nightlane.mmPerPx';
 
 export function savedName(): string {
   return storage.get(NAME_KEY) ?? '';
+}
+
+/** Glider that this device chose last time, or undefined. */
+function savedVehicle(): number | undefined {
+  const raw = storage.get(VEHICLE_KEY);
+  const n = raw ? Number(raw) : Number.NaN;
+  return isVehicle(n) ? n : undefined;
 }
 
 /**
@@ -91,7 +100,7 @@ export class Session {
       this.state.status = s;
     };
     this.conn.onOpen = () => {
-      this.send({ t: 'join', name: this.name, token: storage.get(tokenKey(code)) ?? undefined });
+      this.send({ t: 'join', name: this.name, token: storage.get(tokenKey(code)) ?? undefined, vehicle: savedVehicle() });
       this.pings = 0;
       this.schedulePing(0);
     };
@@ -143,6 +152,13 @@ export class Session {
     this.name = clean;
     storage.set(NAME_KEY, clean);
     this.send({ t: 'name', name: clean });
+  }
+
+  /** Choose the own glider in the lobby. The choice is saved for the next room too. */
+  chooseVehicle(vehicle: number): void {
+    if (!isVehicle(vehicle)) return;
+    storage.set(VEHICLE_KEY, String(vehicle));
+    this.send({ t: 'vehicle', vehicle });
   }
 
   /** On a phone, the rotation that keeps the phone in portrait, nearest to r. */
