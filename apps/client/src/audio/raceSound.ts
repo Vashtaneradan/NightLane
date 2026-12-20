@@ -29,6 +29,8 @@ export interface HeardCar {
   maxSpeed: number;
   /** Volume on this device, 0 to 1. See presenceAt. */
   presence: number;
+  /** Gas held before the start: the glider stands and revs its drive, like at traffic lights. */
+  rev?: boolean;
 }
 
 /** Slip level for the warning beeps. The squeal starts earlier. */
@@ -41,10 +43,19 @@ const LAMP_LATE = 0.3;
 /** Width of the crossfade at the edge of a screen, in mm: half of it on the screen, half outside. */
 export const PRESENCE_FADE = 24;
 
+/** Time constants of the revving at the start lights, in s: up with gas, down without. */
+const REV_UP = 0.22;
+const REV_DOWN = 0.45;
+/** At full revving, a rev limiter makes the drive flutter with this rate, in Hz. */
+const REV_FLUTTER = 11;
+
 interface CarChannel {
   out: CarSoundOutput;
   inCrossing: boolean;
   nextBeep: number;
+  /** Revving level, 0 to 1, and the time of the last frame. */
+  rev: number;
+  lastTime: number | null;
 }
 
 /**
@@ -114,6 +125,8 @@ export class RaceSound {
     for (const channel of this.channels.values()) {
       channel.inCrossing = false;
       channel.nextBeep = 0;
+      channel.rev = 0;
+      channel.lastTime = null;
     }
   }
 
@@ -125,7 +138,7 @@ export class RaceSound {
   private channel(i: number): CarChannel {
     let channel = this.channels.get(i);
     if (!channel) {
-      channel = { out: this.out.car(i), inCrossing: false, nextBeep: 0 };
+      channel = { out: this.out.car(i), inCrossing: false, nextBeep: 0, rev: 0, lastTime: null };
       this.channels.set(i, channel);
     }
     return channel;
@@ -142,7 +155,9 @@ export class RaceSound {
     const speed = Math.min(1, Math.max(0, car.v / heard.maxSpeed));
 
     out.setPresence(presence);
-    out.setDrive({ speed, gas: car.gas && !finished, power: crashed || this.ended ? 0 : 1 });
+    const revving = heard.rev === true && !crashed && !finished && !this.ended;
+    const rev = this.revLevel(channel, time, revving);
+    out.setDrive({ speed, gas: (car.gas || revving) && !finished, power: crashed || this.ended ? 0 : 1, rev });
     const slip = crashed || finished ? 0 : car.slip;
     out.setSlip(slip, speed);
 
@@ -159,6 +174,17 @@ export class RaceSound {
     const inside = !crashed && inCrossing(lane, car.s);
     if (inside && !channel.inCrossing && presence > 0) out.play('crossing', { level: speed, gain: presence });
     channel.inCrossing = inside;
+  }
+
+  /** Revving level of a car in this frame: it spools up while the gas is held and down after. */
+  private revLevel(channel: CarChannel, time: number, revving: boolean): number {
+    const dt = channel.lastTime === null ? 0 : Math.min(0.1, Math.max(0, time - channel.lastTime));
+    channel.lastTime = time;
+    channel.rev += ((revving ? 1 : 0) - channel.rev) * (1 - Math.exp(-dt / (revving ? REV_UP : REV_DOWN)));
+    if (channel.rev < 0.001) channel.rev = 0;
+    if (!revving || channel.rev < 0.85) return channel.rev;
+    // The rev limiter: the drive flutters just under the top.
+    return channel.rev - 0.06 * (0.5 + 0.5 * Math.sin(time * 2 * Math.PI * REV_FLUTTER));
   }
 
   /** Lamp beeps at 3, 2, 1, and a higher tone at the start. */

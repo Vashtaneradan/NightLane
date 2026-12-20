@@ -93,6 +93,8 @@ export class NetGame {
   private rollbackWindow = { at: 0, count: 0 };
   /** Sound of the gliders on the screen of this device (KONZEPT.md, section 8.6). */
   private readonly sound: RaceSound;
+  /** Gas of each car from the latest inputs, for the revving at the start lights. */
+  private readonly inputGas: boolean[];
 
   onHud: ((hud: NetHudState) => void) | null = null;
 
@@ -118,6 +120,7 @@ export class NetGame {
     this.presenter = new CarPresenter(this.ctx, this.geo);
     this.presenter.reset();
     this.corrections = setup.cars.map(() => 0);
+    this.inputGas = setup.cars.map(() => false);
     // Each glider sounds on the device that shows it, with the voice of its glider (KONZEPT.md, section 8.6).
     this.sound = new RaceSound(sound.raceOutput(vehicles), setup.laps);
   }
@@ -194,6 +197,7 @@ export class NetGame {
   private setGas(on: boolean): void {
     if (this.car < 0 || on === this.gas || this.ended) return;
     this.gas = on;
+    this.inputGas[this.car] = on;
     // The tick of the input is the current server time, not the time of the last frame.
     const exact = this.exactTick();
     if (exact >= 0) this.handleEvents(this.sim.advanceTo(Math.floor(exact) + 1));
@@ -213,6 +217,7 @@ export class NetGame {
   private receive(msg: RaceMessage): void {
     if (msg.t === 'input') {
       if (msg.car === this.car) this.unconfirmed.delete(msg.seq);
+      else this.inputGas[msg.car] = msg.gas;
       this.apply(msg);
     } else if (msg.t === 'hash') {
       this.pendingHashes.push({ tick: msg.tick, hash: msg.hash });
@@ -322,6 +327,8 @@ export class NetGame {
         lane: this.ctx.lanes[car.lane] as Lane,
         maxSpeed: this.ctx.params.maxSpeed,
         presence: this.presence((visuals[i] as CarVisual).pose),
+        // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6).
+        rev: exact < 0 && this.inputGas[i] === true,
       })),
       exact < 0 ? -exact / TICK_RATE : 0,
     );
