@@ -23,7 +23,7 @@ Voraussetzungen: Node.js 22.12 oder neuer und pnpm 10 (`corepack enable`).
 ```sh
 pnpm install
 pnpm dev        # Server (wrangler dev, Port 8787) und Client (Vite, Port 5173) zusammen
-pnpm test       # Vitest für packages/shared und apps/server
+pnpm test       # Vitest für packages/shared, apps/server und apps/client
 pnpm typecheck
 pnpm build
 ```
@@ -61,6 +61,8 @@ Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEP
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
 
 `?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke). Mit B fahren Bots.
+
+`?gleiter=7,8,9` gibt Auto 1, 2, 3 … andere Gleiter, mit ihrer Nummer aus dem Konzept (Abschnitt 8.8). Ohne die Option fährt jedes Auto den Gleiter mit seiner Farbnummer. Beispiel: `?debug=6&gleiter=7,8,9,10,11,1`.
 
 `?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
 
