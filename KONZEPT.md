@@ -663,7 +663,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tipp
 **Aufgeräumte Lobby (Dezember 2026):**
 
 - Oben der Raumcode und die Taste **„Einladen“** (QR-Code mit Link). Die frühere Taste „Teilen“ ist entfernt.
-- Darunter Platz, Name und rechts der **eigene Gleiter groß** mit Stift. Ein Tipp öffnet die Auswahl aller Gleiter. Sie bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Schließen“ zu.
+- Darunter Platz, Name und rechts der **eigene Gleiter groß** mit Stift. Ein Tipp öffnet die Auswahl aller Gleiter. Sie bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Schließen“ oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
 - In der Mitte die Vorschau mit der Kachelwahl. Darunter eine Zeile mit Anordnung, Art der Strecke und Länge, z. B. „Freie Anordnung · Acht mit Brücke · 76 cm“, und die Taste **„Jetzt verbinden“** für alle (6.5).
 - **Nur der Host** hat die Taste „⚙ Strecke“. Sie öffnet ein Menü von unten mit Elementen und „Andere Strecke“. Die Vorschau bleibt darüber sichtbar. (Die Wahl der Vorlage ist seit Dezember 2026 entfernt.)
 - Unten „Rennen starten“ (Host) und rechts in der Ecke drei kleine Symbole: Vollbild, Ton, Verlassen (mit Rückfrage).

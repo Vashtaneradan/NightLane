@@ -234,7 +234,7 @@ const showQr = ref(false);
 const showSettings = ref(false);
 // The own glider is shown large. A tap opens the list of all gliders.
 const pickGlider = ref(false);
-// The list stays open after a choice, so the player can try several gliders. "Schließen" closes it.
+// The list stays open after a choice, so the player can try several gliders. "Schließen" or a tap outside closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
 }
@@ -401,9 +401,13 @@ function nextTrack(): void {
       </div>
     </main>
 
-    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. -->
+    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. A tap outside closes it. -->
     <div v-if="showSettings && isHost" class="sheet-back" @click.self="showSettings = false">
       <div class="sheet">
+        <div class="sheet-head">
+          <span class="muted">Strecke einstellen</span>
+          <button class="small done" @click="showSettings = false">Fertig</button>
+        </div>
         <div class="templates">
           <span class="muted">Elemente</span>
           <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
@@ -414,14 +418,17 @@ function nextTrack(): void {
           <span v-else class="muted">keine</span>
           <button v-if="lobby && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
         </div>
-        <button class="small done" @click="showSettings = false">Fertig</button>
       </div>
     </div>
 
-    <div v-if="pickGlider && me" class="sheet-back">
+    <!-- The list stays open after a choice. "Schließen" or a tap outside closes it. -->
+    <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
       <div class="sheet">
+        <div class="sheet-head">
+          <span />
+          <button class="small done" @click="pickGlider = false">Schließen</button>
+        </div>
         <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
-        <button class="small done" @click="pickGlider = false">Schließen</button>
       </div>
     </div>
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
@@ -517,14 +524,20 @@ header {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  /* Never higher than the screen: the button is at the top, the rest can scroll. */
+  max-height: calc(100% - max(16px, env(safe-area-inset-top)));
+  overflow-y: auto;
+  padding: 14px 16px max(20px, calc(env(safe-area-inset-bottom) + 12px));
   background: var(--panel);
   border-top: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
   backdrop-filter: blur(6px);
 }
-.sheet .done {
-  align-self: flex-end;
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .qr-overlay {
   position: absolute;
