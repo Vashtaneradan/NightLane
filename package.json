@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "pnpm --parallel --filter @nightlane/client --filter @nightlane/server dev",
+    "dev:https": "pnpm --parallel --filter @nightlane/client --filter @nightlane/server dev:https",
     "dev:client": "pnpm --filter @nightlane/client dev",
     "dev:server": "pnpm --filter @nightlane/server dev",
     "build": "pnpm -r build",

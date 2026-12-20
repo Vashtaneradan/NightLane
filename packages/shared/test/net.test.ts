@@ -411,6 +411,39 @@ describe('line track', () => {
     expect(state.cars.map((c) => c.bestLapTicks)).toEqual([state.cars[0]!.bestLapTicks, state.cars[0]!.bestLapTicks, state.cars[0]!.bestLapTicks]);
   });
 
+  it('crashes two cars that touch in a crossing, and only then', () => {
+    const plan = lineTrack(lineLayout([0, 1, 2].map(portrait)), 2);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    const ctx = createContext(plan.track, 2);
+    const zone = ctx.lanes[0]!.swaps[0]!;
+    // Both cars in the middle of the first crossing: they touch.
+    const middle = (lane: number) => {
+      const l = ctx.lanes[lane]!;
+      return l.segStart[zone.from]! + l.segLength[zone.from]! / 2;
+    };
+    const state = createWorld(ctx);
+    state.cars.forEach((c, i) => {
+      c.s = middle(i);
+      c.v = 500;
+    });
+    const events = step(ctx, state, [true, true]);
+    expect(events.filter((e) => e.type === 'crash' && e.collision).map((e) => e.car)).toEqual([0, 1]);
+    for (const c of state.cars) {
+      expect(c.crashTicksLeft).toBeGreaterThan(0);
+      expect(c.crashes).toBe(1);
+      // The respawn is just after the crossing.
+      const l = ctx.lanes[c.lane]!;
+      expect(c.crashS).toBeCloseTo(l.segStart[zone.to]! + l.segLength[zone.to]!, 9);
+    }
+    // One car in the middle, the other one 30 mm before it: no collision.
+    const apart = createWorld(ctx);
+    apart.cars[0]!.s = middle(0);
+    apart.cars[1]!.s = middle(1) - 30;
+    apart.cars.forEach((c) => (c.v = 500));
+    expect(step(ctx, apart, [true, true]).some((e) => e.type === 'crash')).toBe(false);
+  });
+
   it('refuses a single phone', () => {
     expect(lineTrack(lineLayout([portrait(0)]), 1).ok).toBe(false);
   });

@@ -28,7 +28,7 @@ pnpm typecheck
 pnpm build
 ```
 
-Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
+Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` startet den Client mit HTTPS (selbst signiertes Zertifikat, im Browser einmal bestätigen). Nur dann bleibt im WLAN-Test das Display an (Wake Lock). Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
 
 ### Mehrspieler lokal testen
 
@@ -48,9 +48,9 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 | `?lag=80` | künstliche Latenz von 80 ms (Hin und Rück zusammen) mit Schwankung, um Rollback und Uhrenabgleich zu testen |
 | `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
 
-Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
+Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
 
-Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), in den Kreuzungen noch keine Zusammenstöße, keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
 
 ### Deploy
 
