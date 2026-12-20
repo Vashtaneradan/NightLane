@@ -23,6 +23,8 @@ export interface CarVisual {
   trailPoints: readonly { x: number; y: number; under?: boolean }[];
   /** Spark burst in this frame, at this position. */
   sparks?: { x: number; y: number } | undefined;
+  /** Damaged glider (KONZEPT.md, section 8.9): smoke and flickering engines. */
+  damaged?: boolean | undefined;
 }
 
 interface TrailPoint {
@@ -60,6 +62,12 @@ interface Spark {
   life: number;
   age: number;
 }
+
+/** Smoke puffs per second behind a damaged glider. */
+const SMOKE_RATE = 18;
+const SMOKE_LIFE = 0.9;
+/** Distance from the glider center to the engines, in mm. */
+const ENGINE_REAR = 4.5;
 
 const TRAIL_LIFE_GAS = 0.6;
 const TRAIL_LIFE_IDLE = 0.35;
@@ -133,6 +141,11 @@ export class Renderer {
   private readonly cars: CarSprite[] = [];
   private readonly dots: CurveDot[] = [];
   private readonly sparks: Spark[] = [];
+  /** Smoke behind damaged gliders. Normal blend, so it darkens the light trails a little. */
+  private readonly smokeLayer = new Graphics();
+  private readonly smoke: Spark[] = [];
+  /** Smoke puffs that are due for each car, with fraction. */
+  private smokeDue: number[] = [];
   private readonly rnd = mulberry32(99);
   private readonly bounds: Bounds;
   private scale = 1;
@@ -210,6 +223,7 @@ export class Renderer {
     }
     this.root.addChild(this.glowLayer);
 
+    this.root.addChild(this.smokeLayer);
     this.root.addChild(this.carLayer);
     this.fxLayer.blendMode = 'add';
     this.root.addChild(this.fxLayer);
@@ -236,6 +250,7 @@ export class Renderer {
       car.trailOpen = false;
     }
     this.sparks.length = 0;
+    this.smoke.length = 0;
     this.camera = null;
   }
 
@@ -600,6 +615,13 @@ export class Renderer {
           c.alpha = v.alpha;
         }
         car.tail.alpha = v.gas ? 1 : 0.55;
+        if (v.damaged) {
+          // The engines of a damaged glider flicker and smoke (KONZEPT.md, section 8.9).
+          const flicker = flickerAt(time, i);
+          car.tail.alpha *= flicker;
+          car.halo.alpha = v.alpha * (0.35 + 0.65 * flicker);
+          this.emitSmoke(i, x, y, v.pose.heading, dt);
+        }
 
         this.lightCurveDots(x, y, v.pose.heading);
       }
@@ -624,6 +646,7 @@ export class Renderer {
 
     this.updateDots(dt);
     this.updateSparks(dt);
+    this.updateSmoke(dt);
     this.updateLabels(visuals);
     if (this.options.view === 'follow') this.follow(visuals[0]?.pose ?? null, dt);
   }
@@ -714,6 +737,35 @@ export class Renderer {
     }
   }
 
+  private emitSmoke(i: number, x: number, y: number, heading: number, dt: number): void {
+    let due = (this.smokeDue[i] ?? 0) + SMOKE_RATE * dt;
+    const rx = x - ENGINE_REAR * Math.cos(heading);
+    const ry = y - ENGINE_REAR * Math.sin(heading);
+    while (due >= 1) {
+      due -= 1;
+      const angle = this.rnd() * Math.PI * 2;
+      const speed = 2 + this.rnd() * 5;
+      this.smoke.push({ x: rx, y: ry, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: SMOKE_LIFE * (0.7 + this.rnd() * 0.6), age: 0 });
+    }
+    this.smokeDue[i] = due;
+  }
+
+  private updateSmoke(dt: number): void {
+    this.smokeLayer.clear();
+    for (let i = this.smoke.length - 1; i >= 0; i--) {
+      const s = this.smoke[i] as Spark;
+      s.age += dt;
+      if (s.age >= s.life) {
+        this.smoke.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      const k = s.age / s.life;
+      this.smokeLayer.circle(s.x, s.y, 0.8 + 2.6 * k).fill({ color: CITY.smoke, alpha: 0.32 * (1 - k) });
+    }
+  }
+
   private updateSparks(dt: number): void {
     this.fxLayer.clear();
     for (let i = this.sparks.length - 1; i >= 0; i--) {
@@ -731,4 +783,10 @@ export class Renderer {
       this.fxLayer.circle(s.x, s.y, 0.35 + 0.4 * fade).fill({ color: CITY.spark, alpha: fade });
     }
   }
+}
+
+/** Brightness of the engines of a damaged glider, 0.15 to 1: mostly on, with short irregular drops. */
+function flickerAt(time: number, i: number): number {
+  const n = Math.sin(time * 23 + i * 1.7) + Math.sin(time * 37.3 + i * 4.1) + Math.sin(time * 11.9 + i);
+  return n > 1.4 ? 0.15 : n > 1 ? 0.5 : 1;
 }

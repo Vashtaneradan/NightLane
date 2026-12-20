@@ -53,6 +53,7 @@ export class CarPresenter {
         braking,
         trail: true,
         trailPoints: this.trailPoints(lane, i, d),
+        damaged: car.damaged,
       };
     }
 

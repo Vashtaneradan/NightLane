@@ -36,6 +36,12 @@ export interface NetHudState {
   bestLap: number;
   crashes: number;
   slip: number;
+  /** Shield of the own glider (KONZEPT.md, section 8.9). shieldMax 0: the glider properties are off. */
+  shield: number;
+  shieldMax: number;
+  damaged: boolean;
+  cleanLaps: number;
+  repairLaps: number;
   finished: boolean;
   flash: { text: string; best: boolean } | null;
   stats: NetStats;
@@ -430,6 +436,11 @@ export class NetGame {
       bestLap: car ? car.bestLapTicks / TICK_RATE : 0,
       crashes: car?.crashes ?? 0,
       slip: car?.slip ?? 0,
+      shield: car?.shield ?? 0,
+      shieldMax: this.ctx.gliders?.[this.car]?.shield ?? 0,
+      damaged: car?.damaged ?? false,
+      cleanLaps: car?.cleanLaps ?? 0,
+      repairLaps: this.ctx.params.repairLaps,
       finished: car ? car.laps >= this.setup.laps : false,
       flash,
       stats: { ...this.stats },
