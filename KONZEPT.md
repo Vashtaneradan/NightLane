@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -355,12 +355,16 @@ Aus dem Maßstab, der Bildschirmgröße in CSS-Pixeln und dem Format ergibt sich
           +------+
 ```
 
-### 6.4 Keine Lücken: die Strecke läuft nahtlos weiter
+### 6.4 Abstand zwischen den Geräten: der Gehäuserand
 
-Das Spiel geht davon aus, dass **zwischen den Geräten keine Lücke** ist. Die Welt besteht nur aus den aneinandergereihten Displayflächen. Wo ein Display endet, beginnt direkt das nächste:
+Zwischen zwei Displays liegt immer der Rand beider Gehäuse. **Entscheidung nach dem Test im Dezember 2026:** Die Welt enthält diesen Abstand. Bis dahin ging das Spiel von „keine Lücke“ aus. Im Test wirkte die Strecke bei Geräten mit breitem Rand dann nicht bündig.
 
-- Ein Auto, das den Rand von Gerät A erreicht, erscheint **im selben Moment** am gegenüberliegenden Rand von Gerät B.
-- Gehäuseränder und kleine Abstände auf dem Tisch werden ignoriert. Das hält Berechnung und Bedienung einfach, und das Auge verzeiht den kleinen Sprung über den Rand.
+- Jedes Gerät meldet seinen **Rand um das Display** in mm (`bezelMm`). Zwei Geräte berühren sich an ihren Gehäusekanten, zwischen den Displays liegt also die Summe beider Ränder.
+- **Werte:** Handys 2,5 mm (aktuelle Handys haben rund 2,3 bis 3,4 mm Seitenrand, zwei Handys also rund 5 mm Abstand), iPads 9,5 mm (rund 8,5 bis 10,5 mm). Mit `?bezel=4` lässt sich der Wert pro Gerät setzen. Die Tabelle wird wie die Tabelle für mm/px nach Tests ergänzt.
+- **Browserleisten:** Statusleiste und Adresszeile liegen ebenfalls zwischen Display und Gehäusekante. Das Gerät meldet den Teil des Bildschirms, den der Viewport nicht nutzt (`chromeMm`, Bildschirmhöhe minus Viewport-Höhe). Je die Hälfte zählt oben und unten. Das betrifft nur „Zwei Linien“, wo Geräte übereinander liegen. Im Vollbild ist der Wert 0.
+- Die Strecke läuft über den Abstand weiter. Dort sind Gleiter und Lichtspur nicht zu sehen, die Zeit läuft weiter. Ein Gleiter, der Gerät A verlässt, erscheint auf Gerät B also nach dem Weg über den Abstand.
+- Start, Ziel, die Mitte einer Acht und der Weg auf jedem Gerät liegen weiter ganz auf einem Display. Bei „Zwei Linien“ darf die Strecke nur dort über einen Abstand laufen, wo zwei Geräte sich berühren.
+- Im Debug-Modus (`?debug&devices=6`) zeichnet die Ansicht die Gehäuse, und ein Regler „Abstand zwischen Geräten“ (0 bis 20 mm, Standard 5 mm) baut Anordnung und Strecke neu (auch `&gap=10`).
 - Kurven und Abflüge dürfen über Kanten hinweg laufen. Ein Auto, das rausfliegt, fliegt sichtbar über mehrere Displays.
 
 ### 6.5 Spätere Erweiterung: Wisch-Kalibrierung
@@ -461,7 +465,7 @@ Jede Strecke wird geprüft: jede Kante lang genug für ihre zwei Kurven, 6 mm Ab
 
 ### 7.3 Übergänge zwischen den Geräten
 
-- Die Weltkoordinaten enthalten **keine Lücken**. Die Strecke geht an der Kante nahtlos auf das nächste Gerät über (siehe 6.4).
+- Die Weltkoordinaten enthalten den **Abstand zwischen den Displays** (Gehäuseränder, siehe 6.4). Die Strecke läuft über den Abstand auf das nächste Gerät weiter.
 - Der Generator achtet darauf, dass die Strecke eine Kante nicht zu flach schneidet. Sonst liegt ein langes Stück genau am Rand, wo abgerundete Ecken oder die Notch es verdecken könnten.
 
 ### 7.4 Jedes Gerät zeichnet nur seinen Ausschnitt

@@ -446,13 +446,18 @@ export class Renderer {
 
   /**
    * Outlines of virtual devices. Each device has a frame like a phone case,
-   * and the shared edge of two neighbors has the same seam color.
+   * and the shared edge of two neighbors has the same seam color. The frames
+   * hide what is under them, as on a real device.
    */
   private drawDevices(tiles: readonly TileRect[]): Graphics {
     const g = new Graphics();
-    const bezel = 3;
     tiles.forEach((t) => {
-      g.roundRect(t.x - bezel, t.y - bezel, t.w + 2 * bezel, t.h + 2 * bezel, 6).stroke({ width: 1.2, color: 0x8892a6, alpha: 0.7 });
+      // The case of the device: the frame around the screen (KONZEPT.md, section 6.4).
+      const fx = t.frameX ?? 3;
+      const fy = t.frameY ?? 3;
+      g.roundRect(t.x - fx, t.y - fy, t.w + 2 * fx, t.h + 2 * fy, 6).fill({ color: 0x0b0f18, alpha: 0.94 });
+      g.rect(t.x, t.y, t.w, t.h).cut();
+      g.roundRect(t.x - fx, t.y - fy, t.w + 2 * fx, t.h + 2 * fy, 6).stroke({ width: 0.8, color: 0x8892a6, alpha: 0.7 });
       g.rect(t.x, t.y, t.w, t.h).stroke({ width: 0.4, color: 0xffffff, alpha: 0.35 });
     });
     seamsOf(tiles).forEach((s, i) => {

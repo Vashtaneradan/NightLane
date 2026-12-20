@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createContext,
   createWorld,
+  DEFAULT_BEZEL_MM,
   RollbackSim,
   TICK_RATE,
   type ServerMessage,
@@ -226,6 +227,19 @@ describe('lobby', () => {
     expect(conns[3]!.last('race')!.tiles.filter((t) => t.y < 0)).toHaveLength(2);
   });
 
+  it('uses the frame of each device between the screens', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'tile', tile: 0, ...phone, bezelMm: 9.5 });
+    room.message(b, { t: 'tile', tile: 1, ...phone, bezelMm: 99 });
+    const tiles = a.last('lobby')!.plan.tiles;
+    expect(tiles[0]!.frameX).toBe(9.5);
+    // A frame above the limit counts as the limit.
+    expect(tiles[1]!.frameX).toBe(20);
+    expect(tiles[1]!.x - (tiles[0]!.x + tiles[0]!.w)).toBeCloseTo(29.5, 9);
+  });
+
   it('lets the host switch the track elements', () => {
     const { room, join, phone } = setup();
     const a = join('A');
@@ -261,7 +275,8 @@ describe('race', () => {
     room.message(a, { t: 'start' });
     const race = b.last('race')!;
     expect(race.cars).toEqual([a.playerId, b.playerId]);
-    expect(race.tiles[1]!.x).toBeCloseTo(390 * 0.16, 9);
+    // Between the two screens are the frames of both phones.
+    expect(race.tiles[1]!.x).toBeCloseTo(390 * 0.16 + 3 * DEFAULT_BEZEL_MM, 9);
 
     // A device that follows only the messages of the server.
     const ctx = createContext(race.track, 2, race.params, race.laps);

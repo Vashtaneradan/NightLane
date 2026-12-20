@@ -70,6 +70,10 @@ export interface PlayerInfo {
   widthPx: number;
   heightPx: number;
   mmPerPx: number;
+  /** Frame of the device around its display, in mm (KONZEPT.md, section 6.4). */
+  bezelMm?: number | undefined;
+  /** Part of the screen that the browser bars use, in mm. */
+  chromeMm?: number | undefined;
 }
 
 export interface RaceSetup {
@@ -112,7 +116,16 @@ export interface ResultRow {
 export type ClientMessage =
   | { t: 'join'; name: string; token?: string | undefined; vehicle?: number | undefined }
   | { t: 'ping'; c: number }
-  | { t: 'tile'; tile: number | null; rotation: Rotation; widthPx: number; heightPx: number; mmPerPx: number }
+  | {
+      t: 'tile';
+      tile: number | null;
+      rotation: Rotation;
+      widthPx: number;
+      heightPx: number;
+      mmPerPx: number;
+      bezelMm?: number | undefined;
+      chromeMm?: number | undefined;
+    }
   | { t: 'template'; template: Template }
   /** Host: show the next track that fits. */
   | { t: 'track' }

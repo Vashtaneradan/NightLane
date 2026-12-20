@@ -10,6 +10,8 @@ import {
   createContext,
   createWorld,
   DEFAULT_MM_PER_PX,
+  MAX_BEZEL_MM,
+  MAX_CHROME_MM,
   DEFAULT_PARAMS,
   FINISH_GRACE_MS,
   HASH_INTERVAL_TICKS,
@@ -310,6 +312,8 @@ export class RoomCore {
     if (isSize(msg.widthPx)) p.widthPx = msg.widthPx;
     if (isSize(msg.heightPx)) p.heightPx = msg.heightPx;
     if (Number.isFinite(msg.mmPerPx) && msg.mmPerPx > 0.05 && msg.mmPerPx < 0.5) p.mmPerPx = msg.mmPerPx;
+    if (typeof msg.bezelMm === 'number' && Number.isFinite(msg.bezelMm)) p.bezelMm = Math.min(MAX_BEZEL_MM, Math.max(0, msg.bezelMm));
+    if (typeof msg.chromeMm === 'number' && Number.isFinite(msg.chromeMm)) p.chromeMm = Math.min(MAX_CHROME_MM, Math.max(0, msg.chromeMm));
     this.changed();
   }
 
@@ -331,7 +335,15 @@ export class RoomCore {
   }
 
   private devices(lineup: Player[]): DeviceSetup[] {
-    return lineup.map((p, i) => ({ tile: i, rotation: p.rotation, widthPx: p.widthPx, heightPx: p.heightPx, mmPerPx: p.mmPerPx }));
+    return lineup.map((p, i) => ({
+      tile: i,
+      rotation: p.rotation,
+      widthPx: p.widthPx,
+      heightPx: p.heightPx,
+      mmPerPx: p.mmPerPx,
+      bezelMm: p.bezelMm,
+      chromeMm: p.chromeMm,
+    }));
   }
 
   private elements(): TrackElements {
@@ -490,6 +502,8 @@ export class RoomCore {
         widthPx: p.widthPx,
         heightPx: p.heightPx,
         mmPerPx: p.mmPerPx,
+        bezelMm: p.bezelMm,
+        chromeMm: p.chromeMm,
         position: order.get(p.id) ?? null,
       })),
       plan: {

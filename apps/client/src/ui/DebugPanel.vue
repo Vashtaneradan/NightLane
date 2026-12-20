@@ -4,9 +4,10 @@ import { DEFAULT_PARAMS, PARAM_INFO, type PhysicsParams } from '@nightlane/share
 import type { HudState } from '../game/game.ts';
 import SoundControls from './SoundControls.vue';
 
-const props = defineProps<{ hud: HudState; params: PhysicsParams }>();
+const props = defineProps<{ hud: HudState; params: PhysicsParams; gap?: number | null }>();
 const emit = defineEmits<{
   param: [key: keyof PhysicsParams, value: number];
+  gap: [mm: number];
   defaults: [];
   restart: [];
   close: [];
@@ -78,6 +79,14 @@ function changed(key: keyof PhysicsParams): boolean {
       <dt>Gas</dt>
       <dd>{{ me.gas ? 'an' : 'aus' }}{{ me.crashed ? ' · Abflug' : '' }}</dd>
     </dl>
+
+    <section v-if="gap !== null && gap !== undefined" class="tuning">
+      <label :class="{ changed: gap !== 5 }">
+        <span>Abstand zwischen Geräten</span>
+        <input type="range" min="0" max="20" step="0.5" :value="gap" @change="emit('gap', Number(($event.target as HTMLInputElement).value))" />
+        <output>{{ gap }} mm</output>
+      </label>
+    </section>
 
     <section class="tuning">
       <label v-for="key in keys" :key="key" :class="{ changed: changed(key) }">
