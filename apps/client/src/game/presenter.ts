@@ -58,18 +58,20 @@ export class CarPresenter {
     const total = crashTicks(this.ctx.params);
     const t = Math.max(0, (total - car.crashTicksLeft + alpha) / TICK_RATE);
     const remaining = car.crashTicksLeft / TICK_RATE;
-    const start = this.geo.lanePose(lane, car.crashS);
+    // The flight starts where the car left the track (car.s). The respawn is at
+    // crashS: the same place after a slip, just after the crossing after a collision.
+    const start = this.geo.lanePose(lane, car.s);
 
-    // In the last moment before the respawn, the car blinks at the crash point.
+    // In the last moment before the respawn, the car blinks at the respawn point.
     if (remaining < RESPAWN_BLINK) {
       const on = Math.floor(t * 14) % 2 === 0;
       this.trailDist[i] = distance(this.ctx, car) - TRAIL_STEP;
-      return { pose: start, alpha: on ? 0.9 : 0.15, slip: 0, gas: false, braking: false, trail: false, trailPoints: [] };
+      return { pose: this.geo.lanePose(lane, car.crashS), alpha: on ? 0.9 : 0.15, slip: 0, gas: false, braking: false, trail: false, trailPoints: [] };
     }
 
     // The car flies out on the tangent and spins (KONZEPT.md, section 4.2 and 8.3).
     const flown = (car.crashV * (1 - Math.exp(-FLIGHT_DECAY * t))) / FLIGHT_DECAY;
-    const k = curvatureAt(lane, car.crashS);
+    const k = curvatureAt(lane, car.s);
     const spinDir = k >= 0 ? -1 : 1;
     const pose = {
       x: start.x + flown * Math.cos(start.heading),
