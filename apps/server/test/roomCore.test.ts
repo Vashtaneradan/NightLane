@@ -205,28 +205,6 @@ describe('lobby', () => {
     expect(b.last('race')!.track.id).toBe(second.track!.id);
   });
 
-  it('lets only the host choose the template "Zwei Linien"', () => {
-    const { room, join, phone } = setup();
-    const conns = ['A', 'B', 'C', 'D'].map((n) => join(n));
-    conns.forEach((c, i) => room.message(c, { t: 'tile', tile: i, ...phone }));
-    room.message(conns[1]!, { t: 'template', template: 'twoLines' });
-    expect(conns[0]!.last('lobby')!.template).toBe('line');
-    room.message(conns[0]!, { t: 'template', template: 'twoLines' });
-    const lobby = conns[0]!.last('lobby')!;
-    expect(lobby.template).toBe('twoLines');
-    // Tiles 1 and 2 in the upper line, 3 and 4 below them.
-    expect(lobby.plan.tiles.map((t) => [t.tile, t.y >= 0])).toEqual([
-      [0, true],
-      [1, true],
-      [2, false],
-      [3, false],
-    ]);
-    expect(lobby.plan.ok).toBe(true);
-    expect(lobby.plan.track!.name).toBe('Freie Anordnung');
-    room.message(conns[0]!, { t: 'start' });
-    expect(conns[3]!.last('race')!.tiles.filter((t) => t.y < 0)).toHaveLength(2);
-  });
-
   it('uses the frame of each device between the screens', () => {
     const { room, join, phone } = setup();
     const a = join('A');

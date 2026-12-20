@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderIcon from './GliderIcon.vue';
@@ -67,9 +67,67 @@ const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEF
 function toggleElement(key: keyof TrackElements): void {
   props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
 }
-function chooseTemplate(t: Template): void {
-  props.session.send({ t: 'template', template: t });
+
+// Connect mode (KONZEPT.md, section 6.5): two fingers, one on the edge of each device, at the same time.
+const connecting = computed(() => lobby.value?.connecting === true);
+const links = computed(() => lobby.value?.links ?? []);
+/** Devices with a link to the others. Without links, none. */
+const linkedCount = computed(() => (links.value.length === 0 ? 0 : line.value.length - (lobby.value?.plan.loose?.length ?? 0)));
+function startConnect(): void {
+  props.session.send({ t: 'connect', on: true });
 }
+function endConnect(): void {
+  props.session.send({ t: 'connect', on: false });
+}
+function resetLinks(): void {
+  if (window.confirm('Alle Verbindungen löschen?')) props.session.send({ t: 'connect', on: true, reset: true });
+}
+/** Own edges with a link, as screen edges now: the partner and its color. */
+const linkedEdges = computed(() => {
+  void viewport.value;
+  const turned = props.session.turnedSinceChoice();
+  const out = new Map<number, { name: string; color: string }>();
+  for (const l of links.value) {
+    const mine = l.a === st.you ? l.edgeA : l.b === st.you ? l.edgeB : null;
+    if (mine === null) continue;
+    const other = lobby.value?.players.find((p) => p.id === (l.a === st.you ? l.b : l.a));
+    if (!other?.connected) continue;
+    out.set((((mine - turned) % 4) + 4) % 4, { name: other.name, color: playerColor(other.color) });
+  }
+  return out;
+});
+const tapNote = ref('');
+const tapOk = ref(false);
+const ripple = ref<{ x: number; y: number; key: number } | null>(null);
+let tapTimer: ReturnType<typeof setTimeout> | null = null;
+let tapAt = 0;
+let linkIdAtTap = 0;
+const maxLinkId = (): number => links.value.reduce((m, l) => Math.max(m, l.id), 0);
+function onEdgeTap(ev: PointerEvent): void {
+  props.session.edgeTap(ev.clientX, ev.clientY, ev.timeStamp);
+  ripple.value = { x: ev.clientX, y: ev.clientY, key: ev.timeStamp };
+  tapAt = performance.now();
+  linkIdAtTap = maxLinkId();
+  tapOk.value = false;
+  tapNote.value = 'Warte auf das zweite Gerät …';
+  if (tapTimer) clearTimeout(tapTimer);
+  tapTimer = setTimeout(() => {
+    if (!tapOk.value) tapNote.value = 'Nicht erkannt. Tippt beide gleichzeitig, je ein Finger auf jedes Gerät.';
+  }, 1200);
+}
+// A new link with this device soon after the tap: the tap was paired.
+watch(links, (list) => {
+  if (performance.now() - tapAt > 2000) return;
+  const mine = list.find((l) => l.id > linkIdAtTap && (l.a === st.you || l.b === st.you));
+  if (!mine) return;
+  const other = lobby.value?.players.find((p) => p.id === (mine.a === st.you ? mine.b : mine.a));
+  tapOk.value = true;
+  tapNote.value = `Verbunden mit ${other?.name ?? '?'} ✓`;
+  navigator.vibrate?.(40);
+});
+onBeforeUnmount(() => {
+  if (tapTimer) clearTimeout(tapTimer);
+});
 
 /** Kind of a track for the lobby, so two variants that look alike have different names. */
 function trackKind(track: TrackDef): string {
@@ -85,7 +143,8 @@ const preview = computed(() => {
   const pad = 4;
   const tiles = plan.tiles.map((t) => {
     const player = lobby.value?.players.find((p) => p.id === t.player) ?? null;
-    return { ...t, player, mine: t.player === st.you, chosen: player?.tile === t.tile };
+    const loose = (plan.loose ?? []).includes(t.player);
+    return { ...t, player, mine: t.player === st.you, chosen: links.value.length > 0 ? !loose : player?.tile === t.tile, loose };
   });
   let road = '';
   let start: { x: number; y: number; angle: number } | null = null;
@@ -159,6 +218,7 @@ function saveName(): void {
 }
 
 function choose(index: number): void {
+  if (connecting.value) return;
   props.session.chooseTile(index);
 }
 
@@ -174,7 +234,7 @@ const showQr = ref(false);
 const showSettings = ref(false);
 // The own glider is shown large. A tap opens the list of all gliders.
 const pickGlider = ref(false);
-// The list stays open after a choice, so the player can try several gliders. "Schließen" closes it.
+// The list stays open after a choice, so the player can try several gliders. "Schließen" or a tap outside closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
 }
@@ -189,24 +249,50 @@ function nextTrack(): void {
 </script>
 
 <template>
-  <div class="lobby" :class="{ 'pad-top': edgeSides.has('top'), 'pad-bottom': edgeSides.has('bottom') }">
+  <div class="lobby" :class="{ 'pad-top': edgeSides.has('top') && !connecting, 'pad-bottom': edgeSides.has('bottom') && !connecting, connecting }">
+    <!-- Connect mode: the four screen edges are tap zones. A linked edge shows the partner. -->
+    <template v-if="connecting">
+      <div
+        v-for="(e, i) in EDGES"
+        :key="'z' + e"
+        class="tapzone"
+        :class="[e, { linked: linkedEdges.has(i) }]"
+        :style="linkedEdges.has(i) ? { '--zone': linkedEdges.get(i)!.color } : undefined"
+        @pointerdown.prevent="onEdgeTap"
+      >
+        <span v-if="linkedEdges.has(i)" class="zlabel">{{ linkedEdges.get(i)!.name }}</span>
+      </div>
+      <div v-if="ripple" :key="ripple.key" class="ripple" :style="{ left: ripple.x + 'px', top: ripple.y + 'px' }" />
+    </template>
     <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 5). The arrow "this side points up" comes back later. -->
     <!-- Both devices at one edge show the same color and letter, so it is clear which edges touch. -->
-    <div v-for="n in neighbors" :key="n.dir" class="edge neighbor" :class="n.edge" :style="{ color: seamColor(n.i) }">
+    <div v-for="n in connecting ? [] : neighbors" :key="n.dir" class="edge neighbor" :class="n.edge" :style="{ color: seamColor(n.i) }">
       <span class="arrow">↑</span>
       <span class="seam">{{ seamName(n.i) }}</span>
       <span class="label">{{ n.other.position! + 1 }} {{ n.other.name }}</span>
     </div>
 
     <main class="content">
-      <header>
+      <div v-if="connecting" class="connect">
+        <h2>Geräte verbinden</h2>
+        <ol class="guide">
+          <li>Legt die Geräte so hin, wie die Strecke liegen soll. Die Richtung ist egal.</li>
+          <li>Wo zwei Geräte aneinanderliegen: tippt gleichzeitig mit je einem Finger auf beide leuchtenden Ränder, direkt nebeneinander.</li>
+          <li>Sind alle Geräte verbunden: „Fertig“.</li>
+        </ol>
+        <p class="status">
+          <strong>{{ linkedCount }} von {{ line.length }}</strong> Geräten verbunden
+          <span v-if="tapNote" class="note" :class="{ ok: tapOk }"> · {{ tapNote }}</span>
+        </p>
+      </div>
+      <header v-if="!connecting">
         <div class="room">
           Raum <strong>{{ st.code }}</strong>
         </div>
         <button class="small invite" @click="showQr = true">Einladen</button>
       </header>
 
-      <div v-if="me" class="me">
+      <div v-if="me && !connecting" class="me">
         <div class="big" :style="{ color: playerColor(me.color) }">{{ position + 1 }}</div>
         <div>
           <form v-if="editing" class="rename" @submit.prevent="saveName">
@@ -223,7 +309,7 @@ function nextTrack(): void {
           <button v-else class="name" title="Namen ändern" :style="{ color: playerColor(me.color) }" @click="editName">
             {{ me.name }} <span class="pen">✎</span><span v-if="me.host" class="muted"> · Host</span>
           </button>
-          <div class="muted">{{ template === 'twoLines' ? 'Handys hochkant in zwei Reihen' : 'Handys hochkant nebeneinander' }}, dann deine Kachel antippen.</div>
+          <div class="muted">{{ template === 'free' ? 'Geräte verbunden.' : 'Geräte aneinanderlegen, dann „Jetzt verbinden“.' }}</div>
         </div>
         <button class="glider" title="Gleiter wählen" @click="pickGlider = true">
           <GliderIcon :vehicle="me.vehicle" :color="playerColor(me.color)" />
@@ -233,7 +319,7 @@ function nextTrack(): void {
 
       <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
           <g transform="scale(1 -1)">
-            <g v-for="t in preview.tiles" :key="t.tile" class="ptile" @click="choose(t.tile)">
+            <g v-for="t in preview.tiles" :key="t.tile" class="ptile" :class="{ loose: t.loose }" @click="choose(t.tile)">
               <rect
                 :x="t.x + 0.6"
                 :y="t.y + 0.6"
@@ -287,15 +373,22 @@ function nextTrack(): void {
             {{ seamName(seam.i) }}
           </text>
       </svg>
-      <div class="trackinfo">
+      <div v-if="!connecting" class="trackinfo">
         <span class="muted">
           {{ TEMPLATE_NAMES[template] }}<template v-if="lobby?.plan.track"> · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</template>
         </span>
-        <button v-if="isHost" class="small settings" title="Strecke einstellen" @click="showSettings = true">⚙ Strecke</button>
+        <span class="tools">
+          <button class="small" title="Geräte an den Kanten verbinden" @click="startConnect">Jetzt verbinden</button>
+          <button v-if="isHost" class="small settings" title="Strecke einstellen" @click="showSettings = true">⚙ Strecke</button>
+        </span>
       </div>
-      <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
+      <p v-if="lobby && !lobby.plan.ok && !connecting" class="warn">{{ lobby.plan.reason }}</p>
 
-      <div class="actions">
+      <div v-if="connecting" class="actions">
+        <button class="small" :disabled="links.length === 0" @click="resetLinks">Neu anfangen</button>
+        <button class="primary" @click="endConnect">Fertig</button>
+      </div>
+      <div v-else class="actions">
         <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
         <p v-else class="muted wait">Der Host startet das Rennen.</p>
         <div class="corner">
@@ -308,12 +401,12 @@ function nextTrack(): void {
       </div>
     </main>
 
-    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. -->
+    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. A tap outside closes it. -->
     <div v-if="showSettings && isHost" class="sheet-back" @click.self="showSettings = false">
       <div class="sheet">
-        <div class="templates">
-          <span class="muted">Vorlage</span>
-          <button v-for="t in TEMPLATES" :key="t" class="small" :class="{ on: t === template }" @click="chooseTemplate(t)">{{ TEMPLATE_NAMES[t] }}</button>
+        <div class="sheet-head">
+          <span class="muted">Strecke einstellen</span>
+          <button class="small done" @click="showSettings = false">Fertig</button>
         </div>
         <div class="templates">
           <span class="muted">Elemente</span>
@@ -325,14 +418,17 @@ function nextTrack(): void {
           <span v-else class="muted">keine</span>
           <button v-if="lobby && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
         </div>
-        <button class="small done" @click="showSettings = false">Fertig</button>
       </div>
     </div>
 
-    <div v-if="pickGlider && me" class="sheet-back">
+    <!-- The list stays open after a choice. "Schließen" or a tap outside closes it. -->
+    <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
       <div class="sheet">
+        <div class="sheet-head">
+          <span />
+          <button class="small done" @click="pickGlider = false">Schließen</button>
+        </div>
         <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
-        <button class="small done" @click="pickGlider = false">Schließen</button>
       </div>
     </div>
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
@@ -428,14 +524,20 @@ header {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  padding: 14px 16px max(14px, env(safe-area-inset-bottom));
+  /* Never higher than the screen: the button is at the top, the rest can scroll. */
+  max-height: calc(100% - max(16px, env(safe-area-inset-top)));
+  overflow-y: auto;
+  padding: 14px 16px max(20px, calc(env(safe-area-inset-bottom) + 12px));
   background: var(--panel);
   border-top: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
   backdrop-filter: blur(6px);
 }
-.sheet .done {
-  align-self: flex-end;
+.sheet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .qr-overlay {
   position: absolute;
@@ -629,6 +731,131 @@ button:disabled {
   color: #f0a020;
   font-size: 13px;
   margin: 0;
+}
+
+/* Connect mode: glowing tap zones at the four screen edges. */
+.lobby.connecting .content {
+  inset: 44px;
+}
+.tapzone {
+  --zone: #56b4e9;
+  position: absolute;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+  animation: glow 1.4s ease-in-out infinite alternate;
+}
+.tapzone.top,
+.tapzone.bottom {
+  left: 0;
+  right: 0;
+  height: 40px;
+}
+.tapzone.left,
+.tapzone.right {
+  top: 0;
+  bottom: 0;
+  width: 40px;
+}
+.tapzone.top {
+  top: 0;
+  background: linear-gradient(to bottom, var(--zone), transparent);
+}
+.tapzone.bottom {
+  bottom: 0;
+  background: linear-gradient(to top, var(--zone), transparent);
+}
+.tapzone.left {
+  left: 0;
+  background: linear-gradient(to right, var(--zone), transparent);
+}
+.tapzone.right {
+  right: 0;
+  background: linear-gradient(to left, var(--zone), transparent);
+}
+.tapzone.linked {
+  animation: none;
+  opacity: 0.9;
+}
+.zlabel {
+  font-size: 12px;
+  font-weight: 700;
+  color: #05080f;
+  background: var(--zone);
+  border-radius: 8px;
+  padding: 1px 8px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.tapzone.left .zlabel {
+  transform: rotate(-90deg);
+}
+.tapzone.right .zlabel {
+  transform: rotate(90deg);
+}
+.tapzone.bottom .zlabel {
+  transform: rotate(180deg);
+}
+@keyframes glow {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.85;
+  }
+}
+.ripple {
+  position: absolute;
+  z-index: 4;
+  width: 64px;
+  height: 64px;
+  margin: -32px 0 0 -32px;
+  border: 3px solid #e8eefc;
+  border-radius: 50%;
+  pointer-events: none;
+  animation: ripple 0.6s ease-out forwards;
+}
+@keyframes ripple {
+  from {
+    transform: scale(0.3);
+    opacity: 1;
+  }
+  to {
+    transform: scale(1.4);
+    opacity: 0;
+  }
+}
+.connect h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.guide {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.guide li + li {
+  margin-top: 2px;
+}
+.status {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+.status .note {
+  color: #f0a020;
+}
+.status .note.ok {
+  color: #3ecf8e;
+}
+.ptile.loose rect {
+  opacity: 0.5;
+}
+.tools {
+  display: flex;
+  gap: 6px;
 }
 
 /* Arrows at the screen edges. Each edge turns the arrow to point outwards. */

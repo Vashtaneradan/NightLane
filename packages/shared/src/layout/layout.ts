@@ -15,8 +15,6 @@
  */
 export type Template = 'line' | 'twoLines' | 'free';
 
-export const TEMPLATES: readonly Template[] = ['line', 'twoLines'];
-
 export const TEMPLATE_NAMES: Record<Template, string> = { line: 'Eine Linie', twoLines: 'Zwei Linien', free: 'Freie Anordnung' };
 
 /**
