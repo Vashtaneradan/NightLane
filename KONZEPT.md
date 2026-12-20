@@ -1,0 +1,662 @@
+# NightLane – Konzept
+
+> Name: **NightLane – race across screens**
+> Stand: 20.12.2026 (überarbeitet: Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+
+NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
+
+Die Idee ist von Googles Experiment „Racer“ inspiriert. NightLane ist aber ein eigenes Spiel mit eigenem Namen, eigener Optik, eigenem Sound und eigener Technik. Es werden keine Grafiken, Texte, Sounds oder Code aus Racer übernommen.
+
+---
+
+## Inhalt
+
+1. [Ziele](#1-ziele)
+2. [Technik](#2-technik)
+3. [Netzwerk und Synchronisation](#3-netzwerk-und-synchronisation)
+4. [Spielmechanik](#4-spielmechanik)
+5. [Ablauf einer Runde](#5-ablauf-einer-runde)
+6. [Geräte anordnen: Vorlagen und Kachelwahl](#6-geräte-anordnen-vorlagen-und-kachelwahl)
+7. [Streckengenerator](#7-streckengenerator)
+8. [Optik und Sound](#8-optik-und-sound)
+9. [Besonderheiten bei iOS und Android](#9-besonderheiten-bei-ios-und-android)
+10. [Entwicklung und Debugging](#10-entwicklung-und-debugging)
+11. [Meilensteine](#11-meilensteine)
+12. [Risiken](#12-risiken)
+13. [Nächste Schritte](#13-nächste-schritte)
+
+---
+
+## 1. Ziele
+
+- **Bis zu 6 Spieler**, jedes Handy ist gleichzeitig Bildschirm und Gaspedal.
+- **Android und iOS** gemischt, ohne App Store und ohne Installation.
+- **Beitreten per Link oder QR-Code.**
+- **Einfache Steuerung:** Das ganze Display ist das Gaspedal. Drücken heißt Gas, loslassen heißt rollen bzw. bremsen.
+- **Echtes Slotbahn-Gefühl:** Die Kunst ist, vor der Kurve vom Gas zu gehen.
+- **Eigene Identität:** eigener Name, eigenes Aussehen, keine Kopie von Racer.
+
+---
+
+## 2. Technik
+
+### 2.1 Web-App (PWA) statt nativer App
+
+| Option | Bewertung |
+|---|---|
+| Native App (iOS + Android) | iOS-Apps ohne Store zu verteilen ist sehr umständlich (TestFlight, Ad-hoc, Enterprise). Zwei Codebasen oder ein Cross-Platform-Framework nötig. |
+| **Web-App / PWA** | **Gewählt.** Läuft in jedem modernen Browser, Beitritt per Link oder QR-Code, nichts installieren. Optional „Zum Home-Bildschirm“ für Vollbild. |
+
+### 2.2 Monorepo
+
+TypeScript-Monorepo mit **pnpm Workspaces**:
+
+```
+nightlane/
+├─ packages/
+│  └─ shared/        Simulation, Streckengenerator, Protokoll (Nachrichtentypen)
+├─ apps/
+│  ├─ client/        Vite + Vue 3 (Lobby, Menüs) + PixiJS (Rennen)
+│  └─ server/        Cloudflare Workers + Durable Objects
+├─ pnpm-workspace.yaml
+└─ package.json
+```
+
+- **packages/shared** enthält alles, was Server und Client identisch rechnen müssen: Fahrphysik, Abflug-Logik, Streckengenerator, Krümmungstabellen-Format, Nachrichtentypen.
+- **apps/client:** Vue 3 für Lobby, Raum-Code, Namens- und Farbwahl, Ergebnisse. PixiJS (WebGL) für das eigentliche Rennen mit 60 fps.
+- **apps/server:** Cloudflare Worker als Einstieg (HTTP, WebSocket-Upgrade). **Ein Durable Object pro Raum** hält den Zustand des Raums, die Verbindungen und die verbindliche Simulation.
+
+### 2.3 Warum Cloudflare Workers mit Durable Objects
+
+- HTTPS ist automatisch dabei. Das ist Pflicht für PWA, Wake Lock und Service Worker.
+- Für private Runden im kostenlosen Kontingent.
+- Ein Durable Object ist genau „ein Raum“: ein Ort, an dem alle WebSockets eines Spiels zusammenlaufen.
+- Derselbe TypeScript-Code (packages/shared) läuft auf Server und Client.
+- WebSocket Hibernation spart Kosten, wenn ein Raum in der Lobby wartet.
+
+---
+
+## 3. Netzwerk und Synchronisation
+
+### 3.1 Grundprinzip
+
+- Verbindung über **WebSocket** zum Durable Object des Raums.
+- **Server und alle Clients rechnen dieselbe deterministische Simulation** mit festem Takt (Vorschlag: 120 Ticks/s, Darstellung mit 60 fps und Interpolation).
+- **Clients schicken nur Eingaben:** `Gas an` / `Gas aus` mit Zeitstempel (in Server-Zeit bzw. als Tick-Nummer).
+- Der Server verteilt die Eingaben an alle. Jeder Client hat damit alle Eingaben und rechnet alle Autos selbst.
+
+```
+  Handy A            Server (Durable Object)          Handy B
+     |   Gas an @t=1234   |                               |
+     |------------------->|   Gas an (A) @t=1234          |
+     |                    |------------------------------>|
+     |                    |   Bestätigung + Snapshot      |
+     |<-------------------|------------------------------>|
+```
+
+### 3.2 Uhrenabgleich
+
+- Ping-Messung wie bei NTP: Der Client schickt `t0`, der Server antwortet mit seiner Zeit `ts`, der Client empfängt bei `t1`.
+- Offset = `ts - (t0 + t1) / 2`, Laufzeit = `t1 - t0`.
+- Viele Messungen, davon nur die mit der **kürzesten Laufzeit** verwenden (die sind am genauesten). Danach in regelmäßigen Abständen nachmessen, um Drift auszugleichen.
+- Ziel: **unter 10 ms Abweichung**. Das entspricht bei Höchstgeschwindigkeit etwa 3 px.
+
+### 3.3 Rollback
+
+- Jedes Gerät wendet die **eigene Eingabe sofort** an. Das eigene Auto reagiert ohne Verzögerung.
+- Kommt eine fremde Eingabe verspätet an (Zeitstempel liegt in der Vergangenheit), springt das Gerät zum letzten gespeicherten Zustand vor diesem Zeitpunkt zurück und **rechnet die letzten Schritte neu**.
+- Dafür hält jedes Gerät einen Ringpuffer mit Zuständen der letzten ca. 250 ms. Der Zustand ist klein (pro Auto: Position, Geschwindigkeit, Rutschanzeige, Status), daher ist das günstig.
+- Sichtbare Sprünge bei fremden Autos werden über wenige Frames weich ausgeglichen.
+
+### 3.4 Server ist verbindlich
+
+- Der Server entscheidet endgültig über Positionen, Abflüge, Rundenzeiten und Platzierung.
+- Er nimmt verspätete Eingaben **bis etwa 100 ms** an. Ältere Eingaben werden auf den frühesten noch erlaubten Zeitpunkt verschoben.
+- Der Server schickt regelmäßig einen **Prüfwert (Hash) des Zustands**. Weicht ein Client ab, bekommt er einen vollständigen Snapshot.
+
+### 3.5 Determinismus
+
+- In der Simulation **keine Math.sin/cos/atan2** usw. Diese Funktionen können je nach Browser und Engine minimal unterschiedliche Ergebnisse liefern.
+- Erlaubt sind nur `+ - * /` und `Math.sqrt` (diese sind nach IEEE 754 exakt festgelegt) in fester Reihenfolge, alternativ Festkomma-Arithmetik.
+- **Die Krümmungstabellen erzeugt der Server** und schickt sie an alle. Damit rechnen alle mit denselben Zahlen.
+- Trigonometrie darf nur in der Darstellung vorkommen (Position auf dem Bildschirm, Drehung des Sprites). Dort schaden kleine Abweichungen nicht.
+
+### 3.6 Nachrichten (Entwurf)
+
+| Richtung | Nachricht | Inhalt |
+|---|---|---|
+| C → S | `join` | Name, Farbe, Reconnect-Token |
+| C → S | `ping` | Client-Zeit |
+| C → S | `input` | Gas an/aus, Tick |
+| C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
+| S → C | `pong` | Client-Zeit, Server-Zeit |
+| S → C | `lobby` | Spieler, Farben, Geräte, Vorlage, Kachelbelegung, Host |
+| S → C | `track` | Strecke, Krümmungstabellen, Gerätelayout |
+| S → C | `countdown` | Startzeit in Server-Zeit |
+| S → C | `inputs` | gesammelte Eingaben aller Spieler |
+| S → C | `state` | Snapshot + Hash |
+| S → C | `pause` / `resume` | bei Verbindungsabbruch |
+| S → C | `result` | Platzierung, beste Runde, Abflüge |
+
+---
+
+## 4. Spielmechanik
+
+### 4.1 Fahrphysik
+
+Eindimensional wie bei einer echten Slotbahn. Das Auto hängt in seiner Spur und hat nur zwei Größen:
+
+- `s` = Position entlang der Spur (in mm)
+- `v` = Geschwindigkeit (in mm/s)
+
+Motormodell mit Gas an/aus (Startwerte, werden in M0 abgestimmt):
+
+```
+Gas an:   a = F_motor * (1 - v / v_max) - c_roll * v
+Gas aus:  a = -c_brems * v - c_roll * v
+```
+
+So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwindigkeit an. Beim Loslassen bremst es spürbar, wie ein Slotcar mit Motorbremse.
+
+### 4.2 Abflug
+
+- Seitenbeschleunigung: **a_quer = v² · κ** (κ = Krümmung der Spur an der aktuellen Stelle, 1/Radius).
+- Liegt `a_quer` über der Haftgrenze, **füllt sich eine Rutschanzeige**. Je stärker die Überschreitung, desto schneller füllt sie sich. Darunter leert sie sich wieder.
+- Rückmeldung beim Rutschen: Das Auto **wackelt**, die **Reifen quietschen**, auf Android vibriert das Handy kurz.
+- Ist die Anzeige voll, **fliegt das Auto tangential raus**. Die Flugbahn läuft auch über andere Bildschirme, es ist also für alle sichtbar.
+- Nach **etwa 1,5 s** steht das Auto wieder **an der Stelle des Abflugs** in seiner Spur, mit Geschwindigkeit 0.
+
+```
+              Kurve
+          .-~~~~~~-.
+        /            \  ← hier zu schnell
+       |              \ * ~ ~ ~ ~ ~ ~ ~>  Auto fliegt tangential raus
+       |              |                    (auch über andere Displays)
+        \            /
+          `-.____.-´
+```
+
+### 4.3 Spuren
+
+- **So viele Spuren wie Spieler** (2–6).
+- **Feste Streckenbreite von rund 36 mm**, die Spuren teilen sich diese Breite (bei 6 Spielern 6 mm pro Spur, bei 2 Spielern 18 mm).
+- Damit die Strecke auf jedem Handy gleich breit aussieht, wird in mm gerechnet und erst bei der Darstellung pro Gerät in Pixel umgerechnet.
+- Fahrzeuge auf verschiedenen Spuren **stoßen nicht zusammen**, außer an Kreuzungen und beim Spurtausch (siehe 7.5).
+
+### 4.4 Innen- und Außenspur, versetzter Start
+
+- Die Spur mit seitlichem Abstand `d` von der Mittellinie hat die Krümmung **κ_d = κ / (1 − d·κ)**. Innen ist die Kurve also enger und damit kritischer.
+- Innen ist die Spur aber kürzer. Für eine geschlossene Runde ohne Selbstüberschneidung gilt: Die Gesamtdrehung ist immer 360°. Daraus folgt:
+
+  **Längenunterschied zwischen zwei Spuren = 2π · Abstand der Spuren**
+
+  Das gilt unabhängig von der Form der Strecke. Bei 6 mm Spurabstand sind das rund 37,7 mm pro Spur.
+- **Ausnahme Acht:** Hat die Strecke eine Kreuzung (siehe 7.5), dreht sie einmal links und einmal rechts herum. Die Gesamtdrehung ist 0°, alle Spuren sind gleich lang, und der versetzte Start entfällt. Allgemein gilt: Längenunterschied = Gesamtdrehung · Spurabstand.
+- **Ausgleich durch versetzten Start** wie auf einer 400-m-Bahn: Jede Spur startet um genau diese Differenz weiter vorne bzw. hinten, sodass alle Spuren gleich lang sind.
+
+```
+   Startbereich (Draufsicht, Fahrtrichtung →)
+
+   Spur 6 (außen)   ===|=====================
+   Spur 5           =====|===================
+   Spur 4           =======|=================
+   Spur 3           =========|===============
+   Spur 2           ===========|=============
+   Spur 1 (innen)   =============|===========
+                       ^ Startlinien versetzt
+```
+
+### 4.5 Grand-Prix-Modus
+
+- Mehrere Läufe hintereinander, **die Spuren rotieren zwischen den Läufen**. Jede Person fährt jede Spur einmal (oder so oft wie es Läufe gibt).
+- Punkte pro Lauf, Gesamtwertung am Ende.
+
+---
+
+## 5. Ablauf einer Runde
+
+```
+ [Host erstellt Raum] -> [Spieler treten bei] -> [Handys auflegen + verbinden]
+          |                                                |
+          v                                                v
+   Raumcode + QR-Code                         Vorlage wählen (eine oder
+                                              zwei Linien), jeder tippt
+                                              seine Kachel an
+                                                           |
+                                                           v
+ [Ergebnis] <- [5 Runden] <- [Startampel] <- [Strecke erzeugen / neu würfeln]
+```
+
+1. **Raum erstellen:** Der Host erstellt einen Raum und bekommt einen kurzen **Raumcode** und einen **QR-Code**.
+2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name und Farbe**.
+3. **Handys auflegen und verbinden:** Der Host wählt eine Vorlage, jede Person tippt ihre Kachel an (Abschnitt 6).
+4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
+5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). **Wer zu früh drückt, wird 1 s gesperrt.**
+6. **Rennen über 5 Runden.**
+7. **Ergebnis:** Platzierung, Gesamtzeit, **beste Runde** und **Zahl der Abflüge**. Danach Revanche oder neue Strecke.
+
+**Bedienung im Rennen:**
+
+- Das **ganze Display ist das Gaspedal**.
+- **Jedes Handy spielt den Motorsound seines eigenen Autos.** So entsteht am Tisch ein räumliches Klangbild.
+- **Haptik nur auf Android** (Vibration API). iOS Safari bietet keine Vibration API.
+
+---
+
+## 6. Geräte anordnen: Vorlagen und Kachelwahl
+
+### 6.1 Idee
+
+Statt die Lage der Handys zu messen, wählt der Host eine **Vorlage**, und jede Person tippt auf ihrem Handy an, **welche Kachel** der Vorlage ihr Handy ist. Das ist schnell, braucht keine Übung und funktioniert auch mit vielen Geräten zuverlässig.
+
+Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gemischt (siehe 6.3). Die Skizzen zeigen der Einfachheit halber alle hochkant.
+
+**Vorlage „Eine Linie“** (2–6 Geräte):
+
+```
+  +----+ +----+ +----+ +----+ +----+ +----+
+  | 1  | | 2  | | 3  | | 4  | | 5  | | 6  |
+  |    | |    | |    | |    | |    | |    |
+  |    | |    | |    | |    | |    | |    |
+  +----+ +----+ +----+ +----+ +----+ +----+
+```
+
+**Vorlage „Zwei Linien“** (4–6 Geräte, bei ungerader Zahl ist die untere Linie kürzer):
+
+```
+  +----+ +----+ +----+
+  | 1  | | 2  | | 3  |
+  |    | |    | |    |
+  +----+ +----+ +----+
+  +----+ +----+ +----+
+  | 4  | | 5  | | 6  |
+  |    | |    | |    |
+  +----+ +----+ +----+
+```
+
+### 6.2 Ablauf der Kachelwahl
+
+1. Der Host wählt die Vorlage. Vorschlag: bis 3 Geräte „Eine Linie“, ab 4 Geräten „Zwei Linien“ (kompakter auf dem Tisch).
+2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
+3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
+4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
+5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen.
+6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
+
+Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen.
+
+**Hochkant und quer gemischt** (Beispiel „Eine Linie“):
+
+```
+           +----------+
+  +----+   |    2     |   +----+
+  | 1  |   |  quer    |   | 3  |
+  |    |   +----------+   |    |      die Geräte liegen mittig
+  |----|---|----------|---|----|  <-- auf der gemeinsamen Linie
+  |    |                  |    |
+  +----+                  +----+
+```
+
+**Drehung des Browsers:** Liegt ein Handy flach, dreht der Browser die Anzeige manchmal ungewollt (Lagesensor). NightLane richtet sich darum nicht nach der Browser-Ausrichtung, sondern nach der gewählten Lage: Ändert sich das Seitenverhältnis des Viewports, dreht das Spiel seine Darstellung so zurück, dass die Welt fest auf dem Tisch liegen bleibt. Zusätzlich empfiehlt die Lobby, die Bildschirmdrehung zu sperren. Auf Android wird im Vollbild zusätzlich die Screen Orientation API zum Sperren genutzt.
+
+### 6.3 Bildschirmgröße in mm ohne Wischen
+
+Die Strecke soll auf jedem Handy gleich breit (rund 36 mm) und über die Kanten hinweg gleich groß aussehen. Dafür braucht jedes Gerät seinen Maßstab in **mm pro CSS-Pixel**. Ohne Wischen gibt es dafür drei Stufen:
+
+| Stufe | Vorgehen | Genauigkeit |
+|---|---|---|
+| **1. Gerätetabelle** | Aus `screen.width`, `screen.height`, `devicePixelRatio` und User-Agent das Modell bestimmen und die bekannte Displaygröße nachschlagen. iPhones lassen sich über Auflösung und DPR fast immer eindeutig zuordnen, bei Android klappt es für verbreitete Modelle. | sehr gut, wenn das Modell bekannt ist |
+| **2. Standardwert** | Unbekannte Geräte bekommen den typischen Wert von rund **0,16 mm pro CSS-Pixel**. Die Browser legen CSS-Pixel auf Handys absichtlich etwa gleich groß an. | meist auf ±10 % genau |
+| **3. Kartenabgleich (optional)** | In den Einstellungen ein Rechteck in Scheckkartengröße (85,6 × 54 mm) anzeigen. Man legt eine Bank- oder Ausweiskarte darauf und zieht einen Regler, bis beides gleich groß ist. Der Wert wird in localStorage gespeichert. | sehr gut |
+
+Die Gerätetabelle liegt im Client (packages/shared) und kann jederzeit ergänzt werden. Wer einmal den Kartenabgleich gemacht hat, muss ihn auf dem Gerät nie wieder machen.
+
+Aus dem Maßstab, der Bildschirmgröße in CSS-Pixeln und dem Format ergibt sich die **Größe jeder Kachel in mm** (bei quer sind Breite und Höhe vertauscht). Unterschiedlich große und unterschiedlich gedrehte Handys werden in ihrer Linie an einer gemeinsamen Mittellinie ausgerichtet:
+
+```
+  +----+  +------+  +----+
+  |    |  |      |  |    |      kleine und große Geräte
+  |    |  |      |  |    |      liegen mittig auf einer Linie
+  |----|--|------|--|----|  <-- gemeinsame Mittellinie
+  |    |  |      |  |    |
+  +----+  |      |  +----+
+          +------+
+```
+
+### 6.4 Keine Lücken: die Strecke läuft nahtlos weiter
+
+Das Spiel geht davon aus, dass **zwischen den Geräten keine Lücke** ist. Die Welt besteht nur aus den aneinandergereihten Displayflächen. Wo ein Display endet, beginnt direkt das nächste:
+
+- Ein Auto, das den Rand von Gerät A erreicht, erscheint **im selben Moment** am gegenüberliegenden Rand von Gerät B.
+- Gehäuseränder und kleine Abstände auf dem Tisch werden ignoriert. Das hält Berechnung und Bedienung einfach, und das Auge verzeiht den kleinen Sprung über den Rand.
+- Kurven und Abflüge dürfen über Kanten hinweg laufen. Ein Auto, das rausfliegt, fliegt sichtbar über mehrere Displays.
+
+### 6.5 Spätere Erweiterung: Wisch-Kalibrierung
+
+Für freie Anordnungen (nicht nur Linien) kann später eine Wisch-Kalibrierung dazukommen. Man wischt mit einem Finger über die Kante zweier benachbarter Handys. Beide Geräte melden, wo und wann der Finger den Bildschirm verlassen bzw. betreten hat.
+
+```
+     Gerät A                 Lücke         Gerät B
+  +-------------+             |  |       +-------------+
+  |    o--------+---------->  |  |  -----+------->     |
+  |  Start      | Austritt    |  |       | Eintritt    |
+  |             | (y_A, t_A)  |  |       | (y_B, t_B)  |
+  +-------------+             |  |       +-------------+
+```
+
+Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrichtung) und das Größenverhältnis der Bildschirme (die Fingergeschwindigkeit ist über die Kante hinweg gleich). Genauigkeit über mehrmaliges Wischen und eine Testlinie als Feedback. Diese Erweiterung ist optional (Meilenstein M5) und für das Spiel nicht nötig.
+
+---
+
+## 7. Streckengenerator
+
+### 7.1 Schritte
+
+1. **Nachbarschaftsgraph:** Knoten = Geräte, Kanten = benachbarte Kacheln der Vorlage. Bei „Eine Linie“ ist das eine Kette, bei „Zwei Linien“ ein Gitter mit vielen möglichen Bäumen. Zwei Kacheln gelten nur als benachbart, wenn ihre gemeinsame Kante mindestens ca. 50 mm lang ist (Streckenbreite plus Rand). Das ist wichtig, wenn bei „Zwei Linien“ hochkant und quer gemischt sind und die Geräte dadurch versetzt liegen.
+2. **Spannbaum** über diesen Graphen bilden (zufällig, damit jedes Würfeln eine andere Strecke ergibt).
+3. **Umriss des „verdickten“ Baums** nehmen. Den Baum gedanklich wie mit einem dicken Stift nachzeichnen. Der Rand dieser Form ist **immer eine geschlossene Runde, die jedes Gerät besucht**.
+4. **Variation und Elemente ergänzen:** Schikanen, Haarnadeln, Geraden, dazu Kreuzung, Steilkurve, rutschige Stelle usw. (siehe 7.5).
+5. **Glätten** (z. B. Splines bzw. Klothoiden-Übergänge zwischen Geraden und Kreisbögen).
+6. **Prüfen:** Mindestradius (auch für die innerste Spur), keine Selbstüberschneidung außer an geplanten Kreuzungen und Brücken, genug Abstand zum Bildschirmrand. Wenn die Prüfung fehlschlägt: neuer Versuch.
+7. **Krümmungstabellen** pro Spur berechnen und mit der Strecke an alle schicken.
+
+### 7.2 Skizze: von der Geräteanordnung zur Strecke
+
+Bei „Eine Linie“ ist der Spannbaum immer die Kette selbst. Der Umriss ist dann ein langes Oval über alle Geräte, die Abwechslung kommt aus Schritt 4. Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
+
+**a) Geräte auf dem Tisch** (Beispiel mit 5 Geräten):
+
+```
+  +------+ +------+ +------+
+  |  A   | |  B   | |  C   |
+  |      | |      | |      |
+  +------+ +------+ +------+
+           +------+ +------+
+           |  D   | |  E   |
+           |      | |      |
+           +------+ +------+
+```
+
+**b) Nachbarschaftsgraph und Spannbaum** (`==` im Baum, `..` verworfen):
+
+```
+     A ===== B ===== C
+             ‖       ‖
+             ‖       ‖
+             D ..... E
+
+          (C–E im Baum, D–E verworfen)
+
+   Spannbaum:  A–B, B–C, B–D, C–E
+```
+
+**c) Verdickter Baum und sein Umriss = Strecke:**
+
+```
+   .-------------------------------.
+  (   A ========= B ========= C     )
+   `-------.         .------.      |
+           |    ‖    |      |  ‖   |
+           |    D    |      |  E   |
+           `---------´      `------´
+
+   Der Rand läuft einmal um den ganzen Baum herum.
+   Er ist geschlossen und berührt jedes Gerät.
+```
+
+**d) Nach Variation und Glättung:**
+
+```
+    .--~~--.     .~~~~~~.     .---.
+   /        `---´        `---´     \
+  (    A           B          C     )
+   \         .-.        .--.      /
+    `-------´   \      /    \    |
+                |  D  |      | E |
+                 \___/        \_/
+```
+
+### 7.3 Übergänge zwischen den Geräten
+
+- Die Weltkoordinaten enthalten **keine Lücken**. Die Strecke geht an der Kante nahtlos auf das nächste Gerät über (siehe 6.4).
+- Der Generator achtet darauf, dass die Strecke eine Kante nicht zu flach schneidet. Sonst liegt ein langes Stück genau am Rand, wo abgerundete Ecken oder die Notch es verdecken könnten.
+
+### 7.4 Jedes Gerät zeichnet nur seinen Ausschnitt
+
+```
+    Welt (mm)                     Gerät B sieht nur diesen Ausschnitt
+  +---------------------------+
+  |   +-----+=====+-----+     |   Transformation pro Gerät:
+  |   |  A  ‖  B  ‖  C  |     |   Welt-mm -> Verschiebung -> Drehung
+  |   +-----+=====+-----+     |   (0/90/180/270°) -> Skalierung (px/mm)
+  +---------------------------+
+```
+
+### 7.5 Streckenelemente
+
+Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes Element ist in der Strecke als Bereich entlang der Spur gespeichert (Start- und End-Position `s` pro Spur, dazu Parameter). Der Server berechnet diese Bereiche mit, die Simulation liest sie nur aus einer Tabelle. Damit bleibt alles deterministisch.
+
+Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
+
+#### Kreuzung (Hauptelement)
+
+Die Strecke kreuzt sich selbst, wie bei einer Achterbahn auf einer echten Slotbahn.
+
+```
+        .-------.           .-------.
+       /         \         /         \
+      |           \       /           |
+      |            \     /            |
+      |             \   /             |
+      |               X   <-- Kreuzung (auf einem Gerät,
+      |             /   \      nicht auf einer Kante)
+      |            /     \            |
+      |           /       \           |
+       \         /         \         /
+        `-------´           `-------´
+```
+
+- **Zusammenstoß:** Sind zwei Autos zur selben Zeit in der Kreuzungsfläche und ihre Spuren schneiden sich dort, **fliegen beide raus**. Der Server berechnet vorab für jedes Spurpaar den Bereich `s`, in dem sich die beiden Spuren überschneiden. Die Simulation prüft nur, ob zwei Autos gleichzeitig in ihrem Bereich sind.
+- Das bringt Taktik ins Spiel: Kurz vom Gas gehen, um einen Gegner durchzulassen, oder knapp davor durchfahren.
+- **Ein Bonus der Acht:** Bei einer Acht dreht die Strecke einmal links und einmal rechts herum, die Gesamtdrehung ist 0°. Damit sind **alle Spuren gleich lang**, und der versetzte Start entfällt (siehe 4.4). Innen und außen tauschen auf jeder Hälfte, das ist auch fair.
+- **Erzeugen:** Nach Schritt 3 sucht der Generator eine **Taille** im Umriss, also zwei gegenüberliegende Abschnitte, die nah beieinander und etwa parallel laufen. Diese beiden Abschnitte werden durch ein X ersetzt. Aus dem Ring wird eine Acht. Bei „Zwei Linien“ liegt die Taille typischerweise zwischen den beiden Linien, bei „Eine Linie“ in der Mitte der Reihe.
+- **Regeln:** Kreuzungswinkel zwischen 60° und 90°, gerade Anfahrt und Ausfahrt von mindestens etwa 30 mm, Kreuzung ganz auf einem Gerät (nicht auf einer Kante), höchstens eine oder zwei Kreuzungen pro Strecke.
+
+#### Brücke
+
+Wie eine Kreuzung, aber eine Spur läuft **über** die andere. Kein Zusammenstoß möglich.
+
+- Darstellung: Die obere Strecke hat einen Schatten, die untere ist kurz verdeckt.
+- Fliegt ein Auto auf der Brücke raus, fällt es sichtbar herunter (Effekt etwas größer, Pause gleich lang).
+- Gut als ruhigere Alternative zur Kreuzung für Runden mit vielen Spielern.
+
+#### Spurtausch
+
+Ein kurzer Abschnitt, in dem sich die Spuren schräg überkreuzen: Spur 1 wird zu Spur 6, Spur 2 zu Spur 5 usw.
+
+```
+   Spur 1  ======\     /======  Spur 6
+   Spur 2  =======\   /=======  Spur 5
+   Spur 3  ========\ /========  Spur 4
+                    X
+   Spur 4  ========/ \========  Spur 3
+   Spur 5  =======/   \=======  Spur 2
+   Spur 6  ======/     \======  Spur 1
+```
+
+- Wer innen fährt, fährt danach außen. Zwei Spurtausche pro Runde gleichen die Spurlängen aus, auch ohne versetzten Start.
+- Zusammenstöße sind wie bei der Kreuzung möglich. Spannend, aber bei 6 Spielern chaotisch. Darum vom Host abschaltbar.
+
+#### Steilkurve
+
+Eine überhöhte Kurve mit **höherer Haftgrenze** (z. B. 1,5-fach). Hier darf man schneller durch.
+
+- Darstellung mit Farbverlauf zur Außenseite und Randstreifen.
+- Belohnt Mut: Wer die Steilkurve kennt, kann länger Gas geben.
+
+#### Rutschige Stelle
+
+Ein kurzer Bereich mit **niedrigerer Haftgrenze** (z. B. 0,6-fach), dargestellt als Ölfleck oder Pfütze.
+
+- Liegt bevorzugt am Anfang einer Kurve, damit man die Stelle bewusst anfahren muss.
+- Variante: Die Stelle wandert zwischen den Läufen im Grand Prix.
+
+#### Haarnadel und Schikane
+
+Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mit kleinem Radius, die Schikane ein schneller Links-Rechts-Wechsel. Beide werden als eigene Bausteine geführt, damit der Generator sie gezielt einsetzen und der Host sie ein- oder ausschalten kann.
+
+#### Weitere Ideen für später
+
+- **Zielgerade mit Boxenmauer:** reine Optik, aber gut für die Orientierung (wo ist Start und Ziel?).
+- **Tunnel als Deko:** Ein Stück der Strecke liegt unter einem Tunneldach auf einem Display. Das Auto ist kurz unsichtbar. Erhöht die Spannung, verändert aber nichts an der Physik.
+- **Sprungschanze:** Das Auto hebt kurz ab und hat dort keine Haftung. Wer zu schnell ist, landet schräg und rutscht.
+- **Wendeschleife:** Ein enger Kreis um ein Hindernis, als Mischung aus Haarnadel und Kreuzung.
+
+#### Zusammenfassung
+
+| Element | Wirkung im Spiel | Aufwand | Wann |
+|---|---|---|---|
+| Kreuzung | Zusammenstöße, Taktik, gleich lange Spuren | mittel | M3 |
+| Haarnadel, Schikane | Bremspunkte | gering | M3 |
+| Steilkurve | höhere Haftgrenze | gering | M3 |
+| Rutschige Stelle | niedrigere Haftgrenze | gering | M3 |
+| Brücke | Kreuzung ohne Zusammenstoß | mittel | M4 |
+| Spurtausch | Spuren wechseln, Längenausgleich | mittel | M4 |
+| Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | später |
+
+---
+
+## 8. Optik und Sound
+
+### 8.1 Leitidee: Miniaturstadt bei Nacht
+
+NightLane spielt **nachts in einer Miniaturstadt, von oben gesehen**. Die Strecke ist eine Straße, die sich durch dunkle Häuserblocks, Dächer und Parks windet. Die Autos sind die hellsten Dinge im Bild: Sie haben **Scheinwerferkegel** und ziehen **Lichtspuren** in ihrer Spielerfarbe hinter sich her.
+
+Der Stil ist **minimalistisch**: wenige Farben, klare flache Formen, keine Texturen und kaum Details. Licht ist das einzige, was „glänzt“. Die Stadt bleibt im Hintergrund und lenkt nicht von der Strecke ab.
+
+Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber eine eigene Welt: eine Stadt mit Dächern, Bäumen und Straßenlaternen statt eines abstrakten Gitters. Es werden keine Motive, Formen oder Farbschemata aus Filmen oder aus Racer übernommen.
+
+```
+  +-----------------------------------------+
+  | ▒▒▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒   ♣ ♣   ▒▒▒▒▒▒▒▒▒▒▒▒ |  <- Dächer, Parks (dunkel,
+  | ▒▒▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒  ♣ ♣ ♣  ▒▒▒▒▒▒▒▒▒▒▒▒ |     fast schwarz-blau)
+  |   ·                    ·             ·  |  <- Straßenlaternen
+  |  ═══════════════════════════════════════|  <- Bordstein, schwach beleuchtet
+  |   - - - - ~~~~~~~~~~~~~>[■3]>>    - - - |  <- Lichtspur + Scheinwerfer
+  |   - - - - - - ~~~~~~~~~~~~>[■1]>>   - - |
+  |  ═══════════════════════════════════════|
+  | ▒▒▒▒▒▒▒  ▒▒▒▒▒▒▒▒▒   ♣ ♣   ▒▒▒▒▒▒▒▒▒▒▒▒ |
+  +-----------------------------------------+
+```
+
+### 8.2 Bildelemente
+
+| Element | Gestaltung |
+|---|---|
+| **Hintergrund** | Häuserblocks als flache, dunkle Rechtecke in zwei bis drei Blau-Grau-Tönen, Parks als etwas grünere Flächen. Keine Texturen, keine Fensterdetails, nur hier und da ein einzelner warmer Lichtpunkt. Alles in Welt-mm, also nahtlos über alle Displays. Der Generator füllt die Fläche neben der Strecke automatisch mit Blocks. |
+| **Fahrbahn** | Eine einheitlich dunkle Fläche, etwas heller als die Blocks. Spuren durch feine, gestrichelte Linien getrennt, Ränder als dünne helle Linie. |
+| **Kurven** | Am Außenrand enger Kurven eine Reihe kleiner Punkte, die kurz aufleuchten, wenn ein Scheinwerfer darüberstreicht. |
+| **Autos** | Abgerundete Rechtecke (ca. 10 × 5 mm) in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und zwei kleinen roten **Rücklichtern**. Startnummer nur in Lobby und Ergebnis, nicht auf dem Auto. |
+| **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
+| **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
+| **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
+| **Elemente** | Kreuzung als hellere Fläche mit Querstreifen, Brücke mit einfachem Schlagschatten, Steilkurve mit Farbverlauf zum Rand, rutschige Stelle als glänzende Fläche, die Lichter spiegelt. |
+
+Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht und Lichtspuren, ein leichter Glow-Filter. Auf schwachen Geräten wird der Glow abgeschaltet.
+
+### 8.3 Effekte
+
+- **Rutschen:** Das Auto wackelt, der Scheinwerferkegel zittert, die Lichtspur franst aus.
+- **Abflug:** Das Auto dreht sich beim Herausfliegen, die Lichtspur zeichnet die Flugbahn über Dächer und andere Displays. Beim Aufprall ein paar Funken. Danach blinkt das Auto an der Abflugstelle wieder ein.
+- **Zusammenstoß an der Kreuzung:** Beide Autos fliegen auseinander, kurzer heller Lichtblitz.
+- **Startampel:** Über alle Geräte verteilt. Jedes Handy zeigt am oberen Rand eine Lampe, sie gehen nacheinander von links nach rechts an. Beim Start gehen in der ganzen Stadt die Straßenlaternen an.
+- **Ziel:** Ein kurzer Lichtimpuls in der Farbe des Siegers, der über alle Displays läuft.
+
+### 8.4 Anzeigen (HUD)
+
+Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur Informationen zum eigenen Auto, klein am Rand:
+
+- Runde (z. B. „3/5“) und Platz.
+- **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird.
+- Kurz eingeblendete Rundenzeit nach jeder Runde, grün bei neuer Bestzeit.
+
+### 8.5 Menüs und Lobby (Vue)
+
+- Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
+- Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
+- Logo „NightLane“ als Schriftzug, unter dem eine Lichtspur entlangzieht. Darunter klein der Untertitel „race across screens“.
+- Hoher Kontrast für Texte, damit die Lobby auch in heller Umgebung lesbar ist.
+
+### 8.6 Sound
+
+- **Motor:** Jedes Handy spielt den Motor seines eigenen Autos. Synthetisch mit der Web Audio API erzeugt (Oszillator + Filter), Tonhöhe folgt der Geschwindigkeit. Passend zur Nacht etwas elektrisch und surrend. Keine Audiodateien, kein Lizenzthema.
+- **Reifen:** Quietschen beim Rutschen, Lautstärke nach Füllstand der Rutschanzeige.
+- **Abflug und Zusammenstoß:** kurzes Krachen mit Funkengeräusch.
+- **Ampel und Ziel:** Piepen bei jeder Lampe, höherer Ton beim Start.
+- **Atmosphäre (optional):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
+
+### 8.7 Hinweis zur Helligkeit
+
+Ein dunkles Design spart auf OLED-Displays Akku. Gleichzeitig muss die Strecke auch bei Tageslicht gut sichtbar sein. Darum: Fahrbahn und Bordsteine nicht zu dunkel, Autos und Lichtspuren mit hohem Kontrast, und in der Lobby der Hinweis, die Displayhelligkeit hochzudrehen.
+
+---
+
+## 9. Besonderheiten bei iOS und Android
+
+| Thema | Lösung |
+|---|---|
+| **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** empfehlen (Manifest mit `display: fullscreen` bzw. `standalone`). Android: Fullscreen API beim ersten Tippen. |
+| **Display anlassen** | **Wake Lock API**. Als Ausweichlösung ein **stummes Video in Schleife**. |
+| **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung. |
+| **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
+| **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
+| **Verbindung** | Bricht ein Gerät weg, **pausiert das Rennen** für alle. **Wiederverbinden über ein Token in localStorage**: Das Gerät bekommt seinen Platz, seine Farbe und seine Position in der Anordnung zurück. |
+| **Hintergrund** | Wechselt ein Gerät in den Hintergrund (Anruf, App-Wechsel), wird das wie ein Verbindungsabbruch behandelt. |
+
+---
+
+## 10. Entwicklung und Debugging
+
+- **Debug-Modus `?debug=6`:** zeigt **6 virtuelle Geräte in einem Fenster**, Gas über die **Tasten 1–6**. So lässt sich alles ohne echte Handys testen.
+- Optional `?debug=6&lag=80`: künstliche Latenz und Jitter, um Rollback und Uhrenabgleich zu testen.
+- Overlay mit Uhren-Offset, Ping, Rollbacks pro Sekunde und Hash-Abweichungen.
+- **Tests:** Unit-Tests für Simulation und Streckengenerator in packages/shared (Vitest). Determinismus-Test: gleiche Eingaben auf Server und Client müssen exakt denselben Hash ergeben.
+- Lokal: `wrangler dev` für den Server, Vite-Devserver für den Client, Zugriff aus dem WLAN über HTTPS-Tunnel oder lokales Zertifikat (für Handytests).
+
+---
+
+## 11. Meilensteine
+
+Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Die Wisch-Kalibrierung ist als optionaler Meilenstein M5 abgetrennt.
+
+| Meilenstein | Inhalt | Aufwand |
+|---|---|---|
+| **M0** | Prototyp für das Spielgefühl auf einem Gerät: Simulation, Abflug, Feintuning | 2–3 PT |
+| **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
+| **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
+| **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
+| **M4** | Sound, Haptik, Effekte, PWA, Wake Lock, Brücke, Spurtausch, Tests auf echten Geräten | 4–6 PT |
+| M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
+
+M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.
+
+---
+
+## 12. Risiken
+
+| Risiko | Gegenmaßnahme |
+|---|---|
+| **Maßstab unbekannter Android-Geräte** | Standardwert 0,16 mm/px, optionaler Kartenabgleich. Gerätetabelle nach Tests ergänzen. |
+| **Handys liegen nicht exakt** | Kontrollanzeige mit Kachelnummer und Pfeil zum Nachbarn, Hinweis „Handys bündig aneinanderlegen“ in der Lobby. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
+| **Eigenheiten von iOS** | Früh auf echten iPhones testen (Vollbild, Wake Lock, Audio, Gesten). PWA-Empfehlung. |
+| **Uhrenabgleich** | Ziel unter 10 ms Abweichung (≈ 3 px). Viele Pings, nur die schnellsten werten, regelmäßig nachmessen. |
+| **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |
+| **Kreuzungen machen das Rennen zu chaotisch** | Host kann Elemente abschalten, höchstens zwei Kreuzungen, Feintuning der Kreuzungsfläche im Prototyp. |
+| **Verschiedene Display-Größen und Ränder** | Rechnen in mm, Strecke mit Abstand zu abgerundeten Ecken und Notch. |
+
+---
+
+## 13. Nächste Schritte
+
+1. Dieses Konzept abstimmen.
+2. Optional: mit **Prototyp M0** beginnen (Monorepo anlegen, Simulation in packages/shared, einfache PixiJS-Ansicht mit fester Teststrecke, Abflug und Feintuning).
