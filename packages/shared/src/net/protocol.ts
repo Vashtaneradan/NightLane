@@ -3,6 +3,7 @@
  * All messages are JSON objects with a type field t.
  */
 import type { Rotation, Template, TileRect } from '../layout/layout.ts';
+import type { TrackElements } from '../track/elements.ts';
 import type { PhysicsParams } from '../sim/params.ts';
 import type { WorldState } from '../sim/world.ts';
 import type { TrackDef } from '../track/track.ts';
@@ -115,6 +116,8 @@ export type ClientMessage =
   | { t: 'template'; template: Template }
   /** Host: show the next track that fits. */
   | { t: 'track' }
+  /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
+  | { t: 'elements'; elements: Partial<TrackElements> }
   /** New name of this player, in the lobby. */
   | { t: 'name'; name: string }
   /** New glider of this player, in the lobby. */
@@ -131,6 +134,8 @@ export type ServerMessage =
       t: 'lobby';
       phase: Phase;
       template: Template;
+      /** Track elements that the host switched on. */
+      elements: TrackElements;
       players: PlayerInfo[];
       /** Can the host start, and if not, why. With the track for the preview. */
       plan: LobbyPlan;

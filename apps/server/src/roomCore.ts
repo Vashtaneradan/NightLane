@@ -32,6 +32,8 @@ import {
   type ServerMessage,
   type Template,
   type TileRect,
+  type TrackElements,
+  DEFAULT_ELEMENTS,
   type TrackPlan,
 } from '@nightlane/shared';
 
@@ -68,6 +70,8 @@ export interface RoomData {
   raceCounter: number;
   /** Track that the host chose, as index in the tracks that fit (planTrack). */
   trackVariant?: number;
+  /** Track elements that the host switched on. Default: all. */
+  elements?: TrackElements;
 }
 
 interface Race {
@@ -173,6 +177,17 @@ export class RoomCore {
           p.vehicle = msg.vehicle;
           this.changed();
         }
+        break;
+      case 'elements':
+        if (p.host && !this.race && msg.elements && typeof msg.elements === 'object') {
+          const next = { ...this.elements() };
+          for (const key of Object.keys(DEFAULT_ELEMENTS) as (keyof TrackElements)[]) {
+            const value = msg.elements[key];
+            if (typeof value === 'boolean') next[key] = value;
+          }
+          this.data.elements = next;
+        }
+        this.changed();
         break;
       case 'track':
         if (p.host && !this.race) {
@@ -319,13 +334,17 @@ export class RoomCore {
     return lineup.map((p, i) => ({ tile: i, rotation: p.rotation, widthPx: p.widthPx, heightPx: p.heightPx, mmPerPx: p.mmPerPx }));
   }
 
+  private elements(): TrackElements {
+    return { ...DEFAULT_ELEMENTS, ...this.data.elements };
+  }
+
   private layout(lineup: Player[]): TileRect[] {
     return layoutFor(this.data.template, this.devices(lineup));
   }
 
   private plan(lineup = this.lineup()): TrackPlan {
     if (lineup.length === 0) return { ok: false, reason: 'Noch kein Gerät verbunden.' };
-    const plan = planTrack(this.data.template, this.layout(lineup), lineup.length, this.data.trackVariant ?? 0);
+    const plan = planTrack(this.data.template, this.layout(lineup), lineup.length, this.data.trackVariant ?? 0, this.elements());
     if (!plan.ok && plan.lowTile !== undefined) {
       const low = lineup[plan.lowTile];
       if (low) {
@@ -458,6 +477,7 @@ export class RoomCore {
       t: 'lobby',
       phase: this.phase,
       template: this.data.template,
+      elements: this.elements(),
       players: this.data.players.map((p) => ({
         id: p.id,
         name: p.name,

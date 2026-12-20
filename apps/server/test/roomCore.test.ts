@@ -226,6 +226,23 @@ describe('lobby', () => {
     expect(conns[3]!.last('race')!.tiles.filter((t) => t.y < 0)).toHaveLength(2);
   });
 
+  it('lets the host switch the track elements', () => {
+    const { room, join, phone } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    [a, b, c].forEach((conn, i) => room.message(conn, { t: 'tile', tile: i, ...phone }));
+    const withAll = a.last('lobby')!;
+    expect(withAll.elements).toEqual({ banked: true, slick: true });
+    expect(withAll.plan.track!.grip!.map((z) => z.kind)).toContain('slick');
+    room.message(b, { t: 'elements', elements: { slick: false } });
+    expect(a.last('lobby')!.elements.slick).toBe(true);
+    room.message(a, { t: 'elements', elements: { slick: false, banked: false } });
+    const none = a.last('lobby')!;
+    expect(none.elements).toEqual({ banked: false, slick: false });
+    expect(none.plan.track!.grip ?? []).toHaveLength(0);
+  });
+
   it('saves the lobby for the hibernation', () => {
     const { join, saved } = setup();
     join('A');
@@ -252,7 +269,7 @@ describe('race', () => {
 
     advance(race.startAt - now());
     let seq = 0;
-    for (let ms = 0; ms < 20000; ms += 50) {
+    for (let ms = 0; ms < 40000; ms += 50) {
       advance(50);
       const tick = tickAt(now());
       // A drives with short gas pulses, B with longer ones and a late message.
@@ -266,7 +283,7 @@ describe('race', () => {
     const last = hashes[hashes.length - 1]!;
     while (device.tick < last.tick + 10) device.advanceTo(last.tick + 10);
     expect(device.hashAt(last.tick)).toBe(last.hash);
-    // Two cars on a small loop finish 5 laps in 20 s.
+    // Two cars on a small loop finish 5 laps in 40 s, also with the slick spot.
     const result = a.last('result')!;
     expect(result.rows.map((r) => r.place).sort()).toEqual([1, 2]);
     // The late inputs of B were moved to the earliest open tick.

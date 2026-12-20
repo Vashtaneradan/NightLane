@@ -479,6 +479,8 @@ Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes El
 
 Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
 
+**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve und Pfütze (beide sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
+
 #### Kreuzung (Hauptelement)
 
 Die Strecke kreuzt sich selbst, wie bei einer Achterbahn auf einer echten Slotbahn.
@@ -535,6 +537,7 @@ Eine überhöhte Kurve mit **höherer Haftgrenze** (z. B. 1,5-fach). Hier darf m
 
 - Darstellung mit Farbverlauf zur Außenseite und Randstreifen.
 - Belohnt Mut: Wer die Steilkurve kennt, kann länger Gas geben.
+- **Stand:** Haftfaktor 1,5. Die Kurve mit der größten Drehung wird zur Steilkurve (bei Gleichstand die mit dem längsten Anlauf). Bögen in dieselbe Richtung mit weniger als 40 mm Gerade dazwischen zählen als eine Kurve, eine Kehre ist also ganz überhöht. Strecken über 120 cm bekommen zwei Steilkurven. Darstellung: warmer Verlauf zur Außenseite, rot-weiße Randsteine außen.
 
 #### Rutschige Stelle
 
@@ -542,6 +545,7 @@ Ein kurzer Bereich mit **niedrigerer Haftgrenze** (z. B. 0,6-fach), dargestellt 
 
 - Liegt bevorzugt am Anfang einer Kurve, damit man die Stelle bewusst anfahren muss.
 - Variante: Die Stelle wandert zwischen den Läufen im Grand Prix.
+- **Stand:** Haftfaktor 0,6. Die Pfütze liegt am Anfang der Kurve nach der längsten Geraden, wo die Autos schnell ankommen, nie in einer Steilkurve. Sie ist 30 mm lang, höchstens 60 % des ersten Bogens. Auf einer Geraden hätte sie keine Wirkung, weil dort keine Querbeschleunigung wirkt. Darstellung: blaue Pfütze mit Glanzpunkten.
 
 #### Haarnadel und Schikane
 

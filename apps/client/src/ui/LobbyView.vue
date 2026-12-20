@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { boundsOf, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template } from '@nightlane/shared';
+import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TEMPLATES, TrackGeometry, type PlayerInfo, type Template, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
 import GliderPicker from './GliderPicker.vue';
@@ -58,6 +58,13 @@ const neighbors = computed(() => {
 });
 const edgeSides = computed(() => new Set(neighbors.value.map((n) => n.edge)));
 const template = computed<Template>(() => lobby.value?.template ?? 'line');
+// Track elements that the host can switch on and off (KONZEPT.md, section 7.5).
+const ELEMENT_KEYS = Object.keys(DEFAULT_ELEMENTS) as (keyof TrackElements)[];
+const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEFAULT_ELEMENTS });
+const activeElements = computed(() => ELEMENT_KEYS.filter((k) => elements.value[k]).map((k) => ELEMENT_NAMES[k]).join(', ') || 'keine');
+function toggleElement(key: keyof TrackElements): void {
+  props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
+}
 function chooseTemplate(t: Template): void {
   props.session.send({ t: 'template', template: t });
 }
@@ -243,6 +250,13 @@ function nextTrack(): void {
           <button v-for="t in TEMPLATES" :key="t" class="small" :class="{ on: t === template }" @click="chooseTemplate(t)">{{ TEMPLATE_NAMES[t] }}</button>
         </template>
         <span v-else>{{ TEMPLATE_NAMES[template] }}</span>
+      </div>
+      <div class="templates">
+        <span class="muted">Elemente</span>
+        <template v-if="isHost">
+          <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
+        </template>
+        <span v-else>{{ activeElements }}</span>
       </div>
       <div v-if="lobby?.plan.track" class="trackinfo">
         <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
