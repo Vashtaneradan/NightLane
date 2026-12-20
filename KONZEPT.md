@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit geplanten Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen)
+> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit eigenen Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -727,7 +727,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 
 **Gemeinsame Regeln:**
 
-- **Eigenschaften:** Heute fahren, rutschen und fliegen noch alle Gleiter gleich, die Form ist reine Optik. Geplant sind eigene Eigenschaften pro Gleiter (8.9).
+- **Eigenschaften:** Jeder Gleiter hat eigene Werte für Gewicht, Höchstgeschwindigkeit, Grip und Schild (8.9). Der Host kann sie in der Lobby ausschalten, dann fahren alle gleich.
 - **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
@@ -756,7 +756,9 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 ### 8.9 Eigenschaften der Gleiter
 
-**Stand: erste Version, noch nicht eingebaut (Dezember 2026).** Die Werte können sich nach Tests auf echten Geräten noch ändern. Darum sollen sie im Debug-Panel pro Gleiter einstellbar sein.
+**Stand: erste Version, eingebaut (Dezember 2026).** Die Werte können sich nach Tests auf echten Geräten noch ändern. Im Debug-Panel (`?debug`) sind sie pro Gleiter einstellbar, dazu die Folgen von „angeschlagen“ (Tempo, Grip, Runden bis zur Reparatur). „Werte kopieren“ gibt alle Werte als JSON aus.
+
+**Im Code:** Die Tabelle ist `GLIDER_STATS` in [`packages/shared/src/sim/gliders.ts`](packages/shared/src/sim/gliders.ts), in der Reihenfolge der Formen. Die Werte gelten für die Standard-Physik (`DEFAULT_PARAMS`). Ändert man im Debug-Panel die allgemeinen Werte (zum Beispiel die Haftgrenze), ändern sich alle Gleiter um denselben Faktor. Der Server schickt mit dem Rennstart die Werte jedes Autos (`RaceSetup.gliders`, `null` wenn aus). Schild, „angeschlagen“ und die sauberen Runden sind Teil des Zustands und des Hashs, alle Geräte rechnen sie gleich.
 
 Jeder Gleiter hat vier Werte:
 
@@ -797,7 +799,8 @@ Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
 - **Fahrhilfe** (4.2) bleibt wie sie ist: +25 mm/s² pro Abflug, höchstens +100. Das sind bei allen Gleitern 7 bis 8 % mehr Grip. Auch ein angeschlagener Gleiter bekommt sie.
 - **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
 - **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
-- **Lobby:** Balken für Gewicht, Beschleunigung, Höchstgeschwindigkeit, Grip und Body unter der Gleiterwahl. Ein Schalter „Gleiter-Eigenschaften“ neben den Streckenelementen: Aus heißt, alle fahren wie der Stern, ohne Schild.
+- **Lobby:** Unter der Gleiterwahl stehen die Rolle und Balken für Beschleunigung, Höchstgeschwindigkeit und Grip, dazu die Schildpunkte. Jeder Balken geht vom kleinsten bis zum größten Wert aller Gleiter, ein feiner Strich zeigt den Stern. Im Menü des Hosts gibt es die Zeile „Gleiter“ mit dem Schalter „Eigenschaften“ (am Anfang an). Aus heißt: Alle fahren wie der Stern, ohne Schild.
+- **Rennen:** Über der Rutschanzeige liegen kleine Striche, einer pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Rahmen. Ein angeschlagener Gleiter zeigt dort „Angeschlagen · Reparatur 1/2“ in Bernstein, raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Rennen:** Das eigene Handy zeigt die Schildpunkte neben der Rutschanzeige.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 
@@ -854,7 +857,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Acht auch in freien Anordnungen ohne großes gemeinsames Rechteck.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
-- Eigenschaften der Gleiter einbauen (8.9). Die Werte sind eine erste Version und können sich nach Tests noch ändern.
+- Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind eine erste Version.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 
 ---

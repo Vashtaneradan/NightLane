@@ -16,7 +16,7 @@ import {
 import { Game, type HudState } from './game/game.ts';
 import DebugPanel from './ui/DebugPanel.vue';
 import Hud from './ui/Hud.vue';
-import { clearParams, loadParams, saveParams } from './ui/params.ts';
+import { clearGliders, clearParams, defaultGliders, loadGliders, loadParams, saveGliders, saveParams, type GliderTuning } from './ui/params.ts';
 
 /**
  * URL options:
@@ -81,6 +81,8 @@ const line = virtualLine();
 const host = ref<HTMLDivElement | null>(null);
 const hud = shallowRef<HudState | null>(null);
 const params = ref<PhysicsParams>(debug ? loadParams() : { ...DEFAULT_PARAMS });
+/** Glider properties (KONZEPT.md, section 8.9). Only the debug mode keeps tuned values. */
+const gliders = ref<GliderTuning>(debug ? loadGliders() : defaultGliders());
 const panelOpen = ref(debug);
 let game: Game | null = null;
 
@@ -94,6 +96,15 @@ function onDefaults(): void {
   params.value = { ...DEFAULT_PARAMS };
   game?.setParams(params.value);
   clearParams();
+  gliders.value = defaultGliders();
+  game?.setGliders(gliders.value.stats);
+  clearGliders();
+}
+
+function onGliders(next: GliderTuning): void {
+  gliders.value = next;
+  game?.setGliders(next.on ? next.stats : null);
+  saveGliders(next);
 }
 
 /** New gap between the virtual devices: the page loads again with the new layout and track. */
@@ -120,6 +131,7 @@ onMounted(async () => {
     debug,
     realScale,
     params: params.value,
+    gliders: gliders.value.on ? gliders.value.stats : null,
     track: line?.track,
     devices: line?.tiles,
     vehicles: vehicles.length > 0 ? vehicles : undefined,
@@ -145,8 +157,11 @@ onBeforeUnmount(() => {
     v-if="debug && panelOpen && hud"
     :hud="hud"
     :params="params"
+    :gliders="gliders"
+    :own-vehicle="vehicles[0] ?? 0"
     :gap="line ? gapMm : null"
     @param="onParam"
+    @gliders="onGliders"
     @gap="onGap"
     @defaults="onDefaults"
     @restart="game?.reset()"

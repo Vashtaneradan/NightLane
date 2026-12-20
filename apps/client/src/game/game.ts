@@ -5,7 +5,8 @@ import {
   carBaseGrip,
   carGrip,
   DEFAULT_PARAMS,
-  gliderStats,
+  GLIDER_STATS,
+  STANDARD_GLIDER,
   distance,
   DT,
   hashWorld,
@@ -43,10 +44,10 @@ export interface GameOptions {
   /** Glider of each car (index into VEHICLES). Default: the car index. */
   vehicles?: readonly number[] | undefined;
   /**
-   * Properties of the glider of each car (KONZEPT.md, section 8.9). Default: the
-   * properties of the gliders in vehicles. null: all cars drive the same.
+   * Properties of each glider number (KONZEPT.md, section 8.9). Default:
+   * GLIDER_STATS. null: the properties are off, all cars drive the same.
    */
-  gliders?: GliderStats[] | null | undefined;
+  gliders?: readonly GliderStats[] | null | undefined;
 }
 
 export interface CarHud {
@@ -126,11 +127,8 @@ export class Game {
     const track = options.track ?? TEST_TRACK;
     this.geo = new TrackGeometry(track);
     // Each car has the properties of its glider (KONZEPT.md, section 8.9), unless the options switch them off with null.
-    const gliders =
-      options.gliders === undefined
-        ? gliderStats(Array.from({ length: options.carCount }, (_, i) => options.vehicles?.[i] ?? i))
-        : options.gliders;
-    this.ctx = createContext(track, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) }, 0, gliders);
+    const table = options.gliders === undefined ? GLIDER_STATS : options.gliders;
+    this.ctx = createContext(track, options.carCount, { ...(options.params ?? DEFAULT_PARAMS) }, 0, table ? this.carGliders(table) : null);
     this.state = createWorld(this.ctx);
     this.renderer = new Renderer(this.geo, this.ctx.lanes, {
       view: options.realScale ? 'follow' : 'fit',
@@ -189,6 +187,29 @@ export class Game {
 
   setParams(params: PhysicsParams): void {
     Object.assign(this.ctx.params, params);
+  }
+
+  /** Glider number of car i. */
+  vehicleOf(i: number): number {
+    return this.options.vehicles?.[i] ?? i;
+  }
+
+  /**
+   * New glider properties from the debug panel (KONZEPT.md, section 8.9): stats
+   * of each glider number, or null for no properties. A change of the switch
+   * starts the race again, so each car starts with a full shield.
+   */
+  setGliders(stats: readonly GliderStats[] | null): void {
+    const wasOn = this.ctx.gliders !== null;
+    this.ctx.gliders = stats ? this.carGliders(stats) : null;
+    if (wasOn !== (stats !== null)) this.reset();
+  }
+
+  /** Properties of the glider of each car, from the properties of each glider number. */
+  private carGliders(stats: readonly GliderStats[]): GliderStats[] {
+    return Array.from({ length: this.options.carCount }, (_, i) => ({
+      ...(stats[this.vehicleOf(i)] ?? (GLIDER_STATS[STANDARD_GLIDER] as GliderStats)),
+    }));
   }
 
   // ---------------------------------------------------------------- input

@@ -14,6 +14,7 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Strecke** als Runde über alle Geräte. Zwischen zwei Displays rechnet das Spiel mit dem Gehäuserand (Handy 2,5 mm, iPad 9,5 mm, `?bezel=` ändert den Wert). Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
 - Beitreten per Raumcode, Link oder QR-Code in der Lobby.
 - **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve.
+- **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), Balken bei der Wahl in der Lobby. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
 - Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
 
@@ -74,7 +75,7 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke), `&template=two` (zwei Linien, mit dem Generator für freie Anordnungen). Mit B fahren Bots.
 
-`?gleiter=7,8,9` gibt Auto 1, 2, 3 … andere Gleiter, mit ihrer Nummer aus dem Konzept (Abschnitt 8.8). Ohne die Option fährt jedes Auto den Gleiter mit seiner Farbnummer. Beispiel: `?debug=6&gleiter=7,8,9,10,11,1`.
+`?gleiter=7,8,9` gibt Auto 1, 2, 3 … andere Gleiter, mit ihrer Nummer aus dem Konzept (Abschnitt 8.8). Ohne die Option fährt jedes Auto den Gleiter mit seiner Farbnummer. Beispiel: `?debug=6&gleiter=7,8,9,10,11,1`. Im Debug-Panel lassen sich die Eigenschaften jedes Gleiters einstellen (KONZEPT.md 8.9), „Werte kopieren“ gibt sie mit den Physikwerten als JSON aus.
 
 `?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
 
