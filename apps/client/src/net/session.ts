@@ -135,18 +135,6 @@ export class Session {
     this.sendTile();
   }
 
-  /**
-   * Turn the arrow "this side points up" (KONZEPT.md, section 6.2).
-   * A phone must lie in portrait in "Eine Linie": in landscape it is too low
-   * for two roads. So on a phone the arrow only switches between the two
-   * portrait directions. Tablets and computers can use all four directions.
-   */
-  rotate(): void {
-    const step = isPhone() ? 2 : 1;
-    this.state.rotation = ((this.fixRotation(this.state.rotation) + step) % 4) as Rotation;
-    this.sendTile();
-  }
-
   /** On a phone, the rotation that keeps the phone in portrait, nearest to r. */
   private fixRotation(r: Rotation): Rotation {
     if (!isPhone()) return r;
@@ -166,7 +154,9 @@ export class Session {
   }
 
   private sendTile(): void {
-    this.state.rotation = this.fixRotation(this.state.rotation);
+    // The arrow "this side points up" is not in the lobby for now (KONZEPT.md, section 6.2):
+    // each device lies upright, with its top edge to the top of the template.
+    this.state.rotation = this.fixRotation(0);
     this.angleAtChoice = orientationAngle();
     this.sentSize = { w: window.innerWidth, h: window.innerHeight };
     this.send({

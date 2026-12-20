@@ -40,7 +40,6 @@ const rotation = computed(() => {
 
 /** Screen edge for a world direction: 0 = north, 1 = east, 2 = south, 3 = west. */
 const EDGES = ['top', 'right', 'bottom', 'left'] as const;
-const upEdge = computed(() => EDGES[screenDirection(rotation.value, 0)]);
 const eastEdge = computed(() => EDGES[screenDirection(rotation.value, 1)]);
 const westEdge = computed(() => EDGES[screenDirection(rotation.value, 3)]);
 const east = computed(() => line.value[position.value + 1] ?? null);
@@ -112,11 +111,7 @@ function nextTrack(): void {
 
 <template>
   <div class="lobby">
-    <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 4 and 5). -->
-    <button class="edge up" :class="upEdge" title="Tippen dreht den Pfeil" @click="session.rotate()">
-      <span class="arrow">↑</span>
-      <span class="label">diese Seite zeigt nach oben</span>
-    </button>
+    <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 5). The arrow "this side points up" comes back later. -->
     <!-- Both devices at one edge show the same color and letter, so it is clear which edges touch. -->
     <div v-if="east" class="edge neighbor" :class="eastEdge" :style="{ color: seamColor(position) }">
       <span class="arrow">↑</span>
@@ -140,19 +135,12 @@ function nextTrack(): void {
       <div v-if="me" class="me">
         <div class="big" :style="{ color: playerColor(me.color) }">{{ position + 1 }}</div>
         <div>
-          <div class="name">{{ me.name }}<span v-if="me.host" class="muted"> · Host</span></div>
-          <div class="muted">Kachel {{ position + 1 }} · {{ me.tile === null ? 'nach Beitritt' : 'gewählt' }}</div>
+          <div class="name" :style="{ color: playerColor(me.color) }">{{ me.name }}<span v-if="me.host" class="muted"> · Host</span></div>
+          <div class="muted">Handys hochkant nebeneinander, dann deine Kachel antippen.</div>
         </div>
       </div>
 
-      <section>
-        <h2>Vorlage „Eine Linie“</h2>
-        <p class="muted">
-          Leg die Handys hochkant nebeneinander und tippe auf die Kachel, an der dein Handy liegt. Der weiße Pfeil am Rand muss zur
-          Oberkante der Vorlage zeigen. Wenn nicht: auf den Pfeil tippen. Gleiche Farbe und gleicher Buchstabe zeigen, welche Kanten
-          aneinanderliegen.
-        </p>
-        <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
+      <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
           <g transform="scale(1 -1)">
             <g v-for="t in preview.tiles" :key="t.tile" class="ptile" @click="choose(t.tile)">
               <rect
@@ -198,22 +186,18 @@ function nextTrack(): void {
           <text v-for="seam in preview.seams" :key="'s' + seam.i" :x="seam.x" :y="-preview.tiles[0]!.y - preview.unit" class="seamtext" :font-size="preview.unit * 2" :fill="seamColor(seam.i)">
             {{ seamName(seam.i) }}
           </text>
-        </svg>
-        <div v-if="lobby?.plan.track" class="trackinfo">
-          <span class="muted">Strecke {{ lobby.plan.variant + 1 }} von {{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
-          <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
-        </div>
-      </section>
+      </svg>
+      <div v-if="lobby?.plan.track" class="trackinfo">
+        <span class="muted">Strecke {{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
+        <button v-if="isHost && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
+      </div>
+      <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
 
-      <section class="actions">
-        <template v-if="isHost">
-          <button class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
-          <p v-if="lobby && !lobby.plan.ok" class="warn">{{ lobby.plan.reason }}</p>
-        </template>
-        <p v-else class="muted">Der Host startet das Rennen.</p>
-        <p class="muted tip">Handys bündig nebeneinanderlegen, Bildschirmdrehung sperren, Helligkeit hoch.</p>
-        <button class="small ghost" @click="emit('leave')">Raum verlassen</button>
-      </section>
+      <div class="actions">
+        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
+        <p v-else class="muted wait">Der Host startet das Rennen.</p>
+        <button class="small ghost" @click="emit('leave')">Verlassen</button>
+      </div>
     </main>
   </div>
 </template>
@@ -226,12 +210,11 @@ function nextTrack(): void {
 }
 .content {
   position: absolute;
-  inset: 44px;
-  overflow: auto;
-  display: grid;
-  align-content: start;
-  gap: 16px;
-  max-width: 420px;
+  inset: max(8px, env(safe-area-inset-top)) 28px max(8px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 460px;
   margin: 0 auto;
 }
 header {
@@ -245,7 +228,7 @@ header {
   color: var(--muted);
 }
 .room strong {
-  font-size: 30px;
+  font-size: 26px;
   letter-spacing: 0.2em;
   color: var(--text);
 }
@@ -255,18 +238,14 @@ header {
   gap: 14px;
 }
 .big {
-  font-size: 64px;
+  font-size: 44px;
   font-weight: 800;
   line-height: 1;
   text-shadow: 0 0 24px currentColor;
 }
 .name {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 700;
-}
-h2 {
-  font-size: 15px;
-  margin: 0 0 4px;
 }
 .muted {
   color: var(--muted);
@@ -274,9 +253,9 @@ h2 {
   margin: 0;
 }
 .preview {
+  flex: 1 1 auto;
+  min-height: 0;
   width: 100%;
-  max-height: 46vh;
-  margin-top: 10px;
 }
 .ptile,
 .plabel {
@@ -318,8 +297,15 @@ h2 {
   gap: 8px;
 }
 .actions {
-  display: grid;
-  gap: 8px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.actions .primary {
+  flex: 1;
+}
+.actions .wait {
+  flex: 1;
 }
 button {
   font: inherit;
@@ -350,9 +336,6 @@ button:disabled {
   font-size: 13px;
   margin: 0;
 }
-.tip {
-  margin-top: 6px;
-}
 
 /* Arrows at the screen edges. Each edge turns the arrow to point outwards. */
 .edge {
@@ -372,16 +355,9 @@ button:disabled {
   line-height: 1;
   font-weight: 800;
 }
-.edge.up {
-  color: var(--text);
-}
 .edge .seam {
   font-size: 20px;
   font-weight: 800;
-}
-.edge.up .arrow {
-  font-size: 38px;
-  text-shadow: 0 0 14px rgba(255, 255, 255, 0.5);
 }
 .edge.top {
   top: max(2px, env(safe-area-inset-top));

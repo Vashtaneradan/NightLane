@@ -218,21 +218,30 @@ function serpentine(
     const arcPart = (dir: 'left' | 'right'): Part => ({ seg: arc(r, 90, dir), cand: false });
     const line = (length: number, cand = true): Part => ({ seg: straight(length), cand });
     const uTurn = (dir: 'left' | 'right'): Part[] => [arcPart(dir), line(d - 2 * r), arcPart(dir)];
+    const withStart = (first: number) => {
+      // The part of row 1 after the start has no crossing, so the cars leave the start side by side.
+      const parts: Part[] = [line(first, false)];
+      for (let j = 1; j < rows; j++) {
+        parts.push(...uTurn(j % 2 === 1 ? 'left' : 'right'));
+        parts.push(line(j + 1 === rows ? full : middle));
+      }
+      parts.push(arcPart('left'), line(height - 2 * r), arcPart('left'), line(full - first));
+      const shape = crossings(
+        parts.filter((p) => p.seg.length > 1e-9),
+        zone,
+      );
+      return shape ? { ...shape, start: { u: u1 - r - first, v: v0 } } : null;
+    };
     // The start is on row 1, as near to its middle as possible, but on one device.
-    const first = startOffset(full, (a) => startOk(u1 - r - a, v0));
-    if (first === null) return null;
-    // The part of row 1 after the start has no crossing, so the cars leave the start side by side.
-    const parts: Part[] = [line(first, false)];
-    for (let j = 1; j < rows; j++) {
-      parts.push(...uTurn(j % 2 === 1 ? 'left' : 'right'));
-      parts.push(line(j + 1 === rows ? full : middle));
-    }
-    parts.push(arcPart('left'), line(height - 2 * r), arcPart('left'), line(full - first));
-    const shape = crossings(
-      parts.filter((p) => p.seg.length > 1e-9),
-      zone,
-    );
-    return shape ? { ...shape, start: { u: u1 - r - first, v: v0 } } : null;
+    // If no crossings fit then, a start near the end of row 1 leaves a longer
+    // straight before the finish line for a crossing.
+    const ok = (a: number) => startOk(u1 - r - a, v0);
+    const middleStart = startOffset(full, ok, 'middle');
+    if (middleStart === null) return null;
+    const shape = withStart(middleStart);
+    if (shape) return shape;
+    const endStart = startOffset(full, ok, 'end');
+    return endStart !== null && endStart !== middleStart ? withStart(endStart) : null;
   };
 
   for (let r = rMax; r > minRadius; r -= 1) {
@@ -244,13 +253,17 @@ function serpentine(
 
 /**
  * Length of row 1 from the start to its end, so that the start is as near to
- * the middle of the row as possible and ok(length) is true. The cars must be
+ * the middle (or to the end) of the row as possible and ok(length) is true. The cars must be
  * on the straight at the start. Returns null when no place is ok.
  */
-function startOffset(full: number, ok: (first: number) => boolean): number | null {
+function startOffset(full: number, ok: (first: number) => boolean, near: 'middle' | 'end'): number | null {
   const lo = START_HALF_MM;
   const hi = full - START_HALF_MM;
   if (hi < lo) return null;
+  if (near === 'end') {
+    for (let first = lo; first <= hi; first += 1) if (ok(first)) return first;
+    return null;
+  }
   const mid = full / 2;
   for (let step = 0; step <= full / 2; step += 1) {
     for (const first of step === 0 ? [mid] : [mid - step, mid + step]) {

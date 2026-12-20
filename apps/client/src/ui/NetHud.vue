@@ -14,9 +14,17 @@ function slipColor(color: string, slip: number): string {
 </script>
 
 <template>
+  <!-- The own color all the time: a thin glowing frame at the screen edge. Brighter in the countdown. -->
+  <div v-if="hud.car >= 0" class="frame" :class="{ strong: hud.countdown > 0 }" :style="{ '--c': hud.color }" />
   <div class="hud">
     <div v-if="hud.car >= 0" class="me">
-      <div class="lap">Runde {{ Math.min(hud.laps + 1, hud.totalLaps) }}/{{ hud.totalLaps }}</div>
+      <div class="who" :style="{ '--c': hud.color }">
+        <i />
+        <span>{{ hud.name || 'Du' }}</span>
+      </div>
+      <!-- In the finish the note stays small in the corner, so it does not hide the track of the others. -->
+      <div v-if="hud.finished" class="lap done" :style="{ color: hud.color }">Im Ziel</div>
+      <div v-else class="lap">Runde {{ Math.min(hud.laps + 1, hud.totalLaps) }}/{{ hud.totalLaps }}</div>
       <div class="time">{{ formatTime(hud.lapTime) }}</div>
       <div class="small">
         <span v-if="hud.bestLap > 0">Beste {{ formatTime(hud.bestLap) }}</span>
@@ -24,8 +32,10 @@ function slipColor(color: string, slip: number): string {
       </div>
     </div>
 
-    <div v-if="hud.countdown > 0" class="countdown" :style="{ color: hud.color }">{{ count }}</div>
-    <div v-else-if="hud.finished" class="finish" :style="{ color: hud.color }">Im Ziel</div>
+    <div v-if="hud.countdown > 0" class="countdown" :style="{ color: hud.color }">
+      {{ count }}
+      <div v-if="hud.car >= 0" class="youare">Du bist {{ hud.colorName }}</div>
+    </div>
     <div v-else-if="hud.flash" class="flash" :class="{ best: hud.flash.best }">{{ hud.flash.text }}</div>
 
     <div v-if="hud.car >= 0" class="slip">
@@ -52,6 +62,48 @@ function slipColor(color: string, slip: number): string {
 </template>
 
 <style scoped>
+.frame {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  box-shadow:
+    inset 0 0 0 3px color-mix(in oklab, var(--c) 55%, transparent),
+    inset 0 0 22px color-mix(in oklab, var(--c) 30%, transparent);
+  transition: box-shadow 0.6s ease-out;
+}
+.frame.strong {
+  box-shadow:
+    inset 0 0 0 6px var(--c),
+    inset 0 0 70px color-mix(in oklab, var(--c) 55%, transparent);
+  animation: pulse 1s ease-in-out infinite;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+.who {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--c);
+}
+.who i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 10px var(--c);
+}
+.youare {
+  margin-top: 4px;
+  font-size: 22px;
+  text-align: center;
+  white-space: nowrap;
+}
 .hud {
   position: fixed;
   inset: 0;
@@ -69,6 +121,9 @@ function slipColor(color: string, slip: number): string {
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
+.lap.done {
+  font-weight: 800;
+}
 .time {
   font-size: 24px;
   font-weight: 700;
@@ -80,7 +135,6 @@ function slipColor(color: string, slip: number): string {
   color: var(--muted);
 }
 .countdown,
-.finish,
 .flash {
   position: absolute;
   top: 30%;
@@ -91,9 +145,6 @@ function slipColor(color: string, slip: number): string {
 }
 .countdown {
   font-size: 120px;
-}
-.finish {
-  font-size: 40px;
 }
 .flash {
   font-size: 30px;

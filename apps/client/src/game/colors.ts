@@ -9,6 +9,13 @@ export function playerColor(i: number): string {
   return PLAYER_COLORS[i % PLAYER_COLORS.length] as string;
 }
 
+/** Names of the player colors, for the race view ("Du bist Blau"). */
+export const PLAYER_COLOR_NAMES = ['Blau', 'Orange', 'Grün', 'Gelb', 'Rot', 'Rosa'] as const;
+
+export function playerColorName(i: number): string {
+  return PLAYER_COLOR_NAMES[i % PLAYER_COLOR_NAMES.length] as string;
+}
+
 export const CITY = {
   background: 0x05080f,
   blocks: [0x0c1220, 0x0f1628, 0x111a2e],
