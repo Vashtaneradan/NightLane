@@ -159,6 +159,16 @@ export class Session {
     this.send({ t: 'name', name: clean });
   }
 
+  /**
+   * Make the track on this device larger (factor below 1: a CSS pixel is
+   * smaller in mm) or smaller, so it has the same size as on the neighbors
+   * (KONZEPT.md, section 6.5). factor 0 goes back to the device table.
+   */
+  adjustScale(factor: number): void {
+    saveScaleFix(factor === 0 ? 1 : scaleFix() * factor);
+    this.sendTile();
+  }
+
   /** Choose the own glider in the lobby. The choice is saved for the next room too. */
   chooseVehicle(vehicle: number): void {
     if (!isVehicle(vehicle)) return;
@@ -335,6 +345,13 @@ export function mmPerPx(): number {
   return deviceMmPerPx();
 }
 
+/** Save a correction of the scale on this device. 1 removes it. */
+function saveScaleFix(fix: number): void {
+  const f = Math.min(MAX_SCALE_FIX, Math.max(MIN_SCALE_FIX, fix));
+  if (Math.abs(f - 1) < 0.005) storage.remove(MMPX_KEY);
+  else storage.set(MMPX_KEY, String(deviceMmPerPx() * f));
+}
+
 /**
  * Frame around the display and the height of the browser bars, in mm
  * (KONZEPT.md, section 6.4). ?bezel=4 sets the frame. An iPad has a wider
@@ -358,16 +375,33 @@ function isIpad(): boolean {
 }
 
 /**
- * First entries of the device table (KONZEPT.md, section 6.3). An iPad has
- * larger CSS pixels than a phone: about 0.192 mm (iPad mini: 0.156 mm).
- * All other devices use the default of 0.16 mm.
+ * Size of a CSS pixel from the device table (KONZEPT.md, section 6.3).
+ * - iPad: about 0.192 mm (iPad mini: 0.156 mm).
+ * - iPhone: 460 ppi at 3 device pixels per CSS pixel (0.166 mm), 326 ppi at 2 (0.156 mm).
+ * - Other phones: the short side of the display is about PHONE_WIDTH_MM wide
+ *   (a Galaxy S22 has 360 CSS pixels on 65 mm, a Pixel 8 412 on 66 mm).
+ * - Other devices: the default of 0.16 mm.
  */
-function deviceMmPerPx(): number {
-  if (isIpad()) {
-    const short = Math.min(screen.width, screen.height);
-    return short <= 744 ? 0.156 : 0.192;
-  }
+export function deviceMmPerPx(): number {
+  const short = Math.min(screen.width, screen.height);
+  if (isIpad()) return short <= 744 ? 0.156 : 0.192;
+  if (/iPhone|iPod/.test(navigator.userAgent)) return window.devicePixelRatio >= 2.5 ? 0.166 : 0.156;
+  if (isPhone() && short >= 300) return Math.min(0.2, Math.max(0.145, PHONE_WIDTH_MM / short));
   return DEFAULT_MM_PER_PX;
+}
+
+/** Typical width of a phone display (the short side), in mm. */
+const PHONE_WIDTH_MM = 66;
+
+/** Smallest and largest correction of the scale by the player, as a factor. */
+const MIN_SCALE_FIX = 0.8;
+const MAX_SCALE_FIX = 1.25;
+
+/** Correction of the scale that the player set on this device (1 = the value of the device table). */
+export function scaleFix(): number {
+  const saved = Number.parseFloat(storage.get(MMPX_KEY) ?? '');
+  if (!Number.isFinite(saved) || saved <= 0) return 1;
+  return saved / deviceMmPerPx();
 }
 
 /** A phone: a touch screen with a short side below 600 CSS pixels. */
@@ -394,6 +428,13 @@ const storage = {
       localStorage.setItem(key, value);
     } catch {
       // Private mode: the value is lost on reload.
+    }
+  },
+  remove(key: string): void {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // Private mode.
     }
   },
 };

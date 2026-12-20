@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
+import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, nearestEdge, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
-import type { Session } from '../net/session.ts';
+import { deviceMmPerPx, type Session } from '../net/session.ts';
 import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
 import { VEHICLES } from '../game/vehicles.ts';
@@ -96,6 +96,63 @@ const linkedEdges = computed(() => {
   }
   return out;
 });
+/** cos and sin of a clockwise quarter turn on the screen. */
+const TURN = [
+  { c: 1, s: 0 },
+  { c: 0, s: 1 },
+  { c: -1, s: 0 },
+  { c: 0, s: -1 },
+] as const;
+/** Inward direction of each screen edge (top, right, bottom, left). */
+const INWARD = [
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+] as const;
+/**
+ * Rulers along the own edges that touch another device: a mark every 10 mm of
+ * the world, a long mark every 50 mm. With the right scale on both devices,
+ * the marks meet at the seam (KONZEPT.md, section 6.5).
+ */
+const rulers = computed(() => {
+  void viewport.value;
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  const plan = lobby.value?.plan;
+  const mine = plan?.tiles.find((t) => t.player === st.you);
+  if (!connecting.value || !plan || !mine || !me.value) return null;
+  const mm = me.value.mmPerPx;
+  const { c, s } = TURN[rotation.value];
+  const cx = mine.x + mine.w / 2;
+  const cy = mine.y + mine.h / 2;
+  const lines: { x1: number; y1: number; x2: number; y2: number; long: boolean }[] = [];
+  for (const seam of seamsOf(plan.tiles)) {
+    if (seam.a !== mine.tile && seam.b !== mine.tile) continue;
+    const vertical = seam.x1 === seam.x2;
+    const lo = vertical ? Math.min(seam.y1, seam.y2) : Math.min(seam.x1, seam.x2);
+    const hi = vertical ? Math.max(seam.y1, seam.y2) : Math.max(seam.x1, seam.x2);
+    for (let k = Math.ceil(lo / 10); k * 10 <= hi; k++) {
+      const wx = vertical ? seam.x1 : k * 10;
+      const wy = vertical ? k * 10 : seam.y1;
+      const px = (wx - cx) / mm;
+      const py = -(wy - cy) / mm;
+      const x = Math.min(w, Math.max(0, px * c - py * s + w / 2));
+      const y = Math.min(h, Math.max(0, px * s + py * c + h / 2));
+      const n = INWARD[nearestEdge(x, y, w, h)];
+      const long = k % 5 === 0;
+      const len = long ? 36 : 20;
+      lines.push({ x1: x, y1: y, x2: x + n.x * len, y2: y + n.y * len, long });
+    }
+  }
+  return { w, h, lines };
+});
+/** Size of the track on this device, in percent of the device table. */
+const sizePercent = computed(() => Math.round((deviceMmPerPx() / (me.value?.mmPerPx ?? deviceMmPerPx())) * 100));
+/** Larger: a CSS pixel is less mm, so 1 mm has more pixels. */
+function resize(larger: boolean | null): void {
+  props.session.adjustScale(larger === null ? 0 : larger ? 1 / 1.02 : 1.02);
+}
 const tapNote = ref('');
 const tapOk = ref(false);
 const ripple = ref<{ x: number; y: number; key: number } | null>(null);
@@ -262,6 +319,9 @@ function nextTrack(): void {
       >
         <span v-if="linkedEdges.has(i)" class="zlabel">{{ linkedEdges.get(i)!.name }}</span>
       </div>
+      <svg v-if="rulers" class="rulers" :viewBox="`0 0 ${rulers.w} ${rulers.h}`">
+        <line v-for="(l, i) in rulers.lines" :key="i" :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" :class="{ long: l.long }" />
+      </svg>
       <div v-if="ripple" :key="ripple.key" class="ripple" :style="{ left: ripple.x + 'px', top: ripple.y + 'px' }" />
     </template>
     <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 5). The arrow "this side points up" comes back later. -->
@@ -278,12 +338,19 @@ function nextTrack(): void {
         <ol class="guide">
           <li>Legt die Geräte so hin, wie die Strecke liegen soll. Die Richtung ist egal.</li>
           <li>Wo zwei Geräte aneinanderliegen: tippt gleichzeitig mit je einem Finger auf beide leuchtenden Ränder, direkt nebeneinander.</li>
+          <li>Die Striche am Rand sollen sich über die Kante treffen. Laufen sie auseinander, die Größe auf einem Gerät anpassen.</li>
           <li>Sind alle Geräte verbunden: „Fertig“.</li>
         </ol>
         <p class="status">
           <strong>{{ linkedCount }} von {{ line.length }}</strong> Geräten verbunden
           <span v-if="tapNote" class="note" :class="{ ok: tapOk }"> · {{ tapNote }}</span>
         </p>
+        <div class="size">
+          <span class="muted">Größe hier</span>
+          <button class="small" aria-label="kleiner" @click="resize(false)">−</button>
+          <button class="small" title="Zurück auf 100 %" @click="resize(null)">{{ sizePercent }} %</button>
+          <button class="small" aria-label="größer" @click="resize(true)">+</button>
+        </div>
       </div>
       <header v-if="!connecting">
         <div class="room">
@@ -735,12 +802,16 @@ button:disabled {
 
 /* Connect mode: glowing tap zones at the four screen edges. */
 .lobby.connecting .content {
-  inset: 44px;
+  inset: 40px 36px;
+  pointer-events: none;
+}
+.lobby.connecting .content button {
+  pointer-events: auto;
 }
 .tapzone {
   --zone: #56b4e9;
   position: absolute;
-  z-index: 3;
+  z-index: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -751,13 +822,13 @@ button:disabled {
 .tapzone.bottom {
   left: 0;
   right: 0;
-  height: 40px;
+  height: 76px;
 }
 .tapzone.left,
 .tapzone.right {
   top: 0;
   bottom: 0;
-  width: 40px;
+  width: 76px;
 }
 .tapzone.top {
   top: 0;
@@ -777,7 +848,35 @@ button:disabled {
 }
 .tapzone.linked {
   animation: none;
-  opacity: 0.9;
+  opacity: 0.6;
+}
+.rulers {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rulers line {
+  stroke: #e8eefc;
+  stroke-width: 2;
+}
+.rulers line.long {
+  stroke-width: 3;
+}
+.size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+.size .muted {
+  margin-right: auto;
+}
+.size button {
+  white-space: nowrap;
+  min-width: 40px;
 }
 .zlabel {
   font-size: 12px;

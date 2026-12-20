@@ -342,7 +342,7 @@ Die Strecke soll auf jedem Handy gleich breit (rund 36 mm) und über die Kanten 
 | Stufe | Vorgehen | Genauigkeit |
 |---|---|---|
 | **1. Gerätetabelle** | Aus `screen.width`, `screen.height`, `devicePixelRatio` und User-Agent das Modell bestimmen und die bekannte Displaygröße nachschlagen. iPhones lassen sich über Auflösung und DPR fast immer eindeutig zuordnen, bei Android klappt es für verbreitete Modelle. | sehr gut, wenn das Modell bekannt ist |
-| **2. Standardwert** | Unbekannte Geräte bekommen den typischen Wert von rund **0,16 mm pro CSS-Pixel**. Die Browser legen CSS-Pixel auf Handys absichtlich etwa gleich groß an. Stand M1: iPads bekommen 0,192 mm/px, das iPad mini 0,156 mm/px (erste Einträge der Gerätetabelle). | meist auf ±10 % genau |
+| **2. Standardwert** | Unbekannte Geräte bekommen den typischen Wert von rund **0,16 mm pro CSS-Pixel**. Die Browser legen CSS-Pixel auf Handys absichtlich etwa gleich groß an. Stand Dezember 2026: iPads 0,192 mm/px (iPad mini 0,156), iPhones 0,166 mm/px (bei 2 Gerätepixeln pro CSS-Pixel 0,156), andere Handys 66 mm geteilt durch die kurze Seite in CSS-Pixeln (die meisten Handys sind 64–72 mm breit, z. B. Galaxy S22: 360 px, also 0,183 statt vorher 0,16). | meist auf ±5 % genau |
 | **3. Kartenabgleich (optional)** | In den Einstellungen ein Rechteck in Scheckkartengröße (85,6 × 54 mm) anzeigen. Man legt eine Bank- oder Ausweiskarte darauf und zieht einen Regler, bis beides gleich groß ist. Der Wert wird in localStorage gespeichert. | sehr gut |
 
 Die Gerätetabelle liegt im Client (packages/shared) und kann jederzeit ergänzt werden. Wer einmal den Kartenabgleich gemacht hat, muss ihn auf dem Gerät nie wieder machen.
@@ -393,6 +393,10 @@ Zwischen zwei Displays liegt immer der Rand beider Gehäuse. **Entscheidung nach
 5. Sind alle Geräte verbunden, tippt jemand auf **„Fertig“**. Die Lobby ist wieder normal, die Strecke passt zur neuen Anordnung. Ein Gerät ohne Verbindung blockiert den Start, die Lobby nennt es.
 
 **Rechnung (`freeLayout`):** Das erste Gerät der größten verbundenen Gruppe liegt im Ursprung mit Drehung 0. Jede Verbindung legt das nächste Gerät an: Die Kante von B zeigt genau gegen die Kante von A, die Gehäuseränder beider Geräte liegen aneinander (6.4), und die beiden Tipps liegen nebeneinander. Entlang der Kante richtet sich das neue Gerät an den Kanten und Mitten der schon gelegten Geräte aus, wenn der Unterschied höchstens 12 mm ist (zwei Finger nebeneinander sind nicht genauer). So liegen bündig gelegte Geräte auch in der Rechnung bündig, und ein Quadrat aus vier Geräten schließt sich. Geräte ohne Verbindung liegen in der Vorschau rechts daneben.
+
+**Tippzonen:** Die Zonen sind 76 CSS-Pixel breit (rund 12 mm) und liegen unter dem Text. Ein Tipp auf den Text am Rand trifft die Zone, nur die Tasten fangen Tipps ab.
+
+**Größe angleichen:** Im Verbinden-Modus zeigt jedes Gerät an seinen verbundenen Kanten Striche, alle 10 mm der Welt, alle 50 mm länger. Stimmt der Maßstab auf beiden Geräten, treffen sich die Striche über die Kante. Laufen sie auseinander, stimmt der Maßstab eines Geräts nicht. Dann stellt man auf diesem Gerät mit „−“ und „+“ die Größe in Schritten von 2 % ein (80–125 %), ein Tipp auf die Prozentzahl geht zurück auf 100 %. Das Gerät speichert den Wert und sendet ihn sofort, Anordnung und Striche passen sich an.
 
 **Drehung:** Die Drehung jedes Geräts kommt aus den Verbindungen, nicht mehr aus der Lage des Browsers. Dreht der Browser seine Anzeige nach dem Verbinden (Lagesensor), dreht das Spiel zurück wie bisher (6.2). Ein Tipp nach einer solchen Drehung wird in die Ansicht zur Zeit der Größenmeldung zurückgerechnet.
 
