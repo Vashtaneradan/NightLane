@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { boundsOf, MAX_NAME_LENGTH, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
+import QrCode from './QrCode.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -120,6 +121,10 @@ async function share(): Promise<void> {
   }
 }
 
+// QR code to join (KONZEPT.md, section 5, step 1). "localhost" does not work on another device.
+const showQr = ref(false);
+const localOnly = computed(() => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
+
 function nextTrack(): void {
   props.session.send({ t: 'track' });
 }
@@ -145,7 +150,10 @@ function nextTrack(): void {
         <div class="room">
           Raum <strong>{{ st.code }}</strong>
         </div>
-        <button class="small" @click="share">{{ copied ? 'Kopiert' : 'Link teilen' }}</button>
+        <div class="share">
+          <button class="small" @click="showQr = true">QR-Code</button>
+          <button class="small" @click="share">{{ copied ? 'Kopiert' : 'Link teilen' }}</button>
+        </div>
       </header>
 
       <div v-if="me" class="me">
@@ -228,6 +236,13 @@ function nextTrack(): void {
         <button class="small ghost" @click="emit('leave')">Verlassen</button>
       </div>
     </main>
+    <div v-if="showQr" class="qr-overlay" @click="showQr = false">
+      <div class="qr-box"><QrCode :text="link" /></div>
+      <div class="qr-code">Raum <strong>{{ st.code }}</strong></div>
+      <div class="muted">Mit der Kamera scannen, dann „Beitreten“.</div>
+      <div v-if="localOnly" class="qr-warn">Diese Adresse geht nur auf diesem Rechner. Öffne die Seite über die Netzwerk-Adresse, damit andere Geräte sie erreichen.</div>
+      <button class="small">Schließen</button>
+    </div>
   </div>
 </template>
 
@@ -251,6 +266,43 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.share {
+  display: flex;
+  gap: 6px;
+}
+.share button {
+  white-space: nowrap;
+}
+.qr-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 16px;
+  background: rgba(5, 8, 15, 0.94);
+  text-align: center;
+}
+.qr-box {
+  width: min(78vw, 56vh, 360px);
+  aspect-ratio: 1;
+}
+.qr-code {
+  font-size: 18px;
+  color: var(--muted);
+}
+.qr-code strong {
+  font-size: 26px;
+  letter-spacing: 0.2em;
+  color: var(--text);
+}
+.qr-warn {
+  max-width: 320px;
+  color: #ffb347;
 }
 .room {
   font-size: 18px;
