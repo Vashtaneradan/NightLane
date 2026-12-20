@@ -1,0 +1,30 @@
+:root {
+  color-scheme: dark;
+  --bg: #05080f;
+  --text: #e8eefc;
+  --muted: #8a97b4;
+  --panel: rgba(10, 15, 28, 0.88);
+  --line: rgba(143, 163, 199, 0.25);
+  --good: #4ade80;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--text);
+  overscroll-behavior: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}

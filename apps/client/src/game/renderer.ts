@@ -1,0 +1,395 @@
+import { Application, BlurFilter, Container, Graphics } from 'pixi.js';
+import type { Bounds, Lane, Pose, TrackGeometry } from '@nightlane/shared';
+import { drawCity } from './city.ts';
+import { CITY, playerColor } from './colors.ts';
+import { mulberry32 } from './random.ts';
+
+/** What the renderer needs to know about one car in one frame. */
+export interface CarVisual {
+  /** Pose of the car, or null when it is not visible. */
+  pose: Pose | null;
+  alpha: number;
+  /** 0 to 1. Makes the car shake and the light trail fray. */
+  slip: number;
+  gas: boolean;
+  braking: boolean;
+  /** False when the car leaves no light trail in this frame (blinking before the respawn). */
+  trail: boolean;
+  /** Spark burst in this frame, at this position. */
+  sparks?: { x: number; y: number } | undefined;
+}
+
+interface TrailPoint {
+  x: number;
+  y: number;
+  t: number;
+  gas: boolean;
+  /** True when this point does not connect to the point before it. */
+  gap: boolean;
+}
+
+interface CarSprite {
+  color: number;
+  body: Container;
+  tail: Graphics;
+  beam: Graphics;
+  halo: Graphics;
+  trail: TrailPoint[];
+  trailOpen: boolean;
+}
+
+interface CurveDot {
+  x: number;
+  y: number;
+  g: Graphics;
+  glow: number;
+}
+
+interface Spark {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+  age: number;
+}
+
+const TRAIL_LIFE_GAS = 0.6;
+const TRAIL_LIFE_IDLE = 0.35;
+
+function hex(color: string): number {
+  return Number.parseInt(color.slice(1), 16);
+}
+
+export class Renderer {
+  readonly app = new Application();
+  private readonly root = new Container();
+  private readonly trailLayer = new Graphics();
+  private readonly glowLayer = new Container();
+  private readonly glowTrail = new Graphics();
+  private readonly carLayer = new Container();
+  private readonly fxLayer = new Graphics();
+  private readonly blur = new BlurFilter({ strength: 8, quality: 3 });
+  private readonly cars: CarSprite[] = [];
+  private readonly dots: CurveDot[] = [];
+  private readonly sparks: Spark[] = [];
+  private readonly rnd = mulberry32(99);
+  private readonly bounds: Bounds;
+  private scale = 1;
+
+  constructor(
+    private readonly geo: TrackGeometry,
+    private readonly lanes: readonly Lane[],
+  ) {
+    this.bounds = geo.bounds(12);
+  }
+
+  async init(host: HTMLElement): Promise<void> {
+    await this.app.init({
+      background: CITY.background,
+      resizeTo: host,
+      antialias: true,
+      autoDensity: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+    });
+    host.appendChild(this.app.canvas);
+
+    const cityArea: Bounds = {
+      minX: this.bounds.minX - 600,
+      minY: this.bounds.minY - 600,
+      maxX: this.bounds.maxX + 600,
+      maxY: this.bounds.maxY + 600,
+    };
+    this.root.addChild(drawCity(this.geo, cityArea));
+    this.root.addChild(this.drawRoad());
+
+    const lamps = this.drawLamps();
+    lamps.blendMode = 'add';
+    this.root.addChild(lamps);
+
+    const dotLayer = new Container();
+    dotLayer.blendMode = 'add';
+    this.createCurveDots(dotLayer);
+    this.root.addChild(dotLayer);
+
+    this.trailLayer.blendMode = 'add';
+    this.root.addChild(this.trailLayer);
+
+    this.glowLayer.blendMode = 'add';
+    this.glowLayer.filters = [this.blur];
+    this.glowLayer.addChild(this.glowTrail);
+    this.root.addChild(this.glowLayer);
+
+    this.root.addChild(this.carLayer);
+    this.fxLayer.blendMode = 'add';
+    this.root.addChild(this.fxLayer);
+
+    this.lanes.forEach((_, i) => this.cars.push(this.createCar(i)));
+    this.app.stage.addChild(this.root);
+
+    this.layout();
+    this.app.renderer.on('resize', () => this.layout());
+  }
+
+  destroy(): void {
+    this.app.destroy(true, { children: true });
+  }
+
+  /**
+   * Fit the track into the screen. On a portrait screen the world turns by 90°
+   * when the track gets bigger that way.
+   */
+  private layout(): void {
+    const w = this.app.screen.width;
+    const h = this.app.screen.height;
+    const bw = this.bounds.maxX - this.bounds.minX;
+    const bh = this.bounds.maxY - this.bounds.minY;
+    const flat = Math.min(w / bw, h / bh);
+    const turned = Math.min(w / bh, h / bw);
+    const rotate = turned > flat * 1.05;
+    this.scale = rotate ? turned : flat;
+    this.root.pivot.set((this.bounds.minX + this.bounds.maxX) / 2, (this.bounds.minY + this.bounds.maxY) / 2);
+    this.root.position.set(w / 2, h / 2);
+    // The world uses y up (math convention). The screen uses y down.
+    this.root.scale.set(this.scale, -this.scale);
+    this.root.rotation = rotate ? -Math.PI / 2 : 0;
+    this.blur.strength = Math.max(2, this.scale * 1.6);
+  }
+
+  private drawRoad(): Graphics {
+    const g = new Graphics();
+    const half = this.geo.track.width / 2;
+    const center = this.geo.sampleOffsetLine(0, 2);
+    const flat = (pts: Pose[]): number[] => pts.flatMap((p) => [p.x, p.y]);
+
+    g.poly(flat(center), true).stroke({ width: this.geo.track.width + 6, color: CITY.sidewalk, join: 'round' });
+    g.poly(flat(center), true).stroke({ width: this.geo.track.width, color: CITY.road, join: 'round' });
+
+    // Edges as thin bright lines.
+    for (const off of [-half, half]) {
+      g.poly(flat(this.geo.sampleOffsetLine(off, 2)), true).stroke({ width: 0.5, color: CITY.edge, alpha: 0.6 });
+    }
+
+    // Dashed lines between the lanes.
+    for (let i = 0; i < this.lanes.length - 1; i++) {
+      const a = this.lanes[i] as Lane;
+      const b = this.lanes[i + 1] as Lane;
+      const pts = this.geo.sampleOffsetLine((a.offset + b.offset) / 2, 1.5);
+      for (let k = 0; k + 2 < pts.length; k += 4) {
+        const p = pts[k] as Pose;
+        const q = pts[k + 2] as Pose;
+        g.moveTo(p.x, p.y).lineTo(q.x, q.y);
+      }
+      g.stroke({ width: 0.35, color: CITY.edge, alpha: 0.3 });
+    }
+
+    // Start and finish line as a small checker pattern across the road.
+    const start = this.geo.segStartPose[0] as Pose;
+    const sq = 2.5;
+    const nx = -Math.sin(start.heading);
+    const ny = Math.cos(start.heading);
+    const tx = Math.cos(start.heading);
+    const ty = Math.sin(start.heading);
+    const count = Math.round(this.geo.track.width / sq);
+    for (let row = 0; row < 2; row++) {
+      for (let i = 0; i < count; i++) {
+        if ((i + row) % 2 === 1) continue;
+        const o = -half + i * sq;
+        const a = row * sq - sq;
+        const x0 = start.x + nx * o + tx * a;
+        const y0 = start.y + ny * o + ty * a;
+        g.poly([x0, y0, x0 + nx * sq, y0 + ny * sq, x0 + nx * sq + tx * sq, y0 + ny * sq + ty * sq, x0 + tx * sq, y0 + ty * sq]).fill({
+          color: 0xe8eefc,
+          alpha: 0.55,
+        });
+      }
+    }
+    return g;
+  }
+
+  /** Street lamps: weak round light pools on the road at fixed distances. */
+  private drawLamps(): Graphics {
+    const g = new Graphics();
+    const half = this.geo.track.width / 2;
+    const left = this.geo.sampleOffsetLine(half + 2.5, 55);
+    const right = this.geo.sampleOffsetLine(-half - 2.5, 55);
+    const all = [...left.filter((_, i) => i % 2 === 0), ...right.filter((_, i) => i % 2 === 1)];
+    for (const p of all) {
+      for (let r = 14; r > 1; r -= 1) g.circle(p.x, p.y, r).fill({ color: CITY.lamp, alpha: 0.007 });
+      g.circle(p.x, p.y, 0.9).fill({ color: CITY.lamp, alpha: 0.9 });
+    }
+    return g;
+  }
+
+  /** Small dots at the outer edge of tight curves. They light up in the headlights. */
+  private createCurveDots(layer: Container): void {
+    const half = this.geo.track.width / 2;
+    this.geo.track.segments.forEach((seg, i) => {
+      if (Math.abs(seg.curvature) < 1 / 75) return;
+      const outer = seg.curvature > 0 ? -(half + 1.5) : half + 1.5;
+      const n = Math.floor(seg.length / 6);
+      for (let k = 1; k < n; k++) {
+        const c = this.geo.centerPose(i, (seg.length * k) / n);
+        const x = c.x - outer * Math.sin(c.heading);
+        const y = c.y + outer * Math.cos(c.heading);
+        const g = new Graphics().circle(0, 0, 0.6).fill(0xffffff);
+        g.position.set(x, y);
+        g.alpha = 0.15;
+        layer.addChild(g);
+        this.dots.push({ x, y, g, glow: 0 });
+      }
+    });
+  }
+
+  private createCar(i: number): CarSprite {
+    const color = hex(playerColor(i));
+    const body = new Container();
+    const shape = new Graphics()
+      .roundRect(-5, -2.5, 10, 5, 1.4)
+      .fill(color)
+      .roundRect(0.6, -1.9, 2.1, 3.8, 0.6)
+      .fill({ color: 0x05080f, alpha: 0.55 })
+      .roundRect(-3.6, -1.7, 1.4, 3.4, 0.5)
+      .fill({ color: 0x05080f, alpha: 0.4 })
+      .rect(4.3, -2.2, 0.6, 1.1)
+      .fill(0xffffff)
+      .rect(4.3, 1.1, 0.6, 1.1)
+      .fill(0xffffff);
+    const tail = new Graphics().rect(-5.2, -2.2, 0.8, 1.2).fill(CITY.tailLight).rect(-5.2, 1.0, 0.8, 1.2).fill(CITY.tailLight);
+    body.addChild(shape, tail);
+    this.carLayer.addChild(body);
+
+    const beam = new Graphics()
+      .poly([4.5, -2, 4.5, 2, 38, 11, 42, 0, 38, -11])
+      .fill({ color: CITY.headlight, alpha: 0.13 })
+      .poly([4.5, -1.6, 4.5, 1.6, 20, 4.5, 20, -4.5])
+      .fill({ color: CITY.headlight, alpha: 0.16 });
+    const halo = new Graphics().circle(0, 0, 7).fill({ color, alpha: 0.35 });
+    this.glowLayer.addChild(beam, halo);
+
+    return { color, body, tail, beam, halo, trail: [], trailOpen: false };
+  }
+
+  /** Draw one frame. time is in seconds. */
+  render(visuals: readonly CarVisual[], time: number, dt: number): void {
+    this.trailLayer.clear();
+    this.glowTrail.clear();
+
+    visuals.forEach((v, i) => {
+      const car = this.cars[i];
+      if (!car) return;
+      const visible = v.pose !== null && v.alpha > 0;
+      car.body.visible = visible;
+      car.beam.visible = visible;
+      car.halo.visible = visible;
+
+      if (v.pose && visible) {
+        // Shake when the car slips (KONZEPT.md, section 8.3). Display only.
+        const shake = v.slip * v.slip;
+        const side = shake * 1.4 * Math.sin(time * 57 + i);
+        const turn = shake * 0.22 * Math.sin(time * 39 + i * 2);
+        const x = v.pose.x - side * Math.sin(v.pose.heading);
+        const y = v.pose.y + side * Math.cos(v.pose.heading);
+        for (const c of [car.body, car.beam, car.halo]) {
+          c.position.set(x, y);
+          c.rotation = v.pose.heading + turn;
+          c.alpha = v.alpha;
+        }
+        car.tail.alpha = v.braking ? 1 : 0.55;
+
+        if (v.trail) {
+          const rear = { x: x - 4.5 * Math.cos(v.pose.heading), y: y - 4.5 * Math.sin(v.pose.heading) };
+          const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 : 0;
+          car.trail.push({
+            x: rear.x - fray * Math.sin(v.pose.heading),
+            y: rear.y + fray * Math.cos(v.pose.heading),
+            t: time,
+            gas: v.gas,
+            gap: !car.trailOpen,
+          });
+        }
+        this.lightCurveDots(x, y, v.pose.heading);
+      }
+      car.trailOpen = visible && v.trail;
+
+      if (v.sparks) this.spawnSparks(v.sparks.x, v.sparks.y);
+      this.drawTrail(car, time);
+    });
+
+    this.updateDots(dt);
+    this.updateSparks(dt);
+  }
+
+  private drawTrail(car: CarSprite, time: number): void {
+    while (car.trail.length > 0 && time - (car.trail[0] as TrailPoint).t > TRAIL_LIFE_GAS) car.trail.shift();
+    for (let k = 1; k < car.trail.length; k++) {
+      const a = car.trail[k - 1] as TrailPoint;
+      const b = car.trail[k] as TrailPoint;
+      if (b.gap) continue;
+      const life = b.gas ? TRAIL_LIFE_GAS : TRAIL_LIFE_IDLE;
+      const fade = 1 - (time - b.t) / life;
+      if (fade <= 0) continue;
+      const strength = b.gas ? 1 : 0.6;
+      this.trailLayer.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
+        width: 0.6 + 1.4 * fade,
+        color: car.color,
+        alpha: fade * 0.9 * strength,
+        cap: 'round',
+      });
+      this.glowTrail.moveTo(a.x, a.y).lineTo(b.x, b.y).stroke({
+        width: 3 + 2 * fade,
+        color: car.color,
+        alpha: fade * 0.5 * strength,
+        cap: 'round',
+      });
+    }
+  }
+
+  private lightCurveDots(x: number, y: number, heading: number): void {
+    const fx = Math.cos(heading);
+    const fy = Math.sin(heading);
+    for (const d of this.dots) {
+      const dx = d.x - x;
+      const dy = d.y - y;
+      const ahead = dx * fx + dy * fy;
+      if (ahead < 3 || ahead > 42) continue;
+      const side = Math.abs(-dx * fy + dy * fx);
+      if (side > 4 + ahead * 0.3) continue;
+      d.glow = 1;
+    }
+  }
+
+  private updateDots(dt: number): void {
+    for (const d of this.dots) {
+      d.g.alpha = 0.15 + 0.85 * d.glow;
+      d.g.scale.set(1 + d.glow * 0.6);
+      d.glow = Math.max(0, d.glow - dt * 2.5);
+    }
+  }
+
+  private spawnSparks(x: number, y: number): void {
+    for (let i = 0; i < 14; i++) {
+      const angle = this.rnd() * Math.PI * 2;
+      const speed = 30 + this.rnd() * 110;
+      this.sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0.25 + this.rnd() * 0.3, age: 0 });
+    }
+  }
+
+  private updateSparks(dt: number): void {
+    this.fxLayer.clear();
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const s = this.sparks[i] as Spark;
+      s.age += dt;
+      if (s.age >= s.life) {
+        this.sparks.splice(i, 1);
+        continue;
+      }
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.vx *= 1 - dt * 4;
+      s.vy *= 1 - dt * 4;
+      const fade = 1 - s.age / s.life;
+      this.fxLayer.circle(s.x, s.y, 0.35 + 0.4 * fade).fill({ color: CITY.spark, alpha: fade });
+    }
+  }
+}

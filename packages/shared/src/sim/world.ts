@@ -1,0 +1,171 @@
+/**
+ * Deterministic one-dimensional slot-car simulation (KONZEPT.md, section 4).
+ *
+ * Rules for this folder (KONZEPT.md, section 3.5):
+ *   - Only + - * / and Math.sqrt. No Math.sin, Math.cos, Math.pow, Math.random,
+ *     no clock. A test checks this.
+ *   - Fixed tick (TICK_RATE). The same inputs give the same state on every engine.
+ */
+import type { Lane } from '../track/lane.ts';
+import { buildLanes, curvatureAt } from '../track/lane.ts';
+import type { TrackDef } from '../track/track.ts';
+import { DEFAULT_PARAMS, DT, TICK_RATE, type PhysicsParams } from './params.ts';
+
+export interface CarState {
+  lane: number;
+  /** Position along the own lane in mm, in [0, lane.length). */
+  s: number;
+  /** Speed in mm/s. */
+  v: number;
+  /** Slip meter, 0 to 1. At 1 the car leaves the track. */
+  slip: number;
+  /** Lateral acceleration divided by the grip limit, after the last tick. */
+  load: number;
+  /** Gas input of the last tick. */
+  gas: boolean;
+  /** Number of completed laps. */
+  laps: number;
+  /** Tick where the current lap started. */
+  lapStartTick: number;
+  /** Duration of the last lap in ticks, 0 = no lap yet. */
+  lastLapTicks: number;
+  /** Duration of the best lap in ticks, 0 = no lap yet. */
+  bestLapTicks: number;
+  crashes: number;
+  /** Ticks until the car is back on the track. 0 = on the track. */
+  crashTicksLeft: number;
+  /** Lane position where the car left the track. */
+  crashS: number;
+  /** Speed when the car left the track. */
+  crashV: number;
+}
+
+export interface WorldState {
+  tick: number;
+  cars: CarState[];
+}
+
+/** Static data of a race. It does not change during the race. */
+export interface SimContext {
+  readonly track: TrackDef;
+  readonly lanes: readonly Lane[];
+  /** Can change between ticks (tuning in the debug mode). */
+  params: PhysicsParams;
+}
+
+export type SimEvent =
+  | { type: 'lap'; car: number; lapTicks: number; best: boolean }
+  | { type: 'crash'; car: number; s: number; v: number }
+  | { type: 'respawn'; car: number; s: number };
+
+export function createContext(track: TrackDef, laneCount: number, params: PhysicsParams = { ...DEFAULT_PARAMS }): SimContext {
+  return { track, lanes: buildLanes(track, laneCount), params };
+}
+
+export function createWorld(ctx: SimContext): WorldState {
+  return {
+    tick: 0,
+    cars: ctx.lanes.map((lane) => ({
+      lane: lane.index,
+      s: 0,
+      v: 0,
+      slip: 0,
+      load: 0,
+      gas: false,
+      laps: 0,
+      lapStartTick: 0,
+      lastLapTicks: 0,
+      bestLapTicks: 0,
+      crashes: 0,
+      crashTicksLeft: 0,
+      crashS: 0,
+      crashV: 0,
+    })),
+  };
+}
+
+export function cloneWorld(state: WorldState): WorldState {
+  return { tick: state.tick, cars: state.cars.map((c) => ({ ...c })) };
+}
+
+/**
+ * Advance the world by one tick. gas[i] is the input of car i for this tick.
+ * Changes state in place and returns the events of this tick.
+ */
+export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]): SimEvent[] {
+  const p = ctx.params;
+  const events: SimEvent[] = [];
+  state.tick += 1;
+
+  for (let i = 0; i < state.cars.length; i++) {
+    const car = state.cars[i] as CarState;
+    const lane = ctx.lanes[car.lane] as Lane;
+
+    if (car.crashTicksLeft > 0) {
+      car.gas = false;
+      car.crashTicksLeft -= 1;
+      if (car.crashTicksLeft === 0) {
+        car.s = car.crashS;
+        car.v = 0;
+        car.slip = 0;
+        car.load = 0;
+        events.push({ type: 'respawn', car: i, s: car.s });
+      }
+      continue;
+    }
+
+    const on = gas[i] === true;
+    car.gas = on;
+
+    // Motor model (KONZEPT.md, section 4.1).
+    const a = on
+      ? p.motorAccel * (1 - car.v / p.maxSpeed) - p.rollDrag * car.v
+      : -p.brakeDrag * car.v - p.rollDrag * car.v;
+    car.v += a * DT;
+    if (car.v < 0) car.v = 0;
+
+    car.s += car.v * DT;
+    if (car.s >= lane.length) {
+      car.s -= lane.length;
+      car.laps += 1;
+      const lapTicks = state.tick - car.lapStartTick;
+      car.lapStartTick = state.tick;
+      car.lastLapTicks = lapTicks;
+      const best = car.bestLapTicks === 0 || lapTicks < car.bestLapTicks;
+      if (best) car.bestLapTicks = lapTicks;
+      events.push({ type: 'lap', car: i, lapTicks, best });
+    }
+
+    // Lateral acceleration and slip meter (KONZEPT.md, section 4.2).
+    const k = curvatureAt(lane, car.s);
+    const kAbs = k < 0 ? -k : k;
+    const lateral = car.v * car.v * kAbs;
+    car.load = lateral / p.grip;
+    if (car.load > 1) {
+      car.slip += p.slipFill * (car.load - 1) * DT;
+    } else {
+      car.slip -= p.slipDrain * DT;
+      if (car.slip < 0) car.slip = 0;
+    }
+
+    if (car.slip >= 1) {
+      car.slip = 1;
+      car.crashes += 1;
+      car.crashS = car.s;
+      car.crashV = car.v;
+      car.v = 0;
+      car.crashTicksLeft = crashTicks(p);
+      events.push({ type: 'crash', car: i, s: car.s, v: car.crashV });
+    }
+  }
+  return events;
+}
+
+export function crashTicks(p: PhysicsParams): number {
+  return Math.max(1, Math.round(p.crashTime * TICK_RATE));
+}
+
+/** Total distance driven on the own lane, in mm. */
+export function distance(ctx: SimContext, car: CarState): number {
+  return car.laps * (ctx.lanes[car.lane] as Lane).length + car.s;
+}

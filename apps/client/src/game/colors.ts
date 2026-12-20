@@ -1,0 +1,25 @@
+/**
+ * Colors of the night city (KONZEPT.md, section 8).
+ * Player colors are based on the Okabe-Ito palette, made lighter for a dark
+ * background, so that they stay different for people with color blindness.
+ */
+export const PLAYER_COLORS = ['#56b4e9', '#f0a020', '#2ed3a0', '#f0e442', '#ff6b3d', '#e58fc0'] as const;
+
+export function playerColor(i: number): string {
+  return PLAYER_COLORS[i % PLAYER_COLORS.length] as string;
+}
+
+export const CITY = {
+  background: 0x05080f,
+  blocks: [0x0c1220, 0x0f1628, 0x111a2e],
+  park: 0x0b1d18,
+  tree: 0x123326,
+  window: 0xffcf7a,
+  road: 0x1b2333,
+  sidewalk: 0x0a0f1b,
+  edge: 0x8fa3c7,
+  lamp: 0xffd9a0,
+  headlight: 0xfff3d6,
+  tailLight: 0xff3030,
+  spark: 0xffe2a8,
+} as const;
