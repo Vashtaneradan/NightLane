@@ -16,8 +16,11 @@ import {
   FINISH_GRACE_MS,
   HASH_INTERVAL_TICKS,
   isVehicle,
+  freeLayout,
   layoutFor,
+  MAX_LINKS,
   planTrack,
+  TAP_WINDOW_MS,
   TEMPLATES,
   MAX_DEVICES,
   MAX_NAME_LENGTH,
@@ -26,6 +29,8 @@ import {
   TOLERANCE_TICKS,
   type ClientMessage,
   type DeviceSetup,
+  type EdgeLink,
+  type LobbyLink,
   type Phase,
   type PlayerInfo,
   type RaceSetup,
@@ -74,6 +79,30 @@ export interface RoomData {
   trackVariant?: number;
   /** Track elements that the host switched on. Default: all. */
   elements?: TrackElements;
+  /** True while the players connect their devices (KONZEPT.md, section 6.5). */
+  connecting?: boolean;
+  /** Edge links between the devices, by player id, the oldest first. */
+  links?: StoredLink[];
+  linkCounter?: number;
+}
+
+/** A tap on a screen edge, by player id. x and y in CSS pixels of the viewport. */
+interface StoredTap {
+  player: string;
+  edge: Rotation;
+  x: number;
+  y: number;
+}
+
+interface StoredLink {
+  id: number;
+  a: StoredTap;
+  b: StoredTap;
+}
+
+/** A tap that waits for the tap of a second device. */
+interface PendingTap extends StoredTap {
+  at: number;
 }
 
 interface Race {
@@ -89,6 +118,7 @@ export class RoomCore {
   private phase: Phase = 'lobby';
   private race: Race | null = null;
   private lastResult: ServerMessage | null = null;
+  private pendingTaps: PendingTap[] = [];
   private readonly conns = new Set<Conn>();
 
   constructor(
@@ -165,6 +195,18 @@ export class RoomCore {
           this.data.trackVariant = 0;
         }
         this.changed();
+        break;
+      case 'connect':
+        if (!this.race) {
+          if (msg.reset === true) this.data.links = [];
+          this.data.connecting = msg.on === true;
+          this.pendingTaps = [];
+          this.data.trackVariant = 0;
+          this.changed();
+        }
+        break;
+      case 'edgeTap':
+        this.edgeTap(p, msg);
         break;
       case 'name': {
         const name = cleanName(msg.name);
@@ -318,6 +360,61 @@ export class RoomCore {
   }
 
   /**
+   * A tap on a screen edge in the connect mode. When a tap of another device
+   * waits with nearly the same server time, the two taps are a link between
+   * the two devices. A new link of the same two devices replaces the old one.
+   */
+  private edgeTap(p: Player, msg: Extract<ClientMessage, { t: 'edgeTap' }>): void {
+    if (this.race || !this.data.connecting) return;
+    if (![0, 1, 2, 3].includes(msg.edge) || !Number.isFinite(msg.x) || !Number.isFinite(msg.y)) return;
+    const now = this.env.now();
+    // The client sends its estimate of the server time. A wrong clock uses the time of arrival.
+    const at = Number.isFinite(msg.at) && Math.abs(msg.at - now) < 5000 ? msg.at : now;
+    const tap: PendingTap = { player: p.id, edge: msg.edge, x: clampPx(msg.x, p.widthPx), y: clampPx(msg.y, p.heightPx), at };
+    // Old taps and an older tap of the same device do not wait any longer.
+    this.pendingTaps = this.pendingTaps.filter((t) => now - t.at < 3000 && t.player !== p.id);
+    let match: PendingTap | undefined;
+    for (const t of this.pendingTaps) {
+      if (Math.abs(t.at - at) <= TAP_WINDOW_MS && (!match || Math.abs(t.at - at) < Math.abs(match.at - at))) match = t;
+    }
+    if (!match) {
+      this.pendingTaps.push(tap);
+      return;
+    }
+    this.pendingTaps = this.pendingTaps.filter((t) => t !== match);
+    const strip = ({ player, edge, x, y }: StoredTap): StoredTap => ({ player, edge, x, y });
+    const pair = (l: StoredLink) => (l.a.player === match.player && l.b.player === p.id) || (l.a.player === p.id && l.b.player === match.player);
+    const links = (this.data.links ?? []).filter((l) => !pair(l));
+    const id = (this.data.linkCounter ?? 0) + 1;
+    this.data.linkCounter = id;
+    links.push({ id, a: strip(match), b: strip(tap) });
+    this.data.links = links.slice(-MAX_LINKS);
+    this.data.trackVariant = 0;
+    this.changed();
+  }
+
+  /** Edge links between the players of the lineup, with their tiles. */
+  private edgeLinks(lineup: Player[]): EdgeLink[] {
+    const tile = new Map(lineup.map((p, i) => [p.id, i]));
+    const out: EdgeLink[] = [];
+    for (const l of this.data.links ?? []) {
+      const a = tile.get(l.a.player);
+      const b = tile.get(l.b.player);
+      if (a === undefined || b === undefined) continue;
+      out.push({ a: { tile: a, edge: l.a.edge, x: l.a.x, y: l.a.y }, b: { tile: b, edge: l.b.edge, x: l.b.x, y: l.b.y } });
+    }
+    return out;
+  }
+
+  /** Free layout when the devices of the lineup have edge links, else the template. */
+  private arrangement(lineup: Player[]): { free: boolean; tiles: TileRect[]; loose: Player[] } {
+    const links = this.edgeLinks(lineup);
+    if (links.length === 0) return { free: false, tiles: layoutFor(this.data.template, this.devices(lineup)), loose: [] };
+    const free = freeLayout(this.devices(lineup), links);
+    return { free: true, tiles: free.tiles, loose: free.loose.map((t) => lineup[t] as Player) };
+  }
+
+  /**
    * Connected players in the order of the line. A chosen tile keeps its place,
    * the other devices fill the free places in the order of the join
    * (KONZEPT.md, section 6.2).
@@ -355,12 +452,17 @@ export class RoomCore {
   }
 
   private layout(lineup: Player[]): TileRect[] {
-    return layoutFor(this.data.template, this.devices(lineup));
+    return this.arrangement(lineup).tiles;
   }
 
   private plan(lineup = this.lineup()): TrackPlan {
     if (lineup.length === 0) return { ok: false, reason: 'Noch kein Gerät verbunden.' };
-    const plan = planTrack(this.data.template, this.layout(lineup), lineup.length, this.data.trackVariant ?? 0, this.elements());
+    const { free, tiles, loose } = this.arrangement(lineup);
+    if (loose.length > 0) {
+      const names = loose.map((p) => p.name).join(', ');
+      return { ok: false, reason: `Noch nicht verbunden: ${names}. Tippe auf „Jetzt verbinden“.` };
+    }
+    const plan = planTrack(free ? 'free' : this.data.template, tiles, lineup.length, this.data.trackVariant ?? 0, this.elements());
     if (!plan.ok && plan.lowTile !== undefined) {
       const low = lineup[plan.lowTile];
       if (low) {
@@ -489,10 +591,16 @@ export class RoomCore {
     const lineup = this.lineup();
     const plan = this.plan(lineup);
     const order = new Map(lineup.map((p, i) => [p.id, i]));
+    const { free, tiles, loose } = this.arrangement(lineup);
+    // In a free layout the links give the rotation of each device.
+    const rotation = new Map(free ? tiles.map((t) => [(lineup[t.tile] as Player).id, t.rotation]) : []);
+    const links: LobbyLink[] = (this.data.links ?? []).map((l) => ({ id: l.id, a: l.a.player, edgeA: l.a.edge, b: l.b.player, edgeB: l.b.edge }));
     this.broadcast({
       t: 'lobby',
       phase: this.phase,
-      template: this.data.template,
+      template: free ? 'free' : this.data.template,
+      connecting: this.data.connecting === true,
+      links,
       elements: this.elements(),
       players: this.data.players.map((p) => ({
         id: p.id,
@@ -502,7 +610,7 @@ export class RoomCore {
         connected: p.connected,
         host: p.host,
         tile: p.tile,
-        rotation: p.rotation,
+        rotation: rotation.get(p.id) ?? p.rotation,
         widthPx: p.widthPx,
         heightPx: p.heightPx,
         mmPerPx: p.mmPerPx,
@@ -514,7 +622,8 @@ export class RoomCore {
         ok: plan.ok,
         reason: plan.ok ? '' : plan.reason,
         track: plan.ok ? plan.track : null,
-        tiles: this.layout(lineup).map((t) => ({ ...t, player: (lineup[t.tile] as Player).id })),
+        tiles: tiles.map((t) => ({ ...t, player: (lineup[t.tile] as Player).id })),
+        loose: loose.map((p) => p.id),
         variant: plan.ok ? plan.variant : 0,
         variants: plan.ok ? plan.variants : 0,
       },
@@ -533,6 +642,11 @@ function cleanName(name: unknown): string {
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim()
     .slice(0, MAX_NAME_LENGTH);
+}
+
+/** A tap position in the viewport, a bit outside is the edge. */
+function clampPx(v: number, size: number): number {
+  return Math.min(size, Math.max(0, v));
 }
 
 function isSize(n: unknown): n is number {

@@ -31,6 +31,12 @@ export interface EdgeLink {
  */
 export const SNAP_MM = 12;
 
+/** Two taps on two devices make a link when their server times differ by at most this, in ms. */
+export const TAP_WINDOW_MS = 300;
+
+/** Largest number of edge links in a room. Older links go first. */
+export const MAX_LINKS = 24;
+
 /** Gap between the connected devices and the devices without a link, in mm. */
 const LOOSE_GAP_MM = 30;
 

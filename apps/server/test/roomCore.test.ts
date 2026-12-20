@@ -335,3 +335,90 @@ describe('race', () => {
     expect(a.all('input').some((m) => m.car === 1 && m.gas === false)).toBe(true);
   });
 });
+
+describe('connect mode', () => {
+  it('pairs two taps at the same time on two devices and makes a free layout', () => {
+    const { room, join, phone, advance, now } = setup();
+    const [a, b, c] = ['A', 'B', 'C'].map((n) => join(n)) as [FakeConn, FakeConn, FakeConn];
+    [a, b, c].forEach((conn) => room.message(conn, { t: 'tile', tile: null, ...phone }));
+    // Without the connect mode, taps do nothing.
+    room.message(a, { t: 'edgeTap', edge: 1, x: 390, y: 400, at: now() });
+    room.message(b, { t: 'edgeTap', edge: 3, x: 0, y: 400, at: now() });
+    expect(a.last('lobby')!.links).toEqual([]);
+
+    room.message(b, { t: 'connect', on: true });
+    expect(a.last('lobby')!.connecting).toBe(true);
+    // a right edge to b left edge.
+    room.message(a, { t: 'edgeTap', edge: 1, x: 385, y: 400, at: now() });
+    advance(120);
+    room.message(b, { t: 'edgeTap', edge: 3, x: 4, y: 410, at: now() - 100 });
+    let lobby = c.last('lobby')!;
+    const ids = lobby.players.map((p) => p.id);
+    expect(lobby.links).toEqual([{ id: 1, a: ids[0], edgeA: 1, b: ids[1], edgeB: 3 }]);
+    expect(lobby.template).toBe('free');
+    // c has no link yet.
+    expect(lobby.plan.ok).toBe(false);
+    expect(lobby.plan.reason).toContain('Noch nicht verbunden: C');
+    expect(lobby.plan.loose).toEqual([ids[2]]);
+
+    // A tap without a second tap in time makes no link.
+    advance(1000);
+    room.message(c, { t: 'edgeTap', edge: 0, x: 200, y: 0, at: now() });
+    advance(1000);
+    room.message(b, { t: 'edgeTap', edge: 2, x: 200, y: 844, at: now() });
+    expect(c.last('lobby')!.links).toHaveLength(1);
+    // The next tap of c pairs with the waiting tap of b: the bottom of b touches the top of c.
+    advance(50);
+    room.message(c, { t: 'edgeTap', edge: 0, x: 200, y: 0, at: now() });
+    lobby = c.last('lobby')!;
+    expect(lobby.links).toHaveLength(2);
+    expect(lobby.plan.loose).toEqual([]);
+    const [t0, t1, t2] = lobby.plan.tiles;
+    expect(t1!.x).toBeCloseTo(t0!.x + t0!.w + 2 * DEFAULT_BEZEL_MM, 6);
+    expect(t2!.y + t2!.h).toBeCloseTo(t1!.y - 2 * DEFAULT_BEZEL_MM, 6);
+
+    // Done: the mode ends, the links stay.
+    room.message(a, { t: 'connect', on: false });
+    lobby = a.last('lobby')!;
+    expect(lobby.connecting).toBe(false);
+    expect(lobby.links).toHaveLength(2);
+  });
+
+  it('turns a device from its edge and replaces the link of the same two devices', () => {
+    const { room, join, phone, now } = setup();
+    const [a, b] = ['A', 'B'].map((n) => join(n)) as [FakeConn, FakeConn];
+    [a, b].forEach((conn) => room.message(conn, { t: 'tile', tile: null, ...phone }));
+    room.message(a, { t: 'connect', on: true });
+    room.message(a, { t: 'edgeTap', edge: 1, x: 390, y: 400, at: now() });
+    room.message(b, { t: 'edgeTap', edge: 3, x: 0, y: 400, at: now() });
+    // Again, now with the bottom edge of b: b lies across.
+    room.message(a, { t: 'edgeTap', edge: 1, x: 390, y: 300, at: now() });
+    room.message(b, { t: 'edgeTap', edge: 2, x: 195, y: 844, at: now() });
+    const lobby = a.last('lobby')!;
+    expect(lobby.links!.map((l) => l.id)).toEqual([2]);
+    const pb = lobby.players.find((p) => p.name === 'B')!;
+    expect(pb.rotation).toBe(3);
+    expect(lobby.plan.tiles[1]!.rotation).toBe(3);
+
+    // Reset removes all links: the devices lie in a line again.
+    room.message(b, { t: 'connect', on: true, reset: true });
+    expect(a.last('lobby')!.links).toEqual([]);
+    expect(a.last('lobby')!.template).toBe('line');
+  });
+
+  it('starts a race with the rotation of each device from the links', () => {
+    const { room, join, now } = setup();
+    const tablet = { rotation: 0 as const, widthPx: 820, heightPx: 1180, mmPerPx: 0.192 };
+    const [a, b] = ['A', 'B'].map((n) => join(n)) as [FakeConn, FakeConn];
+    [a, b].forEach((conn) => room.message(conn, { tile: null, t: 'tile', ...tablet }));
+    room.message(a, { t: 'connect', on: true });
+    room.message(a, { t: 'edgeTap', edge: 1, x: 820, y: 500, at: now() });
+    room.message(b, { t: 'edgeTap', edge: 1, x: 820, y: 680, at: now() });
+    room.message(a, { t: 'connect', on: false });
+    expect(a.last('lobby')!.plan.ok).toBe(true);
+    room.message(a, { t: 'start' });
+    const race = b.last('race')!;
+    // b lies upside down, its right edge touches the right edge of a.
+    expect(race.tiles.map((t) => t.rotation)).toEqual([0, 2]);
+  });
+});
