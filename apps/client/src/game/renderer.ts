@@ -1,5 +1,5 @@
 import { Application, BlurFilter, Container, Graphics, GraphicsPath, Text } from 'pixi.js';
-import type { Bounds, Lane, Pose, TileRect, TrackGeometry } from '@nightlane/shared';
+import type { Bounds, Lane, Pose, TileRect, TrackCrossing, TrackGeometry } from '@nightlane/shared';
 import { seamsOf } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
@@ -314,6 +314,9 @@ export class Renderer {
       g.poly(pts, true).stroke({ width: own ? 0.9 : 0.45, color, alpha: own ? 0.8 : 0.3 });
     });
 
+    const crossing = this.geo.track.crossing;
+    if (crossing) this.drawCrossing(g, crossing);
+
     // Start and finish line as a small checker pattern across the road.
     const start = this.geo.segStartPose[0] as Pose;
     const sq = 2.5;
@@ -336,6 +339,42 @@ export class Renderer {
       }
     }
     return g;
+  }
+
+  /**
+   * The X of a figure eight (KONZEPT.md, section 7.5). A crossing is a lighter
+   * part of both diagonals. A bridge draws diagonal b again over diagonal a,
+   * with a shadow, rails and its lanes, so diagonal a is hidden under it.
+   */
+  private drawCrossing(g: Graphics, crossing: TrackCrossing): void {
+    const half = this.geo.track.width / 2;
+    const span = half / Math.max(0.3, crossing.sin) + 8;
+    const part = (i: number, offset: number): number[] => {
+      const seg = this.geo.track.segments[i];
+      if (!seg) return [];
+      const from = Math.max(0, seg.length / 2 - span);
+      const to = Math.min(seg.length, seg.length / 2 + span);
+      const pts: number[] = [];
+      for (let u = from; u <= to + 1e-9; u += 1.5) {
+        const p = this.geo.offsetPoseAt(i, Math.min(u, to), offset, false);
+        pts.push(p.x, p.y);
+      }
+      return pts;
+    };
+    if (!crossing.bridge) {
+      for (const i of [crossing.a, crossing.b]) g.poly(part(i, 0), false).stroke({ width: half * 2, color: 0xffffff, alpha: 0.05 });
+      return;
+    }
+    const shadow = part(crossing.b, 0).map((v, k) => v + (k % 2 === 0 ? 1.6 : -1.6));
+    g.poly(shadow, false).stroke({ width: half * 2 + 6, color: 0x000000, alpha: 0.45 });
+    g.poly(part(crossing.b, 0), false).stroke({ width: half * 2 + 4, color: CITY.sidewalk });
+    g.poly(part(crossing.b, 0), false).stroke({ width: half * 2, color: CITY.road });
+    for (const off of [-half - 1.6, half + 1.6]) g.poly(part(crossing.b, off), false).stroke({ width: 0.8, color: CITY.edge, alpha: 0.9 });
+    this.lanes.forEach((lane, i) => {
+      const color = hex(playerColor(this.options.colors?.[i] ?? i));
+      const own = this.options.own === i;
+      g.poly(part(crossing.b, lane.offset), false).stroke({ width: own ? 0.9 : 0.45, color, alpha: own ? 0.8 : 0.3 });
+    });
   }
 
   /**

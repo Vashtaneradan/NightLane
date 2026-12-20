@@ -251,11 +251,27 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
       }
     }
   }
+  // The X of a figure eight: two cars on the two diagonals that come too near (KONZEPT.md, section 7.5).
+  const xPlaces = state.cars.map((car) => xPlace(ctx, car));
+  for (let i = 0; i < xPlaces.length; i++) {
+    const a = xPlaces[i];
+    if (!a) continue;
+    for (let j = i + 1; j < xPlaces.length; j++) {
+      const b = xPlaces[j];
+      if (!b || b.pass === a.pass) continue;
+      const dx = a.x - b.x;
+      const dy = a.y - b.y;
+      if (dx * dx + dy * dy < X_HIT_MM * X_HIT_MM) {
+        hit[i] = true;
+        hit[j] = true;
+      }
+    }
+  }
   const p = ctx.params;
   hit.forEach((h, i) => {
     if (!h) return;
     const car = state.cars[i] as CarState;
-    const place = places[i] as { after: number };
+    const place = (places[i] ?? xPlaces[i]) as { after: number };
     car.crashes += 1;
     car.lapCrashes += 1;
     car.crashS = place.after;
@@ -266,6 +282,35 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
     events.push({ type: 'crash', car: i, s: car.s, v: car.crashV, collision: true });
     car.v = 0;
   });
+}
+
+/** Two cars on the two diagonals of an X hit each other when their centers are nearer than this, in mm. */
+export const X_HIT_MM = 7;
+
+/**
+ * Place of a car on a diagonal of the X of a figure eight, in the frame of
+ * diagonal a: x along it from the crossing point, y to the left. The
+ * lane position just after the diagonal is where the car comes back. null on
+ * a bridge, outside the diagonals, while the car is off the track, and after
+ * the finish.
+ */
+function xPlace(ctx: SimContext, car: CarState): { pass: number; x: number; y: number; after: number } | null {
+  const crossing = ctx.track.crossing;
+  if (!crossing || crossing.bridge) return null;
+  if (car.crashTicksLeft > 0) return null;
+  if (ctx.finishLaps > 0 && car.laps >= ctx.finishLaps) return null;
+  const lane = ctx.lanes[car.lane] as Lane;
+  const seg = segmentIndexAt(lane, car.s);
+  if (seg !== crossing.a && seg !== crossing.b) return null;
+  const length = lane.segLength[seg] as number;
+  // Distance from the crossing point in the middle of the diagonal, and the side offset of the lane.
+  const u = car.s - (lane.segStart[seg] as number) - length / 2;
+  const o = lane.segOffset[seg] as number;
+  let after = (lane.segStart[seg] as number) + length;
+  if (after >= lane.length) after -= lane.length;
+  if (seg === crossing.a) return { pass: 0, x: u, y: o, after };
+  // Diagonal b runs in direction (cos, sin) in the frame of a. Its left side is (-sin, cos).
+  return { pass: 1, x: u * crossing.cos - o * crossing.sin, y: u * crossing.sin + o * crossing.cos, after };
 }
 
 /**

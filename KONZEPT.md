@@ -479,7 +479,7 @@ Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes El
 
 Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
 
-**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve und Pfütze (beide sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
+**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve, Pfütze, Kreuzung und Brücke (alle sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
 
 #### Kreuzung (Hauptelement)
 
@@ -504,6 +504,7 @@ Die Strecke kreuzt sich selbst, wie bei einer Achterbahn auf einer echten Slotba
 - **Ein Bonus der Acht:** Bei einer Acht dreht die Strecke einmal links und einmal rechts herum, die Gesamtdrehung ist 0°. Damit sind **alle Spuren gleich lang**, und der versetzte Start entfällt (siehe 4.4). Innen und außen tauschen auf jeder Hälfte, das ist auch fair.
 - **Erzeugen:** Nach Schritt 3 sucht der Generator eine **Taille** im Umriss, also zwei gegenüberliegende Abschnitte, die nah beieinander und etwa parallel laufen. Diese beiden Abschnitte werden durch ein X ersetzt. Aus dem Ring wird eine Acht. Bei „Zwei Linien“ liegt die Taille typischerweise zwischen den beiden Linien, bei „Eine Linie“ in der Mitte der Reihe.
 - **Regeln:** Kreuzungswinkel zwischen 60° und 90°, gerade Anfahrt und Ausfahrt von mindestens etwa 30 mm, Kreuzung ganz auf einem Gerät (nicht auf einer Kante), höchstens eine oder zwei Kreuzungen pro Strecke.
+- **Stand:** Der Generator baut die Acht aus der einfachen Runde mit zwei Reihen, längs der längeren Seite des Rechtecks (bei „Eine Linie“ und bei „Zwei Linien“ mit gerader Zahl). Die obere und die untere Gerade kreuzen sich als X: Schräge mit 45°-Bögen (Kreuzungswinkel 90°), wenn das nicht passt mit 60°-Bögen (Kreuzungswinkel 60°). Die Ostschleife dreht links, die Westschleife rechts, die Gesamtdrehung ist 0°, alle Spuren sind ohne Spurtausch gleich lang. Das X rückt entlang der Reihen, bis es ganz auf einem Gerät liegt. Die Strecke speichert die beiden Schrägen als `crossing` (Segmente a und b, dazu cos und sin des Winkels). Zusammenstoß: Zwei Autos auf verschiedenen Schrägen, deren Mitten näher als 7 mm sind, fliegen beide ab und kommen am Ende ihrer Schrägen zurück. Ist die Kreuzung an, steht die Acht als erste Strecke in der Liste. Beispiele: ab 4 Handys in „Eine Linie“ (390 × 844 px), mit iPads ab 2 Geräten. Mit `?debug=2&devices=5` sieht man sie.
 
 #### Brücke
 
@@ -512,6 +513,7 @@ Wie eine Kreuzung, aber eine Spur läuft **über** die andere. Kein Zusammensto�
 - Darstellung: Die obere Strecke hat einen Schatten, die untere ist kurz verdeckt.
 - Fliegt ein Auto auf der Brücke raus, fällt es sichtbar herunter (Effekt etwas größer, Pause gleich lang).
 - Gut als ruhigere Alternative zur Kreuzung für Runden mit vielen Spielern.
+- **Stand:** Die Brücke ist dieselbe Acht wie die Kreuzung, mit `bridge`. Die Simulation prüft dort keinen Zusammenstoß. Die Schräge b wird über die Schräge a gezeichnet, mit Schatten, Geländer und ihren Spurlinien. Sind Kreuzung und Brücke an, gibt es beide als eigene Strecke. Das Herunterfallen beim Abflug auf der Brücke fehlt noch.
 
 #### Spurtausch
 

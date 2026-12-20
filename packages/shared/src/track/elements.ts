@@ -10,11 +10,20 @@ export interface TrackElements {
   banked: boolean;
   /** Slick spot (puddle) at the start of a curve: less grip. */
   slick: boolean;
+  /** Figure eight with a crossing where cars can hit each other. */
+  cross: boolean;
+  /** Figure eight with a bridge: no collisions. */
+  bridge: boolean;
 }
 
-export const DEFAULT_ELEMENTS: Readonly<TrackElements> = { banked: true, slick: true };
+export const DEFAULT_ELEMENTS: Readonly<TrackElements> = { banked: true, slick: true, cross: true, bridge: true };
 
-export const ELEMENT_NAMES: Readonly<Record<keyof TrackElements, string>> = { banked: 'Steilkurve', slick: 'Pfütze' };
+export const ELEMENT_NAMES: Readonly<Record<keyof TrackElements, string>> = {
+  banked: 'Steilkurve',
+  slick: 'Pfütze',
+  cross: 'Kreuzung',
+  bridge: 'Brücke',
+};
 
 /** Length of a slick spot along the centerline, in mm. At most this, and at most 60 % of its curve. */
 const SLICK_MM = 30;
@@ -117,5 +126,6 @@ export function withElements(track: TrackDef, elements: TrackElements): TrackDef
     segments,
     grip,
     ...(track.laneSwaps ? { laneSwaps: track.laneSwaps.map((z) => ({ from: shift(z.from), to: shift(z.to) })) } : {}),
+    ...(track.crossing ? { crossing: { ...track.crossing, a: shift(track.crossing.a), b: shift(track.crossing.b) } } : {}),
   };
 }

@@ -45,6 +45,21 @@ export interface TrackDef {
    * segment (Lane.grip).
    */
   readonly grip?: readonly GripZone[];
+  /**
+   * The track crosses itself (figure eight, KONZEPT.md, section 7.5): the
+   * straights a and b cross in their middles. cos and sin give the turn from
+   * the direction of a to the direction of b. On a bridge, b runs over a and
+   * no car can hit another one there.
+   */
+  readonly crossing?: TrackCrossing;
+}
+
+export interface TrackCrossing {
+  readonly a: number;
+  readonly b: number;
+  readonly cos: number;
+  readonly sin: number;
+  readonly bridge: boolean;
 }
 
 export type GripKind = 'banked' | 'slick';
