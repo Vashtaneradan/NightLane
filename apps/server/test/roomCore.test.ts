@@ -233,14 +233,15 @@ describe('lobby', () => {
     const c = join('C');
     [a, b, c].forEach((conn, i) => room.message(conn, { t: 'tile', tile: i, ...phone }));
     const withAll = a.last('lobby')!;
-    expect(withAll.elements).toEqual({ banked: true, slick: true });
+    expect(withAll.elements).toEqual({ banked: true, slick: true, cross: true, bridge: true });
     expect(withAll.plan.track!.grip!.map((z) => z.kind)).toContain('slick');
     room.message(b, { t: 'elements', elements: { slick: false } });
     expect(a.last('lobby')!.elements.slick).toBe(true);
-    room.message(a, { t: 'elements', elements: { slick: false, banked: false } });
+    room.message(a, { t: 'elements', elements: { slick: false, banked: false, cross: false, bridge: false } });
     const none = a.last('lobby')!;
-    expect(none.elements).toEqual({ banked: false, slick: false });
+    expect(none.elements).toEqual({ banked: false, slick: false, cross: false, bridge: false });
     expect(none.plan.track!.grip ?? []).toHaveLength(0);
+    expect(none.plan.track!.crossing).toBeUndefined();
   });
 
   it('saves the lobby for the hibernation', () => {

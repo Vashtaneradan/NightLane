@@ -56,19 +56,36 @@ export function minCenterRadius(laneCount: number, width: number): number {
  *
  * Returns all tracks that fit, the longest first.
  */
-export function lineTracks(tiles: readonly TileRect[], laneCount: number): TrackDef[] {
+export function lineTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
   if (tiles.length === 0) return [];
-  return boxTracks(lineCore(tiles), tiles, laneCount, `line-${tiles.length}`, 'Eine Linie');
+  return boxTracks(lineCore(tiles), tiles, laneCount, `line-${tiles.length}`, 'Eine Linie', eights);
 }
+
+/** Which figure eights a track list gets (KONZEPT.md, section 7.5). */
+export interface EightKinds {
+  cross: boolean;
+  bridge: boolean;
+}
+
+export const NO_EIGHTS: Readonly<EightKinds> = { cross: false, bridge: false };
 
 /**
  * Serpentines in a box of the world, along x and turned (along y). The box must
- * be on a screen at each point. Returns all tracks that fit, the longest first.
+ * be on a screen at each point. Returns all tracks that fit: first the figure
+ * eights, then the serpentines, the longest first.
  */
-export function boxTracks(core: Box, tiles: readonly TileRect[], laneCount: number, idPrefix: string, name: string): TrackDef[] {
+export function boxTracks(
+  core: Box,
+  tiles: readonly TileRect[],
+  laneCount: number,
+  idPrefix: string,
+  name: string,
+  eights: EightKinds = NO_EIGHTS,
+): TrackDef[] {
   const width = roadWidth(laneCount);
   const minRadius = minCenterRadius(laneCount, width);
   const out: TrackDef[] = [];
+  const eightTracks: TrackDef[] = [];
   const along = { length: core.maxX - core.minX, across: core.maxY - core.minY };
   for (const turned of [false, true]) {
     const boxU = turned ? along.across : along.length;
@@ -87,6 +104,30 @@ export function boxTracks(core: Box, tiles: readonly TileRect[], laneCount: numb
       ];
       return tiles.some((t) => corners.every((c) => c.x > t.x + 1 && c.x < t.x + t.w - 1 && c.y > t.y + 1 && c.y < t.y + t.h - 1));
     };
+    // Figure eights along the longer side of the box.
+    if ((eights.cross || eights.bridge) && boxU >= boxV) {
+      const onOneTile = (points: { u: number; v: number }[]): boolean => {
+        const pts = points.map((p) => world(p.u, p.v));
+        return tiles.some((t) => pts.every((c) => c.x > t.x + 1 && c.x < t.x + t.w - 1 && c.y > t.y + 1 && c.y < t.y + t.h - 1));
+      };
+      const shape = eight(boxU, boxV, width, minRadius, startOk, onOneTile);
+      if (shape) {
+        const origin = turned
+          ? { x: cx - shape.start.v, y: cy + shape.start.u, heading: Math.PI / 2 }
+          : { x: cx + shape.start.u, y: cy + shape.start.v, heading: 0 };
+        for (const bridge of [false, true]) {
+          if (bridge ? !eights.bridge : !eights.cross) continue;
+          eightTracks.push({
+            id: `${idPrefix}-${bridge ? 'bridge' : 'cross'}${shape.angle}-${boxU.toFixed(0)}x${boxV.toFixed(0)}`,
+            name,
+            width,
+            segments: shape.segments,
+            crossing: { ...shape.crossing, bridge },
+            origin,
+          });
+        }
+      }
+    }
     for (let k = 1; k <= 8; k++) {
       // Across the line, the simple loop is only a turned copy of the loop along the line.
       if (turned && k === 1 && out.length > 0) continue;
@@ -106,7 +147,101 @@ export function boxTracks(core: Box, tiles: readonly TileRect[], laneCount: numb
       });
     }
   }
-  return out.sort((a, b) => length(b) - length(a));
+  return [...eightTracks, ...out.sort((a, b) => length(b) - length(a))];
+}
+
+/** Turn of the two bends before and after the diagonal of a figure eight, in degrees, with cos and sin. */
+const EIGHT_BENDS = [
+  { degrees: 45, cos: Math.sqrt(0.5), sin: Math.sqrt(0.5) },
+  { degrees: 60, cos: 0.5, sin: Math.sqrt(3) / 2 },
+] as const;
+
+/**
+ * Figure eight in a local box (KONZEPT.md, section 7.5): two rows like the
+ * simple loop, but the two straights cross in an X. The east loop turns left,
+ * the west loop turns right, so the total turn is 0 and all lanes have the
+ * same length without lane crossings.
+ *
+ *   top      <====U.    .U====>          U = bend of the diagonal
+ *                   \  /
+ *                    X      <-- crossing, on one device
+ *                   /  \
+ *   bottom   <====´    `====>  (start on the east part, heading east)
+ *
+ * The diagonals have 45° bends (crossing angle 90°). When they do not fit, 60°
+ * bends (crossing angle 60°). The X moves along the rows until it is on one device.
+ */
+function eight(
+  boxU: number,
+  boxV: number,
+  width: number,
+  minRadius: number,
+  startOk: (u: number, v: number) => boolean,
+  onOneTile: (points: { u: number; v: number }[]) => boolean,
+): { segments: Segment[]; crossing: { a: number; b: number; cos: number; sin: number }; start: { u: number; v: number }; angle: number } | null {
+  const half = width / 2;
+  const u0 = -boxU / 2 + EDGE_MARGIN_MM + half;
+  const u1 = boxU / 2 - EDGE_MARGIN_MM - half;
+  const v0 = -boxV / 2 + EDGE_MARGIN_MM + half;
+  const v1 = boxV / 2 - EDGE_MARGIN_MM - half;
+  const height = v1 - v0;
+  const vm = (v0 + v1) / 2;
+  if (height < 2 * minRadius) return null;
+  const r = Math.min(height / 2, MAX_CORNER_RADIUS_MM);
+  const rb = Math.max(minRadius, 30);
+  for (const bend of EIGHT_BENDS) {
+    const diagonal = (height - 2 * rb * (1 - bend.cos)) / bend.sin;
+    // Crossing angle between the two diagonals, and the length of the road where they overlap.
+    const crossCos = 2 * bend.sin * bend.sin - 1;
+    const crossSin = 2 * bend.sin * bend.cos;
+    const overlap = (2 * width) / crossSin;
+    if (diagonal < overlap + 10) continue;
+    // The ends of the two diagonals at a row must keep the road gap.
+    if (diagonal * bend.cos < width + ROAD_GAP_MM) continue;
+    const c = rb * bend.sin + (diagonal * bend.cos) / 2;
+    // Area of the X: the crossing point and the road around it.
+    const reach = width / crossSin / 2 + 4;
+    for (let step = 0; step <= boxU / 2; step += 1) {
+      for (const xc of step === 0 ? [0] : [step, -step]) {
+        const east = u1 - r - (xc + c);
+        const west = xc - c - (u0 + r);
+        if (west < 0 || east < 2 * START_HALF_MM + 2) continue;
+        const area = [-1, 1].flatMap((du) => [-1, 1].map((dv) => ({ u: xc + du * reach, v: vm + dv * reach })));
+        if (!onOneTile(area)) continue;
+        const first = startOffset(east, (a) => startOk(u1 - r - a, v0), 'middle');
+        if (first === null) continue;
+        const parts: Segment[] = [];
+        const add = (seg: Segment): number => {
+          parts.push(seg);
+          return parts.length - 1;
+        };
+        add(straight(first));
+        add(arc(r, 90, 'left'));
+        if (height - 2 * r > 1e-9) add(straight(height - 2 * r));
+        add(arc(r, 90, 'left'));
+        add(straight(east));
+        add(arc(rb, bend.degrees, 'left'));
+        const a = add(straight(diagonal));
+        add(arc(rb, bend.degrees, 'right'));
+        if (west > 1e-9) add(straight(west));
+        add(arc(r, 90, 'right'));
+        if (height - 2 * r > 1e-9) add(straight(height - 2 * r));
+        add(arc(r, 90, 'right'));
+        if (west > 1e-9) add(straight(west));
+        add(arc(rb, bend.degrees, 'right'));
+        const b = add(straight(diagonal));
+        add(arc(rb, bend.degrees, 'left'));
+        add(straight(east - first));
+        return {
+          segments: parts,
+          crossing: { a, b, cos: crossCos, sin: crossSin },
+          start: { u: u1 - r - first, v: v0 },
+          angle: 180 - 2 * bend.degrees,
+        };
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -129,8 +264,8 @@ export function neededHeight(tiles: readonly TileRect[], laneCount: number): num
 }
 
 /** One track of lineTracks: the variant counts modulo the number of tracks. */
-export function lineTrack(tiles: readonly TileRect[], laneCount: number, variant = 0): TrackPlan {
-  const all = lineTracks(tiles, laneCount);
+export function lineTrack(tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
+  const all = lineTracks(tiles, laneCount, eights);
   if (all.length === 0) {
     if (tiles.length === 0) return { ok: false, reason: 'Kein Gerät in der Vorlage.' };
     const core = lineCore(tiles);

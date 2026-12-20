@@ -3,6 +3,7 @@ import {
   buildLanes,
   createContext,
   createWorld,
+  DEFAULT_ELEMENTS,
   DEFAULT_PARAMS,
   GRIP_FACTOR,
   laneGrip,
@@ -21,7 +22,7 @@ describe('track elements', () => {
   const base = lineTracks(lineLayout([0, 1, 2].map(phone)), 3)[0] as TrackDef;
 
   it('puts a banked curve and a slick spot on a track without changing its shape', () => {
-    const track = withElements(base, { banked: true, slick: true });
+    const track = withElements(base, { ...DEFAULT_ELEMENTS, banked: true, slick: true });
     const kinds = (track.grip ?? []).map((z) => z.kind);
     expect(kinds).toContain('banked');
     expect(kinds.filter((k) => k === 'slick')).toHaveLength(1);
@@ -37,7 +38,7 @@ describe('track elements', () => {
   });
 
   it('changes the grip of the lanes by the factor of the zone', () => {
-    const track = withElements(base, { banked: true, slick: true });
+    const track = withElements(base, { ...DEFAULT_ELEMENTS, banked: true, slick: true });
     const lane = buildLanes(track, 3)[1]!;
     const plain = buildLanes(base, 3)[1]!;
     const slick = track.grip!.find((z) => z.kind === 'slick')!.seg;
@@ -48,7 +49,7 @@ describe('track elements', () => {
   });
 
   it('changes nothing when all elements are off', () => {
-    expect(withElements(base, { banked: false, slick: false })).toBe(base);
+    expect(withElements(base, { ...DEFAULT_ELEMENTS, banked: false, slick: false })).toBe(base);
   });
 
   it('lets a car crash on a slick curve where it does not crash without it', () => {

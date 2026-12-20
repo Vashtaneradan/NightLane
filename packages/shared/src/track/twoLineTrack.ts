@@ -8,6 +8,8 @@ import {
   length,
   MAX_CORNER_RADIUS_MM,
   minCenterRadius,
+  NO_EIGHTS,
+  type EightKinds,
   ROAD_GAP_MM,
   roadWidth,
   START_HALF_MM,
@@ -55,7 +57,7 @@ const DIR = [
  *
  * Returns all tracks that fit, the longest first.
  */
-export function twoLineTracks(tiles: readonly TileRect[], laneCount: number): TrackDef[] {
+export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
   if (tiles.length === 0) return [];
   const width = roadWidth(laneCount);
   const minRadius = minCenterRadius(laneCount, width);
@@ -64,7 +66,8 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number): Tr
   const add = (track: TrackDef): void => {
     // Tracks with the same curves and nearly the same length look the same.
     const turns = track.segments.map((s) => (s.curvature > 0 ? 'L' : s.curvature < 0 ? 'R' : '')).join('');
-    const key = `${turns}-${Math.round(length(track) / 50)}`;
+    const kind = track.crossing ? (track.crossing.bridge ? 'B' : 'X') : '';
+    const key = `${kind}${turns}-${Math.round(length(track) / 50)}`;
     if (seen.has(key)) return;
     seen.add(key);
     out.push(track);
@@ -72,7 +75,7 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number): Tr
 
   const core = commonBox(tiles);
   if (core && tiles.every((t) => overlap(t.x, t.x + t.w, core.minX, core.maxX) >= MIN_LINK_MM)) {
-    for (const track of boxTracks(core, tiles, laneCount, `two-${tiles.length}`, 'Zwei Linien')) add(track);
+    for (const track of boxTracks(core, tiles, laneCount, `two-${tiles.length}`, 'Zwei Linien', eights)) add(track);
   }
 
   const seams = seamsOf(tiles);
@@ -91,12 +94,13 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number): Tr
       }
     }
   }
-  return out.sort((a, b) => length(b) - length(a)).slice(0, MAX_VARIANTS);
+  // Figure eights first, then the longest.
+  return out.sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || length(b) - length(a)).slice(0, MAX_VARIANTS);
 }
 
 /** One track of twoLineTracks: the variant counts modulo the number of tracks. */
-export function twoLineTrack(tiles: readonly TileRect[], laneCount: number, variant = 0): TrackPlan {
-  const all = twoLineTracks(tiles, laneCount);
+export function twoLineTrack(tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
+  const all = twoLineTracks(tiles, laneCount, eights);
   if (all.length === 0) {
     if (tiles.length === 0) return { ok: false, reason: 'Kein Gerät in der Vorlage.' };
     return {
@@ -119,7 +123,8 @@ export function planTrack(
   variant = 0,
   elements: TrackElements = DEFAULT_ELEMENTS,
 ): TrackPlan {
-  const plan = template === 'twoLines' ? twoLineTrack(tiles, laneCount, variant) : lineTrack(tiles, laneCount, variant);
+  const eights = { cross: elements.cross, bridge: elements.bridge };
+  const plan = template === 'twoLines' ? twoLineTrack(tiles, laneCount, variant, eights) : lineTrack(tiles, laneCount, variant, eights);
   return plan.ok ? { ...plan, track: withElements(plan.track, elements) } : plan;
 }
 
