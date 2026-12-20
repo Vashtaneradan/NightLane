@@ -29,7 +29,7 @@ import { botGas } from '../../game/bot.ts';
 import { PLAYER_COLORS } from '../../game/colors.ts';
 import { CarPresenter } from '../../game/presenter.ts';
 import { vehicle, VEHICLE_UNIT, type Vehicle } from '../../game/vehicles.ts';
-import { GLIDER_VOICES, gliderVoice, type DriveInput, type DriveVoice, type GliderVoice, type SlipVoice } from '../drive.ts';
+import { GLIDER_VOICES, gliderVoice, VOICE_VERSION, type DriveInput, type DriveVoice, type GliderVoice, type SlipVoice } from '../drive.ts';
 import type { EffectName, EffectOptions } from '../effects.ts';
 import { CarChannel, type SoundEngine } from '../engine.ts';
 import { inCrossing, presenceAt, RaceSound, type RaceSoundOutput } from '../raceSound.ts';
@@ -70,6 +70,8 @@ const LISTEN: { value: Listen; label: string }[] = [
 export interface LabState {
   glider: number;
   voice: GliderVoice;
+  /** VOICE_VERSION of the tuned voice. A voice of an older version is not used. */
+  voiceVersion: number;
   driver: 'bot' | 'me';
   caution: number;
   listen: Listen;
@@ -97,7 +99,19 @@ const TUNE: Slider[] = [
   { key: 'pulseRest', label: 'Puls im Stand', min: 0, max: 20, step: 0.5, unit: 'Hz' },
   { key: 'pulseTop', label: 'Puls bei Vollgas', min: 0, max: 40, step: 0.5, unit: 'Hz' },
   { key: 'pulseDepth', label: 'Puls, Tiefe', min: 0, max: 0.9, step: 0.05 },
+  { key: 'rumble', label: 'Wummern', min: 0, max: 1, step: 0.05 },
+  { key: 'strain', label: 'Zu kleiner Gang', min: 0, max: 1, step: 0.05 },
+  { key: 'rattle', label: 'Rattern', min: 0, max: 1, step: 0.05 },
 ];
+
+
+/** Speed in the comparison of the gliders, t in s: stand, full gas, hold the top, let go. */
+const DEMO_LENGTH = 3.6;
+function demoInput(t: number): DriveInput {
+  const gas = t >= 0.6 && t < 2.8;
+  const speed = t < 0.6 ? 0 : t < 2.8 ? 0.95 * (1 - Math.exp(-(t - 0.6) / 0.5)) : 0.95 * Math.exp(-(t - 2.8) / 0.8);
+  return { speed, gas, power: 1 };
+}
 
 const WAVES: { value: OscillatorType; label: string }[] = [
   { value: 'sawtooth', label: 'Sägezahn' },
@@ -229,7 +243,8 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
 
   const state: LabState = {
     glider: clampInt(saved?.glider ?? 0, 0, GLIDER_VOICES.length - 1),
-    voice: { ...gliderVoice(saved?.glider ?? 0), ...(saved?.voice ?? {}) },
+    voice: { ...gliderVoice(saved?.glider ?? 0), ...(saved?.voiceVersion === VOICE_VERSION ? (saved?.voice ?? {}) : {}) },
+    voiceVersion: VOICE_VERSION,
     driver: saved?.driver === 'me' ? 'me' : 'bot',
     caution: typeof saved?.caution === 'number' ? saved.caution : 1.45,
     listen: LISTEN.some((l) => l.value === saved?.listen) ? (saved?.listen as Listen) : 'own',
@@ -293,6 +308,62 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   holdButton(gasBtn, (on) => {
     race.gas = on;
     gasBtn.classList.toggle('on', on);
+  });
+
+  // ------------------------------------------------------ compare gliders
+  const demoBtns = [...root.querySelectorAll<HTMLButtonElement>('[data-demo]')];
+  const demoAll = $<HTMLButtonElement>('#lab-demo-all');
+  let demo: { drive: DriveVoice; timer: number; glider: number } | null = null;
+  let demoQueue: number[] = [];
+  const stopDemo = (): void => {
+    if (demo) {
+      clearInterval(demo.timer);
+      demo.drive.stop(0.3);
+    }
+    demo = null;
+    for (const b of demoBtns) b.classList.remove('on');
+  };
+  const playDemo = (glider: number): void => {
+    stopDemo();
+    const drive = engine.createDrive(glider === state.glider ? state.voice : gliderVoice(glider));
+    if (!drive) return;
+    const t0 = performance.now();
+    drive.update(demoInput(0));
+    const timer = window.setInterval(() => {
+      const t = (performance.now() - t0) / 1000;
+      if (t < DEMO_LENGTH) {
+        drive.update(demoInput(t));
+        return;
+      }
+      stopDemo();
+      const next = demoQueue.shift();
+      if (next !== undefined) playDemo(next);
+      else demoAll.textContent = 'Alle nacheinander';
+    }, 33);
+    demo = { drive, timer, glider };
+    demoBtns[glider]?.classList.add('on');
+  };
+  for (const b of demoBtns) {
+    b.addEventListener('click', () => {
+      engine.unlock();
+      demoQueue = [];
+      demoAll.textContent = 'Alle nacheinander';
+      const glider = Number(b.dataset.demo);
+      if (demo?.glider === glider) stopDemo();
+      else playDemo(glider);
+    });
+  }
+  demoAll.addEventListener('click', () => {
+    engine.unlock();
+    if (demoQueue.length > 0 || demo) {
+      demoQueue = [];
+      stopDemo();
+      demoAll.textContent = 'Alle nacheinander';
+      return;
+    }
+    demoQueue = GLIDER_VOICES.map((_, i) => i).slice(1);
+    demoAll.textContent = 'Anhalten';
+    playDemo(0);
   });
 
   // ----------------------------------------------------------- free drive
@@ -368,6 +439,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   // ------------------------------------------------------------ tune voice
   const tuneInputs = TUNE.map((t) => ({ ...t, input: $<HTMLInputElement>(`#lab-tune-${t.key}`), out: $<HTMLOutputElement>(`#lab-tune-${t.key}-v`) }));
   const wave = $<HTMLSelectElement>('#lab-wave');
+  const pulseWave = $<HTMLSelectElement>('#lab-pulse-wave');
   const showVoice = (): void => {
     for (const t of tuneInputs) {
       const v = state.voice[t.key] as number;
@@ -375,6 +447,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
       t.out.textContent = formatValue(v, t);
     }
     wave.value = state.voice.wave;
+    pulseWave.value = state.voice.pulseWave;
     gliderSel.value = String(state.glider);
     root.style.setProperty('--accent', accent());
   };
@@ -392,6 +465,10 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
   }
   wave.addEventListener('change', () => {
     state.voice.wave = wave.value as OscillatorType;
+    voiceChanged();
+  });
+  pulseWave.addEventListener('change', () => {
+    state.voice.pulseWave = pulseWave.value as OscillatorType;
     voiceChanged();
   });
   gliderSel.addEventListener('change', () => {
@@ -488,6 +565,8 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
     unsubscribe();
     race.destroy();
     free.stop();
+    demoQueue = [];
+    stopDemo();
     root.remove();
   };
 }
@@ -1044,6 +1123,7 @@ function template(): string {
   const volumes = VOLUMES.map((v) => slider(`lab-vol-${v.key}`, v.label, 0, 1, 0.05)).join('');
   const tune = TUNE.map((t) => slider(`lab-tune-${t.key}`, t.label, t.min, t.max, t.step)).join('');
   const waves = WAVES.map((w) => `<option value="${w.value}">${w.label}</option>`).join('');
+  const demos = GLIDER_VOICES.map((g, i) => `<button type="button" data-demo="${i}">${i + 1} ${g.name}<small>${g.sound}</small></button>`).join('');
   return `
   <div class="wrap">
     <header>
@@ -1085,6 +1165,15 @@ function template(): string {
     </div>
 
     <section class="band">
+      <h2>Gleiter vergleichen</h2>
+      <p class="muted">Jede Taste spielt den Antrieb eines Gleiters: kurz im Stand, Vollgas bis fast ganz oben, dann loslassen. Je schwerer der Gleiter, desto tiefer.</p>
+      <div class="fx demos">${demos}</div>
+      <div class="row" style="margin-top: 12px">
+        <button id="lab-demo-all" type="button" class="primary">Alle nacheinander</button>
+      </div>
+    </section>
+
+    <section class="band">
       <h2>Effekte einzeln</h2>
       <p class="muted">Jede Taste spielt den Ton so, wie er im Spiel kommt.</p>
       <div class="cols">${fx}</div>
@@ -1121,6 +1210,7 @@ function template(): string {
       <p class="muted">Die Regler ändern den gewählten Gleiter sofort, im Rennen und beim freien Antrieb.</p>
       <div class="tune">
         <label class="slider"><span>Wellenform</span><select id="lab-wave">${waves}</select><output></output></label>
+        <label class="slider"><span>Puls, Form</span><select id="lab-pulse-wave">${waves}</select><output></output></label>
         ${tune}
       </div>
       <div class="row" style="margin-top: 12px">

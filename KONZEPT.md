@@ -660,7 +660,24 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tipp
 Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenzthema. Der Sound ist früh eingebaut, damit er auf echten Handys getestet werden kann. Der Code liegt in `apps/client/src/audio`, getrennt vom Rest des Clients.
 
 - **Ton dort, wo der Gleiter ist:** Jedes Handy spielt die Gleiter, die gerade auf seinem Bildschirm fahren, mit ihrem Antrieb, Rutschen, Kreuzung, Abflug, Zusammenstoß, Runde und Ziel. Fährt ein Gleiter zum nächsten Handy, wandert sein Ton mit: Über 24 mm an der Bildschirmkante blenden die beiden Handys mit gleicher Leistung über (12 mm vor und 12 mm hinter der Kante). Alle Handys rechnen alle Gleiter (7.4), darum braucht das keine Nachrichten. Ein Abflug klingt auf dem Handy, wo der Gleiter die Spur verlässt, und auf dem, wo er aufschlägt. Startampel und FINISH spielen alle Handys. Die Vibration beim Rutschen und beim Abflug bleibt beim eigenen Handy. Ein Gerät ohne eigenen Ausschnitt spielt keine Gleiter. Im Solo-Modus auf einem Gerät ist nur der eigene Gleiter zu hören.
-- **Antrieb:** Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Jeder der elf Gleiter (8.8) hat eine eigene Stimme, passend zur Form: die Nadel hoch und dünn, der Hammer tief mit langsamem Puls, der Vierling wie eine Renn-Drohne. Die Stimme gehört zum Gleiter, den die Person in der Lobby wählt. Beim Wählen spielt das Handy kurz den Antrieb des Gleiters an.
+- **Antrieb:** Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Die Stimme gehört zum Gleiter, den die Person in der Lobby wählt. Beim Wählen spielt das Handy kurz den Antrieb des Gleiters an.
+- **Eine eigene Stimme pro Gleiter** (8.8), passend zu Form und Gewicht (8.9). Je schwerer, desto tiefer: bis Gewicht 100 ist der Grundton 188 Hz minus Gewicht, darüber fällt er um 1,3 Hz pro Punkt (Dreizack 42 Hz, Hammer 51 Hz). Dazu hat jeder Gleiter einen eigenen Charakter:
+
+  | Gleiter | Klang |
+  |---|---|
+  | Nadel | hoch und sauber wie eine kleine Düse |
+  | Zwilling | zwei Motoren, die gegeneinander schweben (starke Schwebung), leichtes Wummern |
+  | Sichel | weich und breit, wummert leicht |
+  | Komet | warm, mit viel Luftrauschen |
+  | Dreizack | am tiefsten, grollt und wummert |
+  | Stern | klingt wie eine Glocke (Maßstab) |
+  | Feder | zu kleiner Gang: dreht früh hoch und kreischt, oben flattert die Tonhöhe |
+  | Hammer | schwer, langsames tiefes Wummern |
+  | Zange | rattert wie loses Blech |
+  | Sense | schneidendes Pfeifen |
+  | Vierling | sirrt wie die Rotoren einer Renn-Drohne |
+
+  Dafür hat der Antrieb drei zusätzliche Schichten, die nur die Gleiter bekommen, die sie brauchen: **Wummern** (ein Sägezahn eine Oktave unter dem Grundton, gesättigt, damit ein Handylautsprecher ihn als grollende Impulse spielt, mit einem langsamen, tiefen Puls), **zu kleiner Gang** (die Drehzahl steigt schon bei wenig Tempo, eine verzerrte Kopie des Grundklangs wird mit der Drehzahl lauter, nahe der Höchstgeschwindigkeit flattert die Tonhöhe mit 13 Hz wie an einem Begrenzer) und **Rattern** (Rauschen, das der Puls als Rechteck ganz an- und ausschaltet). Ein hackender Puls (Rechteck oder Sägezahn) bleibt auch bei Tempo tief, ein weicher Puls wird mit dem Tempo flacher.
 - **Handy-Lautsprecher** spielen unter etwa 300 Hz kaum etwas. Die Tonhöhe ist darum vor allem über die Obertöne und das Pfeifen zu hören.
 - **Rutschen:** Gleiter haben keine Reifen. Statt Quietschen kreischen und schaben die Stabilisatoren, die Lautstärke folgt der Rutschanzeige. Ab 70 % kommt ein Warnpiepen, das mit der Anzeige schneller wird.
 - **Abflug („Energie-Kollaps“):** Das Schwebefeld fällt mit einem fallenden „Pwoow“ aus (zwei verstimmte Sägezähne durch einen resonanten Tiefpass), nach 0,33 s kommt der Aufprall mit tiefem Schlag und Grollen, im selben Moment wie die Funken im Bild. Danach brummt die Elektronik in drei immer kürzeren Stößen aus. Nach der Abflug-Pause ein kurzer steigender Ton, wenn der Gleiter wieder auf der Spur steht. Der tiefe Schlag läuft durch eine weiche Sättigung, damit auch ein Handylautsprecher ihn spielt. Die erste Fassung mit Funkenknistern und Zischen klang zu sehr nach Bratpfanne. Aus fünf Varianten im Klanglabor wurde diese gewählt.
@@ -672,7 +689,7 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 - **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord, danach geht der Antrieb aus.
 - **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
 - **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby neben „Verlassen“ (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
-- **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter und „Werte kopieren“. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Im Countdown heulen die Bots auf. Mit Fahrer „Ich“ heult der eigene Gleiter auf, solange man GAS hält. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
+- **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter (auch Wummern, zu kleiner Gang, Rattern und die Form des Pulses) und „Werte kopieren“. Unter „Gleiter vergleichen“ spielt jede Taste den Antrieb eines Gleiters, kurz im Stand, mit Vollgas und beim Loslassen, „Alle nacheinander“ spielt alle elf. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Im Countdown heulen die Bots auf. Mit Fahrer „Ich“ heult der eigene Gleiter auf, solange man GAS hält. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
 - **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
 
 ### 8.7 Hinweis zur Helligkeit
@@ -721,7 +738,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 Jeder Gleiter hat vier Werte:
 
-- **Gewicht** (Stern = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: Grundton ≈ 188 Hz − Gewicht. Die Stimmen aus 8.6 liegen schon fast so (höchstens 3 Hz daneben).
+- **Gewicht** (Stern = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: bis Gewicht 100 Grundton ≈ 188 Hz − Gewicht, darüber 88 Hz − 1,3 × (Gewicht − 100). Die Stimmen aus 8.6 liegen so (höchstens 2 Hz daneben).
 - **Höchstgeschwindigkeit** (`maxSpeed`), 316 bis 372 mm/s. Wirkt vor allem auf langen Strecken mit vielen Geräten.
 - **Grip** (Haftgrenze `grip`), 1236 bis 1364 mm/s². Wirkt vor allem auf kleinen, engen Strecken.
 - **Body:** Schildpunkte, 1 bis 5.

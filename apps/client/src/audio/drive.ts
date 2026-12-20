@@ -7,7 +7,13 @@
  *   body    a sine on the pitch of the core, for headphones and laptops
  *   whine   the turbine, a sine some octaves above the core, with vibrato
  *   air     band-pass noise that grows with the speed
- *   pulse   a slow tremolo on core and body, the "hover" beat
+ *   pulse   a tremolo on core, body and rumble, the "hover" beat. A square
+ *           pulse chops the sound
+ *   rumble  a saturated sub-octave for heavy gliders, so that phones play
+ *           its overtones
+ *   strain  "too low a gear": a harsh, saturated copy of the core and a
+ *           flutter of the pitch near the top
+ *   rattle  noise clicks that the pulse chops
  *
  * Phone speakers play almost nothing under 300 Hz. The pitch is clear on a
  * phone from the harmonics of the core and from the whine.
@@ -39,36 +45,54 @@ export interface GliderVoice {
   pulseDepth: number;
   /** Level of the body sine, 0 to 1. */
   body: number;
+  /** Shape of the hover pulse: a sine is a soft beat, a square chops the sound. */
+  pulseWave: OscillatorType;
+  /** Level of the rumble, 0 to 1: a saturated sub-octave under the core. */
+  rumble: number;
+  /**
+   * "Too low a gear, too fast", 0 to 1: the pitch goes up early, the core
+   * gets harsh with the revs, and near the top the pitch flutters.
+   */
+  strain: number;
+  /** Level of the rattle, 0 to 1: noise clicks that the pulse chops. */
+  rattle: number;
+  /** What the voice sounds like, for the sound lab (German). */
+  sound: string;
 }
 
 /**
  * One voice for each glider, in the order of VEHICLES in game/vehicles.ts
- * (KONZEPT.md, section 8.8). A test makes sure that the names agree.
+ * (KONZEPT.md, sections 8.6, 8.8 and 8.9). A test makes sure that the names
+ * agree. The heavier the glider, the deeper the base pitch: 188 Hz minus the
+ * weight up to a weight of 100, then 1.3 Hz less for each point above 100.
  */
 export const GLIDER_VOICES: readonly Readonly<GliderVoice>[] = [
-  // Long, thin and high, like a needle.
-  { name: 'Nadel', base: 104, range: 4.2, wave: 'square', detune: 6, q: 7, bright: 10, whine: 8, whineLevel: 0.5, air: 0.55, pulseRest: 10, pulseTop: 30, pulseDepth: 0.15, body: 0.3 },
-  // Two engines that beat against each other.
-  { name: 'Zwilling', base: 74, range: 3.4, wave: 'sawtooth', detune: 28, q: 6, bright: 8, whine: 5, whineLevel: 0.5, air: 0.45, pulseRest: 6, pulseTop: 18, pulseDepth: 0.2, body: 0.5 },
-  // Wide crescent with two engines far apart: soft and wide.
-  { name: 'Sichel', base: 70, range: 3.3, wave: 'sawtooth', detune: 20, q: 4, bright: 7, whine: 5.5, whineLevel: 0.5, air: 0.55, pulseRest: 5, pulseTop: 14, pulseDepth: 0.25, body: 0.5 },
-  // Round head and one engine in the tail: warm, with much air.
-  { name: 'Komet', base: 82, range: 3.6, wave: 'triangle', detune: 12, q: 6, bright: 9, whine: 6, whineLevel: 0.55, air: 0.65, pulseRest: 7, pulseTop: 22, pulseDepth: 0.3, body: 0.6 },
-  // Broad rear with two engines: deep and growling.
-  { name: 'Dreizack', base: 56, range: 3.2, wave: 'sawtooth', detune: 11, q: 8, bright: 5, whine: 3.5, whineLevel: 0.45, air: 0.7, pulseRest: 5, pulseTop: 16, pulseDepth: 0.3, body: 0.8 },
-  // Star with facets: a ringing tone.
-  { name: 'Stern', base: 88, range: 3.5, wave: 'triangle', detune: 18, q: 12, bright: 7, whine: 7.5, whineLevel: 0.65, air: 0.35, pulseRest: 5, pulseTop: 15, pulseDepth: 0.35, body: 0.4 },
-  // Sister of the Nadel: even lighter and higher.
-  { name: 'Feder', base: 116, range: 4.4, wave: 'square', detune: 5, q: 6, bright: 11, whine: 9, whineLevel: 0.45, air: 0.5, pulseRest: 11, pulseTop: 32, pulseDepth: 0.12, body: 0.2 },
-  // One big engine behind a wide bar: heavy, with a slow beat.
-  { name: 'Hammer', base: 62, range: 3, wave: 'sawtooth', detune: 14, q: 3, bright: 6, whine: 4.5, whineLevel: 0.4, air: 0.6, pulseRest: 4, pulseTop: 12, pulseDepth: 0.4, body: 0.7 },
-  // Pincers: a mechanical buzz.
-  { name: 'Zange', base: 78, range: 3.4, wave: 'square', detune: 22, q: 8, bright: 7, whine: 6.5, whineLevel: 0.4, air: 0.4, pulseRest: 8, pulseTop: 24, pulseDepth: 0.3, body: 0.4 },
-  // A blade on one side: a cutting whine.
-  { name: 'Sense', base: 94, range: 3.8, wave: 'sawtooth', detune: 16, q: 6, bright: 10, whine: 7, whineLevel: 0.7, air: 0.5, pulseRest: 6, pulseTop: 20, pulseDepth: 0.2, body: 0.35 },
-  // Racing drone with four pods: a fast rotor buzz.
-  { name: 'Vierling', base: 100, range: 3.6, wave: 'square', detune: 32, q: 5, bright: 9, whine: 5, whineLevel: 0.55, air: 0.45, pulseRest: 14, pulseTop: 40, pulseDepth: 0.45, body: 0.3 },
+  // Weight 82. Long, thin and high, like a needle: a clean, high jet.
+  { name: 'Nadel', sound: 'hoch und sauber wie eine kleine Düse', base: 106, range: 4.2, wave: 'square', detune: 6, q: 7, bright: 10, whine: 8, whineLevel: 0.55, air: 0.55, pulseRest: 10, pulseTop: 30, pulseDepth: 0.12, pulseWave: 'sine', body: 0.3, rumble: 0, strain: 0, rattle: 0 },
+  // Weight 115. Two engines that beat against each other.
+  { name: 'Zwilling', sound: 'zwei Motoren, die gegeneinander schweben', base: 68, range: 3.4, wave: 'sawtooth', detune: 34, q: 6, bright: 8, whine: 5, whineLevel: 0.5, air: 0.45, pulseRest: 6, pulseTop: 18, pulseDepth: 0.2, pulseWave: 'sine', body: 0.5, rumble: 0.35, strain: 0, rattle: 0 },
+  // Weight 120. Wide crescent with two engines far apart: soft and wide, with a rumble.
+  { name: 'Sichel', sound: 'weich und breit, wummert leicht', base: 62, range: 3.3, wave: 'sawtooth', detune: 20, q: 4, bright: 7, whine: 5.5, whineLevel: 0.45, air: 0.6, pulseRest: 4.5, pulseTop: 13, pulseDepth: 0.3, pulseWave: 'sine', body: 0.55, rumble: 0.5, strain: 0, rattle: 0 },
+  // Weight 104. Round head and one engine in the tail: warm, with much air.
+  { name: 'Komet', sound: 'warm, mit viel Luft', base: 83, range: 3.6, wave: 'triangle', detune: 12, q: 6, bright: 9, whine: 6, whineLevel: 0.55, air: 0.7, pulseRest: 7, pulseTop: 22, pulseDepth: 0.3, pulseWave: 'sine', body: 0.6, rumble: 0.15, strain: 0, rattle: 0 },
+  // Weight 135, the heaviest. Broad rear with two engines: the deepest, growls and rumbles.
+  { name: 'Dreizack', sound: 'am tiefsten, grollt und wummert', base: 42, range: 3.3, wave: 'sawtooth', detune: 11, q: 8, bright: 6, whine: 4.5, whineLevel: 0.45, air: 0.7, pulseRest: 3, pulseTop: 10, pulseDepth: 0.5, pulseWave: 'sine', body: 0.8, rumble: 1, strain: 0, rattle: 0 },
+  // Weight 100, the reference. Star with facets: a ringing tone.
+  { name: 'Stern', sound: 'klingt wie eine Glocke', base: 88, range: 3.5, wave: 'triangle', detune: 18, q: 12, bright: 7, whine: 7.5, whineLevel: 0.65, air: 0.35, pulseRest: 5, pulseTop: 15, pulseDepth: 0.35, pulseWave: 'sine', body: 0.4, rumble: 0, strain: 0, rattle: 0 },
+  // Weight 75, the lightest. Sister of the Nadel, but in too low a gear: spins up early and screams.
+  { name: 'Feder', sound: 'zu kleiner Gang: dreht früh hoch und kreischt', base: 113, range: 5, wave: 'square', detune: 5, q: 9, bright: 12, whine: 9, whineLevel: 0.5, air: 0.45, pulseRest: 11, pulseTop: 32, pulseDepth: 0.1, pulseWave: 'sine', body: 0.2, rumble: 0, strain: 0.9, rattle: 0 },
+  // Weight 128. One big engine behind a wide bar: heavy, with a slow, deep beat.
+  { name: 'Hammer', sound: 'schwer, langsames tiefes Wummern', base: 51, range: 3, wave: 'sawtooth', detune: 14, q: 3, bright: 7, whine: 4.5, whineLevel: 0.4, air: 0.6, pulseRest: 2.5, pulseTop: 8, pulseDepth: 0.6, pulseWave: 'sine', body: 0.7, rumble: 0.9, strain: 0, rattle: 0 },
+  // Weight 110. Pincers: a mechanical rattle, like loose sheet metal.
+  { name: 'Zange', sound: 'rattert wie loses Blech', base: 75, range: 3.4, wave: 'square', detune: 22, q: 8, bright: 7, whine: 6.5, whineLevel: 0.35, air: 0.4, pulseRest: 9, pulseTop: 28, pulseDepth: 0.7, pulseWave: 'square', body: 0.4, rumble: 0, strain: 0, rattle: 1 },
+  // Weight 92. A blade on one side: a cutting whine.
+  { name: 'Sense', sound: 'schneidendes Pfeifen', base: 96, range: 3.8, wave: 'sawtooth', detune: 16, q: 6, bright: 10, whine: 7, whineLevel: 0.75, air: 0.5, pulseRest: 6, pulseTop: 20, pulseDepth: 0.2, pulseWave: 'sine', body: 0.35, rumble: 0, strain: 0, rattle: 0 },
+  // Weight 86. Racing drone with four pods: a fast, buzzing rotor.
+  { name: 'Vierling', sound: 'sirrt wie die Rotoren einer Renn-Drohne', base: 102, range: 3.6, wave: 'square', detune: 32, q: 5, bright: 9, whine: 5, whineLevel: 0.55, air: 0.45, pulseRest: 16, pulseTop: 48, pulseDepth: 0.45, pulseWave: 'sawtooth', body: 0.3, rumble: 0, strain: 0, rattle: 0.2 },
 ];
+
+/** Version of GLIDER_VOICES. Raise it when the voices change: the sound lab then drops tuned values of the old voices. */
+export const VOICE_VERSION = 2;
 
 export function gliderVoice(i: number): GliderVoice {
   const n = GLIDER_VOICES.length;
@@ -104,12 +128,24 @@ export interface DriveTargets {
   air: number;
   pulseRate: number;
   pulseDepth: number;
+  rumbleFreq: number;
+  rumble: number;
+  /** Level of the harsh copy of the core, and how hard it is driven into the saturation. */
+  crunch: number;
+  crunchDrive: number;
+  /** Depth of the pitch flutter of the core, in Hz. */
+  flutter: number;
+  rattle: number;
+  rattleFreq: number;
 }
 
 export function driveTargets(input: DriveInput, v: GliderVoice): DriveTargets {
   const speed = clamp(input.speed, 0, 1);
   // Turbine speed: the speed, or the revving at the start lights.
-  const s = Math.max(speed, REV_TOP * clamp(input.rev ?? 0, 0, 1));
+  const turbine = Math.max(speed, REV_TOP * clamp(input.rev ?? 0, 0, 1));
+  // With strain the revs go up early, like an engine in too low a gear.
+  const strain = clamp(v.strain ?? 0, 0, 1);
+  const s = Math.pow(turbine, 1 - 0.45 * strain);
   const load = input.gas ? 1 : 0;
   const power = clamp(input.power, 0, 1);
   // Without power the turbine sinks to half its rest pitch.
@@ -117,7 +153,7 @@ export function driveTargets(input: DriveInput, v: GliderVoice): DriveTargets {
   const freq = running * (0.5 + 0.5 * power);
   const openness = 0.3 + 0.45 * load + 0.25 * s;
   const cutoff = Math.min(16000, freq * (1.5 + (v.bright - 1.5) * openness));
-  const core = power * (0.32 + 0.38 * s + 0.3 * load * (0.4 + 0.6 * s));
+  const core = power * (1 - 0.15 * strain) * (0.32 + 0.38 * s + 0.3 * load * (0.4 + 0.6 * s));
   return {
     freq,
     cutoff,
@@ -128,7 +164,15 @@ export function driveTargets(input: DriveInput, v: GliderVoice): DriveTargets {
     airFreq: 600 + 3400 * speed,
     air: v.air * speed * speed,
     pulseRate: v.pulseRest + (v.pulseTop - v.pulseRest) * s,
-    pulseDepth: clamp(v.pulseDepth * (1 - 0.5 * s), 0, 0.95),
+    // A soft pulse smooths out with the speed, less so with a rumble. A chopping pulse (square or saw) keeps on rattling.
+    pulseDepth: clamp(v.pulseDepth * (1 - (chops(v.pulseWave) ? 0.15 : 0.5 - 0.25 * clamp(v.rumble ?? 0, 0, 1)) * s), 0, 0.95),
+    rumbleFreq: freq * 0.5,
+    rumble: power * clamp(v.rumble ?? 0, 0, 1) * (0.55 + 0.45 * load) * (1 - 0.15 * s),
+    crunch: power * strain * smoothstep(0.3, 1, s) * (0.4 + 0.6 * load),
+    crunchDrive: 2 + 8 * s,
+    flutter: power * strain * smoothstep(0.75, 1, s) * (0.3 + 0.7 * load) * freq * 0.03,
+    rattle: power * clamp(v.rattle ?? 0, 0, 1) * (0.3 + 0.7 * s) * (0.5 + 0.5 * load),
+    rattleFreq: 1200 + 2400 * s,
   };
 }
 
@@ -158,6 +202,11 @@ export class DriveVoice {
   private readonly air: AudioBufferSourceNode;
   private readonly airFilter: BiquadFilterNode;
   private readonly airGain: GainNode;
+  /** Layers for the character of a glider. They start at their first use, so a plain voice costs nothing more. */
+  private rumble: { osc: OscillatorNode; gain: GainNode } | null = null;
+  private strain: { drive: GainNode; gain: GainNode; flutter: GainNode; flutterWhine: GainNode } | null = null;
+  private rattle: { filter: BiquadFilterNode; gain: GainNode } | null = null;
+  private readonly sources: AudioScheduledSourceNode[] = [];
   private readonly out: GainNode;
   private readonly last = new Map<AudioParam, number>();
   private stopped = false;
@@ -165,7 +214,7 @@ export class DriveVoice {
   constructor(
     private readonly ctx: BaseAudioContext,
     destination: AudioNode,
-    noise: AudioBuffer,
+    private readonly noise: AudioBuffer,
     private voice: GliderVoice,
   ) {
     const c = ctx;
@@ -226,6 +275,7 @@ export class DriveVoice {
     this.filter.frequency.value = start.cutoff;
     for (const node of [this.coreA, this.coreB, this.bodyOsc, this.whineOsc, this.vibrato, this.pulseLfo]) node.start(t);
     this.air.start(t, Math.random() * noise.duration);
+    this.sources.push(this.coreA, this.coreB, this.bodyOsc, this.whineOsc, this.vibrato, this.pulseLfo, this.air);
   }
 
   /** Change the glider. The oscillators keep running. */
@@ -235,6 +285,7 @@ export class DriveVoice {
     this.coreB.type = voice.wave;
     this.coreB.detune.value = voice.detune;
     this.filter.Q.value = voice.q;
+    this.pulseLfo.type = voice.pulseWave ?? 'sine';
   }
 
   update(input: DriveInput): void {
@@ -256,6 +307,100 @@ export class DriveVoice {
     this.glide(this.pulseLfo.frequency, d.pulseRate, 0.1);
     this.glide(this.pulse.gain, 1 - d.pulseDepth / 2, 0.1);
     this.glide(this.pulseAmount.gain, d.pulseDepth / 2, 0.1);
+    if (d.rumble > 0) this.rumble ??= this.makeRumble(d.rumbleFreq);
+    if (this.rumble) {
+      this.glide(this.rumble.osc.frequency, d.rumbleFreq, tc);
+      this.glide(this.rumble.gain.gain, d.rumble * 0.3, LEVEL);
+    }
+    if (d.crunch > 0 || d.flutter > 0) this.strain ??= this.makeStrain();
+    if (this.strain) {
+      this.glide(this.strain.drive.gain, d.crunchDrive, LEVEL);
+      this.glide(this.strain.gain.gain, d.crunch * 0.05, LEVEL);
+      this.glide(this.strain.flutter.gain, d.flutter, 0.08);
+      this.glide(this.strain.flutterWhine.gain, d.flutter * this.voice.whine, 0.08);
+    }
+    if (d.rattle > 0) this.rattle ??= this.makeRattle(d.rattleFreq);
+    if (this.rattle) {
+      this.glide(this.rattle.filter.frequency, d.rattleFreq, 0.1);
+      this.glide(this.rattle.gain.gain, d.rattle * 0.5, LEVEL);
+    }
+  }
+
+  /**
+   * Rumble: a saw one octave under the core, saturated. On a phone speaker,
+   * which plays nothing that low, it is a fast train of growling pulses.
+   */
+  private makeRumble(freq: number): { osc: OscillatorNode; gain: GainNode } {
+    const c = this.ctx;
+    const osc = c.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+    const drive = c.createGain();
+    drive.gain.value = 1.5;
+    const shaper = c.createWaveShaper();
+    shaper.curve = softClipCurve();
+    const filter = c.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 1100;
+    filter.Q.value = 0.7;
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    osc.connect(drive).connect(shaper).connect(filter).connect(gain).connect(this.pulse);
+    this.start(osc);
+    return { osc, gain };
+  }
+
+  /** Strain: a harsh, saturated copy of the core, and a flutter of all pitches near the top. */
+  private makeStrain(): { drive: GainNode; gain: GainNode; flutter: GainNode; flutterWhine: GainNode } {
+    const c = this.ctx;
+    const drive = c.createGain();
+    drive.gain.value = 2;
+    const shaper = c.createWaveShaper();
+    shaper.curve = softClipCurve();
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    this.filter.connect(drive).connect(shaper).connect(gain).connect(this.pulse);
+    const lfo = c.createOscillator();
+    lfo.frequency.value = 13;
+    const flutter = c.createGain();
+    flutter.gain.value = 0;
+    lfo.connect(flutter);
+    flutter.connect(this.coreA.frequency);
+    flutter.connect(this.coreB.frequency);
+    flutter.connect(this.bodyOsc.frequency);
+    const flutterWhine = c.createGain();
+    flutterWhine.gain.value = 0;
+    lfo.connect(flutterWhine).connect(this.whineOsc.frequency);
+    this.start(lfo);
+    return { drive, gain, flutter, flutterWhine };
+  }
+
+  /** Rattle: band-pass noise, which the pulse chops from fully off to fully on. */
+  private makeRattle(freq: number): { filter: BiquadFilterNode; gain: GainNode } {
+    const c = this.ctx;
+    const src = c.createBufferSource();
+    src.buffer = this.noise;
+    src.loop = true;
+    const filter = c.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = freq;
+    filter.Q.value = 1.5;
+    const gate = c.createGain();
+    gate.gain.value = 0.5;
+    const amount = c.createGain();
+    amount.gain.value = 0.5;
+    this.pulseLfo.connect(amount).connect(gate.gain);
+    const gain = c.createGain();
+    gain.gain.value = 0;
+    src.connect(filter).connect(gate).connect(gain).connect(this.out);
+    this.start(src, Math.random() * this.noise.duration);
+    return { filter, gain };
+  }
+
+  private start(node: AudioScheduledSourceNode, offset?: number): void {
+    if (node instanceof AudioBufferSourceNode) node.start(this.ctx.currentTime, offset);
+    else node.start(this.ctx.currentTime);
+    this.sources.push(node);
   }
 
   /** Fade out and free the nodes. */
@@ -266,7 +411,7 @@ export class DriveVoice {
     this.out.gain.cancelScheduledValues(t);
     this.out.gain.setTargetAtTime(0, t, fade / 3);
     const end = t + fade + 0.05;
-    for (const node of [this.coreA, this.coreB, this.bodyOsc, this.whineOsc, this.vibrato, this.pulseLfo, this.air]) node.stop(end);
+    for (const node of this.sources) node.stop(end);
     this.air.onended = () => this.out.disconnect();
   }
 
@@ -397,6 +542,20 @@ export function slipTargets(slip: number, speed: number): SlipTargets {
     hiss: 0.3 * level * moving,
   };
 }
+
+function chops(wave: OscillatorType | undefined): boolean {
+  return wave === 'square' || wave === 'sawtooth';
+}
+
+/** A soft clip curve (tanh) for the saturation of rumble and strain. */
+function softClipCurve(): Float32Array<ArrayBuffer> {
+  if (clipCurve) return clipCurve;
+  const n = 1024;
+  clipCurve = new Float32Array(n);
+  for (let i = 0; i < n; i++) clipCurve[i] = Math.tanh(((i / (n - 1)) * 2 - 1) * 3) / Math.tanh(3);
+  return clipCurve;
+}
+let clipCurve: Float32Array<ArrayBuffer> | null = null;
 
 export function smoothstep(edge0: number, edge1: number, x: number): number {
   const t = clamp((x - edge0) / (edge1 - edge0), 0, 1);
