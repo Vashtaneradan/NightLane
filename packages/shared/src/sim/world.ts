@@ -42,6 +42,8 @@ export interface CarState {
   crashS: number;
   /** Speed when the car left the track. */
   crashV: number;
+  /** Ticks of the false-start lock that are left. While it runs, the gas does nothing. */
+  lockTicksLeft: number;
 }
 
 export interface WorldState {
@@ -61,6 +63,13 @@ export interface SimContext {
    */
   readonly finishLaps: number;
 }
+
+/**
+ * Lock after a false start (KONZEPT.md, section 5, step 5): a car with gas at
+ * the first tick of a race was pressed during the countdown. Its gas does
+ * nothing for 1 s.
+ */
+export const FALSE_START_TICKS = TICK_RATE;
 
 /** Deceleration of a car after the finish, in mm/s². From full speed it stops in about 6 cm. */
 export const FINISH_BRAKE = 15000;
@@ -99,6 +108,7 @@ export function createWorld(ctx: SimContext): WorldState {
       crashTicksLeft: 0,
       crashS: 0,
       crashV: 0,
+      lockTicksLeft: 0,
     })),
   };
 }
@@ -144,7 +154,13 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
       continue;
     }
 
-    const on = gas[i] === true;
+    let on = gas[i] === true;
+    // False start: only in a race, which starts with a countdown.
+    if (state.tick === 1 && ctx.finishLaps > 0 && on) car.lockTicksLeft = FALSE_START_TICKS;
+    if (car.lockTicksLeft > 0) {
+      car.lockTicksLeft -= 1;
+      on = false;
+    }
     car.gas = on;
 
     // Motor model (KONZEPT.md, section 4.1).
