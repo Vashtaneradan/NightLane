@@ -1,0 +1,131 @@
+/**
+ * Messages between the clients and the room on the server (KONZEPT.md, section 3.6).
+ * All messages are JSON objects with a type field t.
+ */
+import type { Rotation, Template, TileRect } from '../layout/layout.ts';
+import type { PhysicsParams } from '../sim/params.ts';
+import type { WorldState } from '../sim/world.ts';
+import type { TrackDef } from '../track/track.ts';
+
+/** Ticks that the server waits for late inputs: 12 ticks = 100 ms (KONZEPT.md, section 3.4). */
+export const TOLERANCE_TICKS = 12;
+/** Inputs that are more ticks ahead of the server are moved back. */
+export const MAX_FUTURE_TICKS = 60;
+/** Time from the start command to the start of the race, in ms. */
+export const COUNTDOWN_MS = 3000;
+/** Laps of one race. */
+export const RACE_LAPS = 5;
+/** The server sends the hash of its state every this many ticks. */
+export const HASH_INTERVAL_TICKS = 30;
+/** After the first car finishes, the others have this much time, in ms. */
+export const FINISH_GRACE_MS = 20000;
+/** Longest name of a player. */
+export const MAX_NAME_LENGTH = 16;
+
+export type Phase = 'lobby' | 'race' | 'result';
+
+/** Gas on or off for one car from a tick on. */
+export interface InputChange {
+  /** Car index = lane index in the race. */
+  car: number;
+  /** The input counts from this tick on: for the step from tick to tick + 1. */
+  tick: number;
+  gas: boolean;
+  /** Number from the sending device, so it knows its own input again. */
+  seq: number;
+  /**
+   * Order number from the server. It puts two changes of one car at the same
+   * tick into the same order on all devices. Not set while the input is only
+   * predicted on the own device.
+   */
+  n?: number | undefined;
+}
+
+export interface PlayerInfo {
+  id: string;
+  name: string;
+  /** Player color index, 0 to 5. */
+  color: number;
+  connected: boolean;
+  host: boolean;
+  /** Chosen tile, or null when the device has not chosen one yet. */
+  tile: number | null;
+  /**
+   * Place of the device in the line from west to east, from 0. Devices with a
+   * chosen tile come first, the others follow in the order of the join.
+   * null when the device is not connected.
+   */
+  position: number | null;
+  rotation: Rotation;
+  widthPx: number;
+  heightPx: number;
+  mmPerPx: number;
+}
+
+export interface RaceSetup {
+  raceId: number;
+  track: TrackDef;
+  params: PhysicsParams;
+  /** Player id for each car. Car i drives on lane i. */
+  cars: string[];
+  /** Area of each device in world mm, with the player id and the size of a CSS pixel in mm. */
+  tiles: (TileRect & { player: string; mmPerPx: number })[];
+  /** Server time of tick 0, in ms. */
+  startAt: number;
+  laps: number;
+}
+
+export interface ResultRow {
+  player: string;
+  name: string;
+  color: number;
+  /** 1 = winner. 0 = did not finish. */
+  place: number;
+  /** Ticks from the start to the finish, 0 = did not finish. */
+  totalTicks: number;
+  bestLapTicks: number;
+  crashes: number;
+}
+
+export type ClientMessage =
+  | { t: 'join'; name: string; token?: string | undefined }
+  | { t: 'ping'; c: number }
+  | { t: 'tile'; tile: number | null; rotation: Rotation; widthPx: number; heightPx: number; mmPerPx: number }
+  | { t: 'template'; template: Template }
+  | { t: 'start' }
+  | { t: 'lobby' }
+  | { t: 'input'; seq: number; tick: number; gas: boolean }
+  | { t: 'resync' };
+
+export type ServerMessage =
+  | { t: 'welcome'; you: string; token: string; room: string }
+  | { t: 'pong'; c: number; s: number }
+  | {
+      t: 'lobby';
+      phase: Phase;
+      template: Template;
+      players: PlayerInfo[];
+      /** Can the host start, and if not, why. */
+      plan: { ok: boolean; reason: string };
+    }
+  | ({ t: 'race' } & RaceSetup)
+  | ({ t: 'input' } & InputChange)
+  | { t: 'hash'; tick: number; hash: string }
+  | { t: 'state'; state: WorldState; inputs: InputChange[] }
+  | { t: 'result'; raceId: number; rows: ResultRow[] }
+  | { t: 'error'; message: string };
+
+export function encode(msg: ClientMessage | ServerMessage): string {
+  return JSON.stringify(msg);
+}
+
+/** Parse a message. Returns null for text that is not an object with a type. */
+export function decode<T extends { t: string }>(text: string): T | null {
+  try {
+    const value: unknown = JSON.parse(text);
+    if (typeof value === 'object' && value !== null && typeof (value as { t?: unknown }).t === 'string') return value as T;
+  } catch {
+    // Not JSON.
+  }
+  return null;
+}

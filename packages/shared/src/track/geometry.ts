@@ -33,7 +33,7 @@ export class TrackGeometry {
   /** Pose after the last segment. On a closed track it is equal to the first pose. */
   readonly endPose: Pose;
 
-  constructor(track: TrackDef, start: Pose = { x: 0, y: 0, heading: 0 }) {
+  constructor(track: TrackDef, start: Pose = track.origin ?? { x: 0, y: 0, heading: 0 }) {
     this.track = track;
     const poses: Pose[] = [];
     const us: number[] = [];

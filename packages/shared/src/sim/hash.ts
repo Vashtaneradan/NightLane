@@ -1,10 +1,15 @@
+import { DEFAULT_PARAMS, type PhysicsParams } from './params.ts';
 import type { WorldState } from './world.ts';
 
 /**
  * 32-bit FNV-1a hash over the exact bytes of the world state.
  * Two engines with the same state give the same hash (KONZEPT.md, section 3.4).
+ *
+ * With params, the physics values are part of the hash too. Two devices with
+ * different values then give different hashes, also when their states are
+ * still equal.
  */
-export function hashWorld(state: WorldState): string {
+export function hashWorld(state: WorldState, params?: PhysicsParams): string {
   const view = new DataView(new ArrayBuffer(8));
   let h = 0x811c9dc5;
   const addNumber = (n: number): void => {
@@ -15,6 +20,9 @@ export function hashWorld(state: WorldState): string {
     }
   };
   addNumber(state.tick);
+  if (params) {
+    for (const key of PARAM_KEYS) addNumber(params[key]);
+  }
   for (const c of state.cars) {
     addNumber(c.lane);
     addNumber(c.s);
@@ -35,3 +43,6 @@ export function hashWorld(state: WorldState): string {
   }
   return h.toString(16).padStart(8, '0');
 }
+
+/** Order of the physics values in the hash. The key order of an object literal is fixed by the language. */
+const PARAM_KEYS = Object.keys(DEFAULT_PARAMS) as (keyof PhysicsParams)[];

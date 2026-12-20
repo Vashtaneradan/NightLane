@@ -25,6 +25,12 @@ export interface TrackDef {
   /** Road width in mm. */
   readonly width: number;
   readonly segments: readonly Segment[];
+  /**
+   * Start pose of the centerline in world mm, for the display only.
+   * heading in radians, 0 = +x, counterclockwise. Default: origin, heading 0.
+   * The simulation never reads it.
+   */
+  readonly origin?: { readonly x: number; readonly y: number; readonly heading: number };
 }
 
 export function straight(length: number): Segment {
