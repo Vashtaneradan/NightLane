@@ -35,8 +35,9 @@ Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. Vite leitet `/api` 
 1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
 2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“.
 3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Link teilen“.
-4. Handys hochkant und bündig nebeneinanderlegen. Jedes Handy tippt auf seine Kachel. Zeigt der große Pfeil am Rand nicht zur Oberkante der Vorlage, auf den Pfeil tippen.
-5. Der Host startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner.
+4. Handys hochkant und bündig nebeneinanderlegen (quer geht in „Eine Linie“ nicht, der Pfeil dreht auf Handys nur um 180°). Jedes Gerät tippt in der Vorschau auf seine Kachel. Zeigt der große Pfeil am Rand nicht zur Oberkante der Vorlage, auf den Pfeil tippen. Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
+5. Der Host wählt mit „Andere Strecke“ eine der Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner.
+6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
 
 Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster ist dann ein Gerät.
 
@@ -47,7 +48,9 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 | `?lag=80` | künstliche Latenz von 80 ms (Hin und Rück zusammen) mit Schwankung, um Rollback und Uhrenabgleich zu testen |
 | `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
 
-Bekannte Grenzen von M1: nur „Eine Linie“ (ein quer liegendes Handy passt dort nicht, siehe KONZEPT.md 6.2), die Strecke ist ein Oval ohne Variation, kein versetzter Start, keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Ein Spurtausch pro Runde macht alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie.
+
+Bekannte Grenzen von M1: nur „Eine Linie“ (Handys nur hochkant, siehe KONZEPT.md 6.2), im Spurtausch noch keine Zusammenstöße, keine Startampel, keine Pause bei Verbindungsabbruch (das Auto rollt aus), kein QR-Code. Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
 
 ### Deploy
 
@@ -57,12 +60,15 @@ Bekannte Grenzen von M1: nur „Eine Linie“ (ein quer liegendes Handy passt do
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
 
+`?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke). Mit B fahren Bots.
+
 `?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
 
 | Taste | Wirkung |
 |---|---|
 | 1–6 | Gas für Auto 1–6 |
 | B | Bots fahren alle Autos außer Auto 1 |
+| V | nächste Strecke (nur mit `devices`) |
 | P | Pause |
 | N | ein Tick weiter (in der Pause) |
 | Z | Zeitlupe (¼) |
