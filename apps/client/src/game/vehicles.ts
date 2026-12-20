@@ -154,6 +154,21 @@ export const VEHICLES: readonly Vehicle[] = [
   },
 ];
 
+/** Role of each glider by its properties (KONZEPT.md, section 8.9), in the order of VEHICLES. */
+export const VEHICLE_ROLES: readonly string[] = [
+  'Sprinter',
+  'Robuster Allrounder',
+  'Kurvenläufer',
+  'Langstreckler',
+  'Panzer',
+  'Maßstab',
+  'Glaskanone',
+  'Brecher',
+  'Klammer',
+  'Klinge',
+  'Drohne',
+];
+
 /** Glider number i, counted from 0. Numbers wrap around. */
 export function vehicle(i: number): Vehicle {
   const n = VEHICLES.length;
