@@ -128,7 +128,8 @@ nightlane/
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| C → S | `join` | Name, Reconnect-Token (Farbe und Fahrzeug folgen in M2 und M4) |
+| C → S | `join` | Name, Reconnect-Token, zuletzt gewählter Gleiter (Farbe folgt in M2) |
+| C → S | `vehicle` | neuer Gleiter in der Lobby (0–10) |
 | C → S | `ping` | Client-Zeit |
 | C → S | `input` | Gas an/aus, Tick, laufende Nummer des Geräts |
 | C → S | `tile` | gewählte Kachel, Lage (0°/90°/180°/270°), Maßstab in mm/px, Bildschirmgröße |
@@ -663,7 +664,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
 - **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
-- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste.
+- **Wahl in der Lobby:** unter dem eigenen Namen eine Reihe mit allen elf Gleitern als kleine Vorschau in der eigenen Farbe. Antippen wählt. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste. Das Gerät merkt sich die Wahl für den nächsten Raum.
 
 **Die elf Formen** (Draufsicht, Nase in Fahrtrichtung):
 
@@ -681,7 +682,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 | 10 | **Sense** | Asymmetrisch: schmaler Rumpf auf einer Seite, eine geschwungene Klinge auf der anderen. | Ein Scheinwerfer, zwei Antriebe (Rumpf und Klingenspitze). |
 | 11 | **Vierling** | Schmaler Mittelrumpf, an schrägen Streben vier spitze Schwebe-Gondeln. Wirkt wie eine Renn-Drohne. | Scheinwerfer an den vorderen, Antriebe an den hinteren Gondeln. |
 
-Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel schon gezeichnet. Bis zur Wahl in der Lobby (M4) fährt jede Person die Form mit der Nummer ihrer Farbe. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
+Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel gezeichnet. Der Server prüft nur die Nummer (`VEHICLE_COUNT`) und schickt jedem Gerät den Gleiter jeder Person. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
 
 **Wie die Auswahl entstanden ist:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite heißt jetzt Feder. Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
 
@@ -722,7 +723,7 @@ Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Di
 | **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
 | **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
 | **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, Fahrzeugwahl in der Lobby, PWA, Brücke, Tests auf echten Geräten | 4–6 PT |
+| **M4** | Sound, Haptik, Effekte, PWA, Brücke, Tests auf echten Geräten | 4–6 PT |
 | M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
 
 M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.

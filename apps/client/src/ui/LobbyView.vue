@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { boundsOf, MAX_NAME_LENGTH, screenDirection, TrackGeometry, type PlayerInfo } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
+import GliderPicker from './GliderPicker.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -168,6 +169,8 @@ function nextTrack(): void {
           <div class="muted">Handys hochkant nebeneinander, dann deine Kachel antippen.</div>
         </div>
       </div>
+
+      <GliderPicker v-if="me" :selected="me.vehicle" :color="playerColor(me.color)" @choose="(v) => session.chooseVehicle(v)" />
 
       <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
           <g transform="scale(1 -1)">
