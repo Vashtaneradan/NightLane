@@ -96,9 +96,21 @@ export interface LobbyPlan {
   track: TrackDef | null;
   /** Area of each device in the line, with the player id, for the preview. */
   tiles: (TileRect & { player: string })[];
+  /** Player ids of the devices without an edge link to the others, in a free layout. */
+  loose?: string[] | undefined;
   /** Chosen track and number of tracks that fit. */
   variant: number;
   variants: number;
+}
+
+/** An edge link between two devices: the two players and the edge of each screen. */
+export interface LobbyLink {
+  /** Number of the link in the room, from 1. A new link has a higher number. */
+  id: number;
+  a: string;
+  edgeA: Rotation;
+  b: string;
+  edgeB: Rotation;
 }
 
 export interface ResultRow {
@@ -127,6 +139,16 @@ export type ClientMessage =
       chromeMm?: number | undefined;
     }
   | { t: 'template'; template: Template }
+  /**
+   * Switch the connect mode on or off (KONZEPT.md, section 6.5). reset removes
+   * all edge links.
+   */
+  | { t: 'connect'; on: boolean; reset?: boolean | undefined }
+  /**
+   * A tap on the edge of the screen in the connect mode, in CSS pixels of the
+   * viewport when the device sent its size, at the server time at.
+   */
+  | { t: 'edgeTap'; edge: Rotation; x: number; y: number; at: number }
   /** Host: show the next track that fits. */
   | { t: 'track' }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
@@ -147,6 +169,10 @@ export type ServerMessage =
       t: 'lobby';
       phase: Phase;
       template: Template;
+      /** True while the players connect their devices (KONZEPT.md, section 6.5). */
+      connecting?: boolean | undefined;
+      /** Edge links between the devices, by player id. */
+      links?: LobbyLink[] | undefined;
       /** Track elements that the host switched on. */
       elements: TrackElements;
       players: PlayerInfo[];
