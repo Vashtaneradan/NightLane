@@ -30,7 +30,7 @@ import { PLAYER_COLORS } from '../../game/colors.ts';
 import { CarPresenter } from '../../game/presenter.ts';
 import { vehicle, VEHICLE_UNIT, type Vehicle } from '../../game/vehicles.ts';
 import { GLIDER_VOICES, gliderVoice, type DriveInput, type DriveVoice, type GliderVoice, type SlipVoice } from '../drive.ts';
-import type { EffectName, EffectOptions } from '../effects.ts';
+import { COLLISION_STYLES, CRASH_STYLES, STYLE_LABELS, type CollisionStyle, type CrashStyle, type EffectName, type EffectOptions } from '../effects.ts';
 import type { SoundEngine } from '../engine.ts';
 import { inCrossing, RaceSound, type RaceSoundOutput } from '../raceSound.ts';
 import { LAB_CSS } from './labStyle.ts';
@@ -84,7 +84,7 @@ const FX_GROUPS: { title: string; items: { name: EffectName | 'countdownAll'; la
   {
     title: 'Im Rennen',
     items: [
-      { name: 'crash', label: 'Abflug', hint: 'Antrieb fällt aus, Aufprall, Funken' },
+      { name: 'crash', label: 'Abflug', hint: 'gewählte Variante' },
       { name: 'collision', label: 'Zusammenstoß', hint: 'in der Kreuzung, mit Abflug' },
       { name: 'respawn', label: 'Wieder auf der Spur', hint: 'nach 1,5 s' },
       { name: 'crossing', label: 'Kreuzung', hint: 'Durchfahrt Spurtausch' },
@@ -286,6 +286,29 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
     });
   });
 
+  // -------------------------------------------------------------- variants
+  const withCrash = $<HTMLInputElement>('#lab-with-crash');
+  root.querySelectorAll<HTMLButtonElement>('[data-crash-style]').forEach((b) => {
+    b.addEventListener('click', () => {
+      engine.unlock();
+      engine.update({ crashStyle: b.dataset.crashStyle as CrashStyle });
+      engine.play('crash', { level: 0.9 });
+    });
+  });
+  root.querySelectorAll<HTMLButtonElement>('[data-collision-style]').forEach((b) => {
+    b.addEventListener('click', () => {
+      engine.unlock();
+      engine.update({ collisionStyle: b.dataset.collisionStyle as CollisionStyle });
+      engine.play('collision', { level: 0.9 });
+      if (withCrash.checked) engine.play('crash', { level: 0.9 });
+    });
+  });
+  const showStyles = (): void => {
+    const s = engine.settings;
+    root.querySelectorAll<HTMLButtonElement>('[data-crash-style]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.crashStyle === s.crashStyle)));
+    root.querySelectorAll<HTMLButtonElement>('[data-collision-style]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.collisionStyle === s.collisionStyle)));
+  };
+
   // --------------------------------------------------------------- volumes
   const enabled = $<HTMLInputElement>('#lab-enabled');
   const volumeInputs = VOLUMES.map((v) => ({ ...v, input: $<HTMLInputElement>(`#lab-vol-${v.key}`), out: $<HTMLOutputElement>(`#lab-vol-${v.key}-v`) }));
@@ -296,6 +319,7 @@ export function mountSoundLab(host: HTMLElement, engine: SoundEngine, saved?: Pa
       v.input.value = String(s[v.key]);
       v.out.textContent = `${Math.round(s[v.key] * 100)} %`;
     }
+    showStyles();
     showUnlock();
   };
   enabled.addEventListener('change', () => engine.update({ enabled: enabled.checked }));
@@ -920,6 +944,10 @@ function template(): string {
         <div class="fx">${group.items.map((it) => `<button type="button" data-fx="${it.name}" data-sound="">${it.label}<small>${it.hint}</small></button>`).join('')}</div>
       </div>`,
   ).join('');
+  const styleButton = (attr: string, style: CrashStyle | CollisionStyle): string =>
+    `<button type="button" ${attr}="${style}" aria-pressed="false" data-sound="">${STYLE_LABELS[style].label}<small>${STYLE_LABELS[style].hint}</small></button>`;
+  const crashStyles = CRASH_STYLES.map((st) => styleButton('data-crash-style', st)).join('');
+  const collisionStyles = COLLISION_STYLES.map((st) => styleButton('data-collision-style', st)).join('');
   const volumes = VOLUMES.map((v) => slider(`lab-vol-${v.key}`, v.label, 0, 1, 0.05)).join('');
   const tune = TUNE.map((t) => slider(`lab-tune-${t.key}`, t.label, t.min, t.max, t.step)).join('');
   const waves = WAVES.map((w) => `<option value="${w.value}">${w.label}</option>`).join('');
@@ -961,6 +989,22 @@ function template(): string {
         <ol class="log" id="lab-log" aria-live="polite"></ol>
       </div>
     </div>
+
+    <section class="band">
+      <h2>Abflug und Zusammenstoß: Varianten</h2>
+      <p class="muted">Jede Taste spielt die Variante und wählt sie aus. Die gewählte Variante gilt im Rennen oben und bei den Effekten unten.</p>
+      <div class="cols">
+        <div class="group">
+          <h3>Abflug</h3>
+          <div class="fx styles">${crashStyles}</div>
+        </div>
+        <div class="group">
+          <h3>Zusammenstoß in der Kreuzung</h3>
+          <div class="fx styles">${collisionStyles}</div>
+          <label class="check"><input id="lab-with-crash" type="checkbox" /> mit Abflug danach, wie im Spiel</label>
+        </div>
+      </div>
+    </section>
 
     <section class="band">
       <h2>Effekte einzeln</h2>

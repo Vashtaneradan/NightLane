@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, shallowRef } from 'vue';
+import { COLLISION_STYLES, CRASH_STYLES, STYLE_LABELS, type CollisionStyle, type CrashStyle } from '../audio/effects.ts';
 import { sound } from '../audio/engine.ts';
 import type { SoundSettings } from '../audio/settings.ts';
 
@@ -23,6 +24,16 @@ function onEnabled(e: Event): void {
   sound.update({ enabled: (e.target as HTMLInputElement).checked });
 }
 
+function onCrashStyle(e: Event): void {
+  sound.update({ crashStyle: (e.target as HTMLSelectElement).value as CrashStyle });
+  sound.play('crash', { level: 0.9 });
+}
+
+function onCollisionStyle(e: Event): void {
+  sound.update({ collisionStyle: (e.target as HTMLSelectElement).value as CollisionStyle });
+  sound.play('collision', { level: 0.9 });
+}
+
 function onVolume(key: (typeof sliders)[number]['key'], e: Event): void {
   sound.update({ [key]: Number((e.target as HTMLInputElement).value) });
 }
@@ -39,6 +50,18 @@ function onVolume(key: (typeof sliders)[number]['key'], e: Event): void {
       <span>{{ s.label }}</span>
       <input type="range" min="0" max="1" step="0.05" :value="settings[s.key]" :disabled="!settings.enabled" @input="onVolume(s.key, $event)" />
       <output>{{ Math.round(settings[s.key] * 100) }} %</output>
+    </label>
+    <label class="volume">
+      <span>Abflug</span>
+      <select :value="settings.crashStyle" :disabled="!settings.enabled" @change="onCrashStyle">
+        <option v-for="st in CRASH_STYLES" :key="st" :value="st">{{ STYLE_LABELS[st].label }}</option>
+      </select>
+    </label>
+    <label class="volume">
+      <span>Zusammenstoß</span>
+      <select :value="settings.collisionStyle" :disabled="!settings.enabled" @change="onCollisionStyle">
+        <option v-for="st in COLLISION_STYLES" :key="st" :value="st">{{ STYLE_LABELS[st].label }}</option>
+      </select>
     </label>
     <a class="muted" href="?soundlab" target="_blank" rel="noopener">Klanglabor: alle Töne zum Durchhören</a>
   </section>
@@ -64,6 +87,10 @@ function onVolume(key: (typeof sliders)[number]['key'], e: Event): void {
   gap: 6px;
 }
 .volume input {
+  width: 100%;
+}
+.volume select {
+  grid-column: 2 / 4;
   width: 100%;
 }
 .volume output {
