@@ -41,7 +41,7 @@ export interface TrackDef {
   readonly laneSwaps?: readonly { readonly from: number; readonly to: number }[];
   /**
    * Segments with another grip (KONZEPT.md, section 7.5): a banked curve has
-   * more grip, a slick spot less. The simulation reads the factor per lane
+   * more grip. The simulation reads the factor per lane
    * segment (Lane.grip).
    */
   readonly grip?: readonly GripZone[];
@@ -62,7 +62,7 @@ export interface TrackCrossing {
   readonly bridge: boolean;
 }
 
-export type GripKind = 'banked' | 'slick';
+export type GripKind = 'banked';
 
 export interface GripZone {
   readonly seg: number;
@@ -70,7 +70,7 @@ export interface GripZone {
 }
 
 /** Grip factor of each kind of zone. */
-export const GRIP_FACTOR: Readonly<Record<GripKind, number>> = { banked: 1.5, slick: 0.6 };
+export const GRIP_FACTOR: Readonly<Record<GripKind, number>> = { banked: 1.5 };
 
 export function straight(length: number): Segment {
   return { length, curvature: 0 };

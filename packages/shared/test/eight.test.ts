@@ -56,11 +56,11 @@ describe('figure eight', () => {
 
   it('is the first track when the host switches it on', () => {
     const tiles = lineLayout([0, 1, 2, 3, 4].map(phone));
-    const plan = planTrack('line', tiles, 3, 0, { banked: true, slick: true, cross: true, bridge: false });
+    const plan = planTrack('line', tiles, 3, 0, { banked: true, cross: true, bridge: false });
     expect(plan.ok && plan.track.crossing?.bridge).toBe(false);
-    const none = planTrack('line', tiles, 3, 0, { banked: true, slick: true, cross: false, bridge: false });
+    const none = planTrack('line', tiles, 3, 0, { banked: true, cross: false, bridge: false });
     expect(none.ok && none.track.crossing).toBeUndefined();
-    expect(planTrack('twoLines', twoLineLayout([0, 1].map(tablet)), 2, 0, { banked: false, slick: false, cross: false, bridge: true }).ok).toBe(true);
+    expect(planTrack('twoLines', twoLineLayout([0, 1].map(tablet)), 2, 0, { banked: false, cross: false, bridge: true }).ok).toBe(true);
   });
 
   const meet = (track: TrackDef) => {
