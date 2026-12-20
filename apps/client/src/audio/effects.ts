@@ -30,6 +30,38 @@ export type EffectName = (typeof EFFECT_NAMES)[number];
 export interface EffectOptions {
   /** Strength, 0 to 1. For crash and crossing: the speed. For slipBeep: how far over the warning level. */
   level?: number;
+  /** Variant of the crash or collision sound. Other sounds have no variants. */
+  style?: string;
+}
+
+/** Variants of the crash sound, to compare in the sound lab. The first one is the default. */
+export const CRASH_STYLES = ['heavy', 'powerDown', 'arcade', 'soft', 'sparks'] as const;
+export type CrashStyle = (typeof CRASH_STYLES)[number];
+
+/** Variants of the collision sound in a lane crossing. The first one is the default. */
+export const COLLISION_STYLES = ['clank', 'bump', 'shield', 'arc', 'zap'] as const;
+export type CollisionStyle = (typeof COLLISION_STYLES)[number];
+
+/** Names and short descriptions of the variants, for the sound lab and the debug panel. */
+export const STYLE_LABELS: Record<CrashStyle | CollisionStyle, { label: string; hint: string }> = {
+  heavy: { label: 'Schwerer Aufschlag', hint: 'Luftzug, dumpfer Schlag, Rumpf klingt, springt zweimal' },
+  powerDown: { label: 'Energie-Kollaps', hint: 'Schwebefeld fällt aus, tiefer Schlag, Elektronik brummt aus' },
+  arcade: { label: 'Arcade-Explosion', hint: 'fallendes Piu, körnige Explosion wie alte Spiele' },
+  soft: { label: 'Dezent', hint: 'gedämpfter Plumps mit hohlem Dong, für viele Abflüge' },
+  sparks: { label: 'Funken (bisher)', hint: 'Aufprall mit Knistern und Zischen' },
+  clank: { label: 'Metall-Klong', hint: 'zwei Rümpfe schlagen aneinander' },
+  bump: { label: 'Dumpfer Rempler', hint: 'gedämpfter Stoß mit kurzem Nachklappern' },
+  shield: { label: 'Schild-Prall', hint: 'Schwebefelder stoßen sich mit Bwong ab' },
+  arc: { label: 'Stromschlag', hint: 'tiefes Brzzt, kurz' },
+  zap: { label: 'Zap (bisher)', hint: 'heller Knall mit fallendem Pfeifen' },
+};
+
+export function isCrashStyle(v: unknown): v is CrashStyle {
+  return typeof v === 'string' && (CRASH_STYLES as readonly string[]).includes(v);
+}
+
+export function isCollisionStyle(v: unknown): v is CollisionStyle {
+  return typeof v === 'string' && (COLLISION_STYLES as readonly string[]).includes(v);
 }
 
 /** Bus of each sound: race effects or menu clicks. */
@@ -62,11 +94,27 @@ export interface FxTarget {
   noise: AudioBuffer;
 }
 
-type Effect = (t: FxTarget, at: number, level: number) => void;
+type Effect = (t: FxTarget, at: number, level: number, style?: string) => void;
+
+const CRASHES: Record<CrashStyle, Effect> = {
+  heavy: crashHeavy,
+  powerDown: crashPowerDown,
+  arcade: crashArcade,
+  soft: crashSoft,
+  sparks: crashSparks,
+};
+
+const COLLISIONS: Record<CollisionStyle, Effect> = {
+  clank: collisionClank,
+  bump: collisionBump,
+  shield: collisionShield,
+  arc: collisionArc,
+  zap: collisionZap,
+};
 
 const EFFECTS: Record<EffectName, Effect> = {
-  crash,
-  collision,
+  crash: (t, at, level, style) => CRASHES[isCrashStyle(style) ? style : CRASH_STYLES[0]](t, at, level),
+  collision: (t, at, level, style) => COLLISIONS[isCollisionStyle(style) ? style : COLLISION_STYLES[0]](t, at, level),
   respawn,
   crossing,
   slipBeep,
@@ -116,13 +164,116 @@ const EFFECTS: Record<EffectName, Effect> = {
 
 export function playEffect(target: FxTarget, name: EffectName, options: EffectOptions = {}, at = target.ctx.currentTime): void {
   const level = Math.min(1, Math.max(0, options.level ?? 1));
-  EFFECTS[name](target, at, level);
+  EFFECTS[name](target, at, level, options.style);
 }
 
 // ------------------------------------------------------------------- effects
 
-/** Crash: the drive cuts out, the glider hits the ground, sparks fly (KONZEPT.md, section 8.3). */
-function crash(t: FxTarget, at: number, level: number): void {
+// Crash (KONZEPT.md, section 8.3): the glider leaves the track, and after
+// IMPACT_DELAY it hits the ground. Each variant has the impact at this time.
+
+/** Heavy impact: air rushes past, a deep boom with a dull crunch, the hull rings low, two bounces. */
+function crashHeavy(t: FxTarget, at: number, level: number): void {
+  const strength = 0.55 + 0.45 * level;
+  const hit = at + IMPACT_DELAY;
+  // Flight: air rushes past and the drive falls away.
+  const air = noiseSource(t, at, IMPACT_DELAY + 0.05);
+  const bp = filter(t, 'bandpass', 900, 1.2);
+  bp.frequency.setValueAtTime(900, at);
+  bp.frequency.exponentialRampToValueAtTime(350, hit);
+  const g = t.ctx.createGain();
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.exponentialRampToValueAtTime(0.3 * strength, at + 0.2);
+  g.gain.linearRampToValueAtTime(0, hit + 0.02);
+  air.connect(bp).connect(g).connect(t.out);
+  tone(t, at, 'sawtooth', 320, { to: 90, peak: 0.16 * strength, attack: 0.01, decay: IMPACT_DELAY, out: filter(t, 'lowpass', 900, 0.8) });
+  // Impact: a deep boom and a dull crunch.
+  tone(t, hit, 'sine', 110, { to: 32, peak: 0.6 * strength, attack: 0.003, decay: 0.4, out: saturate(t) });
+  noiseHit(t, hit, { type: 'lowpass', freq: 2000, freqTo: 150, peak: 0.6 * strength, decay: 0.3 });
+  // Hull: low partials that do not fit one pitch.
+  const lp = filter(t, 'lowpass', 2200, 0.7);
+  for (const [f, decay, peak] of [
+    [176, 0.55, 0.22],
+    [403, 0.4, 0.18],
+    [671, 0.28, 0.12],
+    [1013, 0.18, 0.07],
+  ] as const) {
+    tone(t, hit, 'sine', f * (0.98 + Math.random() * 0.04), { peak: peak * strength, attack: 0.002, decay, out: lp });
+  }
+  // Two bounces, each weaker.
+  for (const [dt, k] of [
+    [0.17, 0.45],
+    [0.3, 0.22],
+  ] as const) {
+    tone(t, hit + dt, 'sine', 95, { to: 38, peak: 0.6 * k * strength, attack: 0.003, decay: 0.18, out: saturate(t) });
+    noiseHit(t, hit + dt, { type: 'lowpass', freq: 900, freqTo: 150, peak: 0.5 * k * strength, decay: 0.12 });
+  }
+}
+
+/** Power-down: the hover field fails with a falling "pwoow", a deep boom, then the electronics die with a low buzz. */
+function crashPowerDown(t: FxTarget, at: number, level: number): void {
+  const strength = 0.55 + 0.45 * level;
+  const hit = at + IMPACT_DELAY;
+  // The field fails: two detuned saw waves fall through a resonant low-pass filter.
+  const lp = filter(t, 'lowpass', 2400, 7);
+  lp.frequency.setValueAtTime(2400, at);
+  lp.frequency.exponentialRampToValueAtTime(160, hit + 0.25);
+  lp.connect(envelope(t, at, 0.22 * strength, 0.01, IMPACT_DELAY - 0.05, 0.35)).connect(t.out);
+  for (const detune of [-14, 14]) {
+    const osc = t.ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.detune.value = detune;
+    osc.frequency.setValueAtTime(240, at);
+    osc.frequency.exponentialRampToValueAtTime(38, hit + 0.3);
+    osc.connect(lp);
+    osc.start(at);
+    osc.stop(hit + 0.4);
+  }
+  // Impact: a deep boom with a low rumble.
+  tone(t, hit, 'sine', 75, { to: 26, peak: 0.55 * strength, attack: 0.004, decay: 0.6, out: saturate(t) });
+  noiseHit(t, hit, { type: 'lowpass', freq: 900, freqTo: 70, peak: 0.45 * strength, attack: 0.004, decay: 0.55 });
+  // The electronics die: low buzz bursts, each shorter and weaker.
+  const buzz = filter(t, 'lowpass', 700, 1);
+  for (const [dt, length, k] of [
+    [0.12, 0.09, 1],
+    [0.27, 0.06, 0.6],
+    [0.38, 0.035, 0.35],
+  ] as const) {
+    tone(t, hit + dt, 'square', 58, { peak: 0.16 * k * strength, attack: 0.004, hold: length, decay: 0.03, out: buzz });
+    tone(t, hit + dt, 'sawtooth', 117, { peak: 0.08 * k * strength, attack: 0.004, hold: length, decay: 0.03, out: buzz });
+  }
+}
+
+/** Arcade explosion: a falling "pew", then a grainy boom like in old video games. */
+function crashArcade(t: FxTarget, at: number, level: number): void {
+  const strength = 0.55 + 0.45 * level;
+  const hit = at + IMPACT_DELAY;
+  tone(t, at, 'square', 880, { to: 110, peak: 0.14 * strength, attack: 0.005, decay: IMPACT_DELAY - 0.01, out: filter(t, 'lowpass', 3000, 0.7) });
+  // Grainy noise through a closing low-pass filter.
+  const src = t.ctx.createBufferSource();
+  src.buffer = coarseNoise(t.ctx);
+  src.start(hit, Math.random(), 1);
+  const lp = filter(t, 'lowpass', 4000, 0.9);
+  lp.frequency.setValueAtTime(4000, hit);
+  lp.frequency.exponentialRampToValueAtTime(120, hit + 0.9);
+  src.connect(lp).connect(envelope(t, hit, 0.3 * strength, 0.003, 0.05, 0.85)).connect(t.out);
+  tone(t, hit, 'square', 150, { to: 35, peak: 0.15 * strength, attack: 0.003, decay: 0.5, out: filter(t, 'lowpass', 600, 0.7) });
+  tone(t, hit, 'sine', 90, { to: 30, peak: 0.4 * strength, attack: 0.003, decay: 0.35 });
+}
+
+/** Soft: the hum falls, a muffled thud and a low, hollow "dong". Good when crashes come often. */
+function crashSoft(t: FxTarget, at: number, level: number): void {
+  const strength = 0.55 + 0.45 * level;
+  const hit = at + IMPACT_DELAY;
+  tone(t, at, 'sine', 420, { to: 110, peak: 0.16 * strength, attack: 0.01, decay: IMPACT_DELAY });
+  tone(t, hit, 'sine', 120, { to: 45, peak: 0.5 * strength, attack: 0.004, decay: 0.22, out: saturate(t) });
+  noiseHit(t, hit, { type: 'lowpass', freq: 900, freqTo: 150, peak: 0.4 * strength, attack: 0.003, decay: 0.12 });
+  tone(t, hit, 'sine', 196, { peak: 0.32 * strength, attack: 0.004, decay: 0.7 });
+  tone(t, hit, 'sine', 196 * 2.32, { peak: 0.14 * strength, attack: 0.003, decay: 0.35 });
+}
+
+/** The first crash sound: the drive cuts out, the glider hits the ground, sparks crackle and sizzle. */
+function crashSparks(t: FxTarget, at: number, level: number): void {
   const strength = 0.55 + 0.45 * level;
   // Power cut: a falling whoop.
   const cut = filter(t, 'lowpass', 1600, 1);
@@ -156,8 +307,93 @@ function crash(t: FxTarget, at: number, level: number): void {
   noiseHit(t, hit, { type: 'highpass', freq: 5000, peak: 0.12 * strength, attack: 0.01, decay: 0.6 });
 }
 
-/** Two gliders touch in a lane crossing: a short bright zap before the crash (KONZEPT.md, section 8.3). */
-function collision(t: FxTarget, at: number, level: number): void {
+// Collision: two gliders touch in a lane crossing (KONZEPT.md, section 8.3).
+// The crash sound of the own glider comes at the same time.
+
+/** Metal clank: two hulls strike each other. */
+function collisionClank(t: FxTarget, at: number, level: number): void {
+  const strength = 0.6 + 0.4 * level;
+  noiseHit(t, at, { type: 'bandpass', freq: 1800, q: 0.8, peak: 0.35 * strength, attack: 0.001, decay: 0.025 });
+  tone(t, at, 'sine', 160, { to: 90, peak: 0.4 * strength, attack: 0.002, decay: 0.08, out: saturate(t) });
+  const lp = filter(t, 'lowpass', 3500, 0.7);
+  for (const [f, decay, peak] of [
+    [347, 0.28, 0.25],
+    [812, 0.2, 0.16],
+    [1306, 0.13, 0.11],
+    [1979, 0.08, 0.06],
+  ] as const) {
+    tone(t, at, 'sine', f * (0.98 + Math.random() * 0.04), { peak: peak * strength, attack: 0.001, decay, out: lp });
+  }
+}
+
+/** Dull bump: a muffled knock with a short rattle. */
+function collisionBump(t: FxTarget, at: number, level: number): void {
+  const strength = 0.6 + 0.4 * level;
+  tone(t, at, 'sine', 100, { to: 55, peak: 0.45 * strength, attack: 0.002, decay: 0.12, out: saturate(t) });
+  noiseHit(t, at, { type: 'lowpass', freq: 1600, freqTo: 300, peak: 0.55 * strength, attack: 0.001, decay: 0.07 });
+  // A short wooden knock in the middle range, so a phone speaker plays the bump too.
+  tone(t, at, 'triangle', 380, { to: 240, peak: 0.45 * strength, attack: 0.002, decay: 0.11 });
+  tone(t, at, 'sine', 620, { to: 480, peak: 0.12 * strength, attack: 0.001, decay: 0.04 });
+  tone(t, at + 0.06, 'sine', 85, { to: 50, peak: 0.3 * strength, attack: 0.002, decay: 0.08, out: saturate(t) });
+  noiseHit(t, at + 0.06, { type: 'lowpass', freq: 1200, peak: 0.25 * strength, attack: 0.001, decay: 0.05 });
+}
+
+/** Shield bounce: the hover fields touch and push apart with a short, wobbling "bwong". */
+function collisionShield(t: FxTarget, at: number, level: number): void {
+  const strength = 0.6 + 0.4 * level;
+  const end = at + 0.4;
+  const osc = t.ctx.createOscillator();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(260, at);
+  osc.frequency.exponentialRampToValueAtTime(520, at + 0.04);
+  osc.frequency.exponentialRampToValueAtTime(300, end);
+  const wobble = t.ctx.createOscillator();
+  wobble.frequency.value = 34;
+  const depth = t.ctx.createGain();
+  depth.gain.value = 60;
+  wobble.connect(depth).connect(osc.frequency);
+  osc.connect(envelope(t, at, 0.28 * strength, 0.004, 0, 0.36)).connect(t.out);
+  for (const node of [osc, wobble]) {
+    node.start(at);
+    node.stop(end + 0.02);
+  }
+  tone(t, at, 'triangle', 520, { to: 600, peak: 0.08 * strength, attack: 0.004, decay: 0.2 });
+  tone(t, at, 'sine', 120, { to: 60, peak: 0.35 * strength, attack: 0.002, decay: 0.07, out: saturate(t) });
+}
+
+/** Electric arc: the hover fields short out with a low, chopped "brzzt". */
+function collisionArc(t: FxTarget, at: number, level: number): void {
+  const strength = 0.6 + 0.4 * level;
+  const end = at + 0.2;
+  const bp = filter(t, 'bandpass', 900, 1.5);
+  const gate = t.ctx.createGain();
+  gate.gain.value = 0.5;
+  const chop = t.ctx.createOscillator();
+  chop.type = 'square';
+  chop.frequency.value = 32;
+  const chopDepth = t.ctx.createGain();
+  chopDepth.gain.value = 0.5;
+  chop.connect(chopDepth).connect(gate.gain);
+  bp.connect(gate).connect(envelope(t, at, 0.65 * strength, 0.003, 0.1, 0.08)).connect(t.out);
+  for (const [type, f] of [
+    ['sawtooth', 70],
+    ['square', 141],
+  ] as const) {
+    const osc = t.ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(f, at);
+    osc.frequency.exponentialRampToValueAtTime(f * 0.78, end);
+    osc.connect(bp);
+    osc.start(at);
+    osc.stop(end + 0.02);
+  }
+  chop.start(at);
+  chop.stop(end + 0.02);
+  noiseHit(t, at, { type: 'lowpass', freq: 2500, peak: 0.25 * strength, attack: 0.001, decay: 0.015 });
+}
+
+/** The first collision sound: a short bright zap. */
+function collisionZap(t: FxTarget, at: number, level: number): void {
   const strength = 0.6 + 0.4 * level;
   noiseHit(t, at, { type: 'highpass', freq: 2000, peak: 0.5 * strength, attack: 0.001, decay: 0.08 });
   tone(t, at, 'sine', 2400, { to: 300, peak: 0.3 * strength, attack: 0.002, decay: 0.12 });
@@ -321,6 +557,44 @@ function envelope(t: FxTarget, at: number, peak: number, attack: number, hold: n
   g.gain.exponentialRampToValueAtTime(0.0001, at + attack + hold + decay);
   g.gain.setValueAtTime(0, at + attack + hold + decay + 0.005);
   return g;
+}
+
+const SATURATION = (() => {
+  const curve = new Float32Array(1025);
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / 512 - 1) * 3;
+    curve[i] = (0.8 * Math.tanh(x)) / Math.tanh(3);
+  }
+  return curve;
+})();
+
+/**
+ * Soft clipping for deep booms. It adds overtones, so a phone speaker, which
+ * cannot play the low fundamental, still plays the boom.
+ */
+function saturate(t: FxTarget): WaveShaperNode {
+  const shaper = t.ctx.createWaveShaper();
+  shaper.curve = SATURATION;
+  shaper.oversample = '2x';
+  return shaper;
+}
+
+const coarse = new WeakMap<BaseAudioContext, AudioBuffer>();
+
+/** Two seconds of noise that holds each value for a few samples, like the noise of an old sound chip. */
+function coarseNoise(ctx: BaseAudioContext): AudioBuffer {
+  let buffer = coarse.get(ctx);
+  if (buffer) return buffer;
+  buffer = ctx.createBuffer(1, Math.round(ctx.sampleRate * 2), ctx.sampleRate);
+  const data = buffer.getChannelData(0);
+  const hold = Math.max(1, Math.round(ctx.sampleRate / 3000));
+  let v = 0;
+  for (let i = 0; i < data.length; i++) {
+    if (i % hold === 0) v = Math.random() * 2 - 1;
+    data[i] = v;
+  }
+  coarse.set(ctx, buffer);
+  return buffer;
 }
 
 /** Two seconds of white noise, used by all noise sounds. */

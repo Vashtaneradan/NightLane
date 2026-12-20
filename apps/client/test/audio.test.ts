@@ -10,7 +10,7 @@ import {
   type SimEvent,
 } from '@nightlane/shared';
 import { driveTargets, GLIDER_VOICES, gliderVoice, slipTargets, type DriveInput } from '../src/audio/drive.ts';
-import { EFFECT_BUS, EFFECT_NAMES, type EffectName } from '../src/audio/effects.ts';
+import { COLLISION_STYLES, CRASH_STYLES, EFFECT_BUS, EFFECT_NAMES, STYLE_LABELS, type EffectName } from '../src/audio/effects.ts';
 import { VEHICLES } from '../src/game/vehicles.ts';
 import { finishPlace, inCrossing, RaceSound, SLIP_BEEP, type RaceSoundOutput } from '../src/audio/raceSound.ts';
 import { DEFAULT_SOUND, parseSoundSettings } from '../src/audio/settings.ts';
@@ -59,7 +59,28 @@ describe('sound settings', () => {
 
   it('keeps stored values and clamps the volumes to 0 to 1', () => {
     const s = parseSoundSettings(JSON.stringify({ enabled: false, master: 1.7, drive: -2, effects: 0.3, ui: 'loud' }));
-    expect(s).toEqual({ enabled: false, master: 1, drive: 0, effects: 0.3, ui: DEFAULT_SOUND.ui });
+    expect(s).toEqual({ ...DEFAULT_SOUND, enabled: false, master: 1, drive: 0, effects: 0.3 });
+  });
+
+  it('keeps a known crash and collision variant and ignores an unknown one', () => {
+    expect(parseSoundSettings(JSON.stringify({ crashStyle: 'arcade', collisionStyle: 'shield' }))).toMatchObject({ crashStyle: 'arcade', collisionStyle: 'shield' });
+    expect(parseSoundSettings(JSON.stringify({ crashStyle: 'boom', collisionStyle: 3 }))).toMatchObject({
+      crashStyle: DEFAULT_SOUND.crashStyle,
+      collisionStyle: DEFAULT_SOUND.collisionStyle,
+    });
+  });
+});
+
+describe('crash and collision variants', () => {
+  it('uses the first variant as the default', () => {
+    expect(DEFAULT_SOUND.crashStyle).toBe(CRASH_STYLES[0]);
+    expect(DEFAULT_SOUND.collisionStyle).toBe(COLLISION_STYLES[0]);
+  });
+
+  it('has a unique name and a label for each variant', () => {
+    const all = [...CRASH_STYLES, ...COLLISION_STYLES];
+    expect(new Set(all).size).toBe(all.length);
+    for (const style of all) expect(STYLE_LABELS[style].label.length).toBeGreaterThan(0);
   });
 });
 
