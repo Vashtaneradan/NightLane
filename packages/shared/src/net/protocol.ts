@@ -106,6 +106,8 @@ export type ClientMessage =
   | { t: 'template'; template: Template }
   /** Host: show the next track that fits. */
   | { t: 'track' }
+  /** New name of this player, in the lobby. */
+  | { t: 'name'; name: string }
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }

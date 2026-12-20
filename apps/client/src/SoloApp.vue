@@ -21,6 +21,7 @@ import { clearParams, loadParams, saveParams } from './ui/params.ts';
  *   ?debug     debug mode with one car
  *   ?debug=N   debug mode with N cars (1 to 6), gas with the keys 1 to N
  *   ?scale=mm  track in real size (0.16 mm per CSS pixel), the camera follows car 1
+ *   ?gleiter=7,8,9  gliders for car 1, 2, 3 … by their number in KONZEPT.md, section 8.8
  *   ?devices=N virtual line of N phones (2 to 6) with the track of the multiplayer mode.
  *              Also sets N cars when ?debug has no number. More options:
  *              &px=390x844 viewport of each phone in CSS pixels (portrait)
@@ -37,6 +38,10 @@ const carCount = Math.min(
   Math.max(1, debug && Number.isFinite(requested) ? requested : deviceCount > 1 ? deviceCount : 1),
 );
 const variant = Math.max(0, Number.parseInt(query.get('variant') ?? '0', 10) || 0);
+const vehicles = (query.get('gleiter') ?? '')
+  .split(',')
+  .map((n) => Number.parseInt(n, 10) - 1)
+  .filter((n) => Number.isInteger(n) && n >= 0);
 
 /** Track and tiles of the virtual device line, or the reason why no track fits. */
 function virtualLine(): { track: TrackDef; tiles: TileRect[]; label: string } | { error: string } | null {
@@ -101,6 +106,7 @@ onMounted(async () => {
     params: params.value,
     track: line?.track,
     devices: line?.tiles,
+    vehicles: vehicles.length > 0 ? vehicles : undefined,
   });
   game.onHud = (state) => {
     hud.value = state;

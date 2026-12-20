@@ -2,6 +2,7 @@ import { reactive } from 'vue';
 import {
   ClockSync,
   DEFAULT_MM_PER_PX,
+  MAX_NAME_LENGTH,
   type ClientMessage,
   type RaceSetup,
   type Rotation,
@@ -68,7 +69,7 @@ export class Session {
 
   constructor(
     code: string,
-    private readonly name: string,
+    private name: string,
     lagMs = 0,
   ) {
     this.state = reactive<SessionState>({
@@ -135,16 +136,13 @@ export class Session {
     this.sendTile();
   }
 
-  /**
-   * Turn the arrow "this side points up" (KONZEPT.md, section 6.2).
-   * A phone must lie in portrait in "Eine Linie": in landscape it is too low
-   * for two roads. So on a phone the arrow only switches between the two
-   * portrait directions. Tablets and computers can use all four directions.
-   */
-  rotate(): void {
-    const step = isPhone() ? 2 : 1;
-    this.state.rotation = ((this.fixRotation(this.state.rotation) + step) % 4) as Rotation;
-    this.sendTile();
+  /** Change the own name in the lobby. The name is saved for the next room too. */
+  rename(name: string): void {
+    const clean = name.trim().slice(0, MAX_NAME_LENGTH);
+    if (!clean || clean === this.name) return;
+    this.name = clean;
+    storage.set(NAME_KEY, clean);
+    this.send({ t: 'name', name: clean });
   }
 
   /** On a phone, the rotation that keeps the phone in portrait, nearest to r. */
@@ -166,7 +164,9 @@ export class Session {
   }
 
   private sendTile(): void {
-    this.state.rotation = this.fixRotation(this.state.rotation);
+    // The arrow "this side points up" is not in the lobby for now (KONZEPT.md, section 6.2):
+    // each device lies upright, with its top edge to the top of the template.
+    this.state.rotation = this.fixRotation(0);
     this.angleAtChoice = orientationAngle();
     this.sentSize = { w: window.innerWidth, h: window.innerHeight };
     this.send({

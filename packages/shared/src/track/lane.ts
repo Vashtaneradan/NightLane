@@ -30,6 +30,8 @@ export interface Lane {
   readonly segOffset: readonly number[];
   /** Lane crossing zones in centerline mm. Empty when the track has none. */
   readonly swaps: readonly SwapZone[];
+  /** Centerline distance where each segment starts, in mm. */
+  readonly centerStart: readonly number[];
 }
 
 export interface SwapZone {
@@ -69,6 +71,7 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
   const curvature: number[] = [];
   const tightness: number[] = [];
   const segOffset: number[] = [];
+  const centerStart: number[] = [];
   const swaps = swapZones(track);
   let s = 0;
   let u = 0;
@@ -95,6 +98,7 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
       throw new Error(`Lane offset ${mean} mm is outside the radius of a curve on track ${track.id}`);
     }
     segStart.push(s);
+    centerStart.push(u);
     segOffset.push(mean);
     const length = seg.length * factor;
     segLength.push(length);
@@ -103,7 +107,7 @@ export function buildLane(track: TrackDef, index: number, offset: number): Lane 
     s += length;
     u += seg.length;
   });
-  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, swaps };
+  return { index, offset, segStart, segLength, curvature, tightness, length: s, segOffset, swaps, centerStart };
 }
 
 /**

@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 20.12.2026 (überarbeitet: sechs Fahrzeugformen, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
+> Stand: 20.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, keine Lücken zwischen den Geräten, Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -208,7 +208,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
   - Warum nicht die Acht? Sie gleicht auch exakt aus, braucht aber eine Kreuzung mit 60–90° und Platz für zwei schräge Fahrbahnen. In „Eine Linie“ (Höhe oft nur 100–120 mm) passt das kaum, und die Serpentinen-Varianten gingen verloren. Zwei Kreuzungen auf Geraden passen in jede Form.
   - Die Kreuzungen liegen auf zwei Geraden mit 180° Drehung dazwischen, jeweils in deren Mitte, nie im ersten Stück nach dem Start. Eine Kreuzung ist 2,5-mal so lang wie der seitliche Weg der äußersten Spur (mindestens 24 mm), so schneiden sich die Spuren in der Mitte mit etwa 30° zu einem klaren X. Sind die Geraden zu kurz, nimmt der Generator kleinere Kurven (bis zum Mindestradius).
   - In der Kreuzung wechselt die Spur mit einer weichen S-Kurve (smoothstep) zur anderen Seite. Für die Simulation zählt pro Abschnitt der mittlere Abstand der Spur, berechnet nur mit `+ − * /`.
-  - Zusammenstöße in den Kreuzungen gibt es noch nicht, die Autos fahren durcheinander hindurch. Sie sind dort erlaubt und kommen mit der Kreuzung (M3).
+  - **Zusammenstoß in den Kreuzungen (seit M1-Test):** Berühren sich zwei Autos in derselben Kreuzung (Abstand entlang der Mittellinie unter 10 mm und seitlich unter 5 mm, also Autogröße 10 × 5 mm), fliegen beide raus. Die Simulation prüft das nach jedem Tick für alle Paare, nur mit `+ − * /`, erst alle Paare finden, dann alle Abflüge setzen. So ist das Ergebnis auf allen Geräten gleich. Beide Autos kommen direkt hinter der Kreuzung zurück, damit ein stehendes Auto nicht in der Kreuzung bleibt. Die Fahrhilfe wächst bei einem Zusammenstoß nicht. Fahren zwei Autos gleich schnell, treffen sie sich nicht: Die Kurven vor der Kreuzung versetzen benachbarte Spuren um mindestens rund 19 mm. Nur wer genau gleichzeitig in die Kreuzung fährt, kracht.
 
 ```
    Startbereich (Draufsicht, Fahrtrichtung →)
@@ -296,12 +296,13 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
+   **Zurückgestellt (M1-Test):** Der Pfeil hat im Test nicht zuverlässig funktioniert und kostete Platz in der Lobby. Er ist vorerst entfernt. Jedes Gerät liegt aufrecht, mit seiner Oberkante zur Oberkante der Vorlage. Der Pfeil kommt später wieder (M2 oder M3), zusammen mit einem Test auf echten Geräten. Der Code für die Drehung bleibt.
 5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
 Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
 
-**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180°. Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen erst mit „Zwei Linien“ (M3) zurück, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann.
+**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180° (der Pfeil ist zurzeit zurückgestellt, siehe Schritt 4). Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen erst mit „Zwei Linien“ (M3) zurück, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann.
 
 | Spieler | Straßenbreite | kleinste Bildhöhe (einfaches Oval) | bei 0,16 mm/px |
 |---|---|---|---|
@@ -554,7 +555,7 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Steilkurve | höhere Haftgrenze | gering | M3 |
 | Rutschige Stelle | niedrigere Haftgrenze | gering | M3 |
 | Brücke | Kreuzung ohne Zusammenstoß | mittel | M4 |
-| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich | mittel | M1 (ohne Zusammenstoß), Zusammenstoß M3 |
+| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | M1 |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | später |
 
 ---
@@ -589,7 +590,7 @@ Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber ei
 | **Hintergrund** | Häuserblocks als flache, dunkle Rechtecke in zwei bis drei Blau-Grau-Tönen, Parks als etwas grünere Flächen. Keine Texturen, keine Fensterdetails, nur hier und da ein einzelner warmer Lichtpunkt. Alles in Welt-mm, also nahtlos über alle Displays. Der Generator füllt die Fläche neben der Strecke automatisch mit Blocks. |
 | **Fahrbahn** | Eine einheitlich dunkle Fläche, etwas heller als die Blocks. Spuren durch feine, gestrichelte Linien getrennt, Ränder als dünne helle Linie. |
 | **Kurven** | Am Außenrand enger Kurven eine Reihe kleiner Punkte, die kurz aufleuchten, wenn ein Scheinwerfer darüberstreicht. |
-| **Fahrzeuge** | Sechs verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
+| **Fahrzeuge** | Elf verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
 | **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
 | **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
 | **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
@@ -612,8 +613,14 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 - Runde (z. B. „3/5“) und Platz.
 - **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird.
 - Kurz eingeblendete Rundenzeit nach jeder Runde, grün bei neuer Bestzeit.
+- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, oben links ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die eigene Spur leuchtet in der Spielerfarbe.
+- **Im Ziel** steht nur klein oben links statt „Runde 5/5“, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt.
 
 ### 8.5 Menüs und Lobby (Vue)
+
+**Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
+
+In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tippen, Enter. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
@@ -642,49 +649,40 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 Ein dunkles Design spart auf OLED-Displays Akku. Gleichzeitig muss die Strecke auch bei Tageslicht gut sichtbar sein. Darum: Fahrbahn und Bordsteine nicht zu dunkel, Autos und Lichtspuren mit hohem Kontrast, und in der Lobby der Hinweis, die Displayhelligkeit hochzudrehen.
 
 
-### 8.8 Fahrzeuge: sechs Gleiter
+### 8.8 Fahrzeuge: elf Gleiter
 
-Statt eines einzigen Autos gibt es **bis zu sechs verschiedene Fahrzeuge**. Es sind keine klassischen Autos, sondern flache **Gleiter**, die knapp über der Straße schweben. Das passt zur Nachtstadt und zu den Lichtspuren.
+Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also mehr Formen als Spieler. Es sind keine klassischen Autos, sondern flache **Gleiter**, die knapp über der Straße schweben. Das passt zur Nachtstadt und zu den Lichtspuren.
 
 **Inspiration und Abgrenzung:** Die Stimmung erinnert an Rennszenen aus Science-Fiction-Filmen: schnelle, schwebende Renner mit leuchtendem Antrieb. NightLane übernimmt nur dieses Genre-Gefühl. Alle Formen sind eigene Entwürfe. Es werden keine Fahrzeuge aus Filmen oder Spielen nachgebildet, und es gibt keine Namen aus Filmen.
 
 **Gemeinsame Regeln:**
 
 - **Gleiche Physik für alle.** Die Form ist reine Optik. Alle Fahrzeuge fahren, rutschen und fliegen gleich. So bleibt das Rennen fair.
-- **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen.
-- **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), ein dunkleres Cockpit, keine Texturen.
-- **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen in der Spielerfarbe. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt.
+- **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
+- **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
+- **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
 - **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
-- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit ihrer Beitrittsnummer.
+- **Wahl in der Lobby:** neben Name und Farbe. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste.
 
-**Die sechs Formen:**
+**Die elf Formen** (Draufsicht, Nase in Fahrtrichtung):
 
-| Nr. | Name | Form |
-|---|---|---|
-| 1 | **Pfeil** | Schmales Dreieck mit spitzer Nase, ein Antrieb in der Mitte. Der Allrounder. |
-| 2 | **Rochen** | Breiter, flacher Flügel mit runden Kanten, Cockpit vorne in der Mitte. Wirkt ruhig und schwer. |
-| 3 | **Zwilling** | Zwei schmale Rümpfe nebeneinander, in der Mitte durch einen Steg mit dem Cockpit verbunden. Zwei Antriebe. |
-| 4 | **Nadel** | Langer, sehr schmaler Körper mit zwei kleinen Finnen hinten. Langer Antriebsstreifen. |
-| 5 | **Ring** | Cockpit in einem offenen Ring, der vorne und hinten leuchtet. Die ungewöhnlichste Form. |
-| 6 | **Keil** | Kantiger, breiter Keil, hinten gerade abgeschnitten, zwei breite Antriebe. Wirkt kräftig. |
+| Nr. | Name | Form | Licht |
+|---|---|---|---|
+| 1 | **Nadel** | Langer, spitzer Dorn mit zwei gepfeilten Deltaflossen hinten. | Ein Scheinwerfer an der Spitze, langer Antriebsstreifen auf dem Rücken. |
+| 2 | **Zwilling** | Zwei schlanke Rümpfe, dazwischen eine eigene Cockpit-Kapsel an zwei dünnen Stegen. | Zwei Scheinwerfer, zwei Antriebe, zwei Lichtspuren. |
+| 3 | **Sichel** | Halbmond mit den Spitzen nach hinten, Cockpit vorne. | Zwei Antriebe an den Spitzen, die zwei weit auseinanderliegende Lichtspuren ziehen. |
+| 4 | **Komet** | Runder Kopf mit großer Kuppel, spitzer Schweif mit zwei kleinen Leitwerken. | Zwei Scheinwerfer, ein Antrieb am Schweif. |
+| 5 | **Dreizack** | Drei Zinken nach vorne, breites Heck. | Drei Scheinwerfer an den Zinken, zwei Antriebe. |
+| 6 | **Stern** | Lang gestreckter, vierzackiger Stern mit dunklen Facetten. | Scheinwerfer an der Spitze, kleine Positionslichter an den Seitenspitzen. |
+| 7 | **Feder** | Die Schwester der Nadel: noch schlanker, lange Federflossen wie bei einem Dartpfeil, kleine Entenflügel vorne. | Wie die Nadel. |
+| 8 | **Hammer** | Schlanker Rumpf mit breitem Querbalken vorne. | Zwei Scheinwerfer ganz außen am Balken, ein großer Antrieb. |
+| 9 | **Zange** | Ovaler Rumpf, vorne zwei Zangen mit nach innen gebogenen Spitzen und einer breiten Lücke dazwischen. | Scheinwerfer an den Zangenspitzen. |
+| 10 | **Sense** | Asymmetrisch: schmaler Rumpf auf einer Seite, eine geschwungene Klinge auf der anderen. | Ein Scheinwerfer, zwei Antriebe (Rumpf und Klingenspitze). |
+| 11 | **Vierling** | Schmaler Mittelrumpf, an schrägen Streben vier spitze Schwebe-Gondeln. Wirkt wie eine Renn-Drohne. | Scheinwerfer an den vorderen, Antriebe an den hinteren Gondeln. |
 
-Skizzen in der Draufsicht, Fahrtrichtung nach rechts (`▓` = Cockpit, `≡` = Antrieb):
+Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel schon gezeichnet. Bis zur Wahl in der Lobby (M4) fährt jede Person die Form mit der Nummer ihrer Farbe. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
 
-```
-  1 Pfeil         2 Rochen        3 Zwilling
-
-   ≡\               .---.          ≡====>
-   ≡▓▓>           ≡(  ▓  )           ▓
-   ≡/               '---'          ≡====>
-
-  4 Nadel         5 Ring          6 Keil
-
-                    .-.            ≡▐▓▓\
-  ≡<---▓--->      ≡( ▓ )           ≡▐▓▓/
-                    '-'
-```
-
-Die Skizzen zeigen nur die Grundidee. Die genaue Gestaltung folgt in M4. Dort wird jede Form als PixiJS-Grafik mit wenigen Flächen gezeichnet und auf dem Handy in Originalgröße geprüft, ob alle sechs gut zu unterscheiden sind.
+**Wie die Auswahl entstanden ist:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite heißt jetzt Feder. Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
 
 ---
 
@@ -693,7 +691,7 @@ Die Skizzen zeigen nur die Grundidee. Die genaue Gestaltung folgt in M4. Dort wi
 | Thema | Lösung |
 |---|---|
 | **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** empfehlen (Manifest mit `display: fullscreen` bzw. `standalone`). Android: Fullscreen API beim ersten Tippen. |
-| **Display anlassen** | **Wake Lock API**. Als Ausweichlösung ein **stummes Video in Schleife**. |
+| **Display anlassen** | **Wake Lock API**, seit M1 von der Lobby bis zum Ergebnis. Nach dem Wechsel in den Hintergrund und bei jedem Tippen wird sie neu angefordert. Sie gibt es nur mit HTTPS (oder localhost): Für den Test im WLAN gibt es `pnpm dev:https` mit selbst signiertem Zertifikat. Als Ausweichlösung später ein **stummes Video in Schleife**. |
 | **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung: jedes erste Tippen und jede erste Taste auf der Seite schaltet den Ton frei. Im Hintergrund pausiert der Ton. Auf dem iPhone ist Web Audio stumm, wenn der Stummschalter an ist. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
 | **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
@@ -723,7 +721,7 @@ Grobe Schätzung, zusammen etwa **17–24 Personentage (PT)** für M0 bis M4. Di
 | **M1** | Server, Lobby, Uhrenabgleich, Rollback, Vorlage „Eine Linie“ mit Kachelwahl | 4–6 PT |
 | **M2** | 6 Spieler: Spuren, versetzter Start, Runden, Ampel, QR-Code, Wiederverbinden | 3–4 PT |
 | **M3** | Vorlage „Zwei Linien“, Streckengenerator (Spannbaum, Umriss, Variation), Kreuzung, Haarnadel, Schikane, Steilkurve, rutschige Stelle, Maßstab in mm (Gerätetabelle, Kartenabgleich) | 4–5 PT |
-| **M4** | Sound, Haptik, Effekte, sechs Fahrzeugformen, PWA, Wake Lock, Brücke, Tests auf echten Geräten | 4–6 PT |
+| **M4** | Sound, Haptik, Effekte, Fahrzeugwahl in der Lobby, PWA, Brücke, Tests auf echten Geräten | 4–6 PT |
 | M5 (optional) | Wisch-Kalibrierung für freie Anordnungen | 3–4 PT |
 
 M0 ist bewusst zuerst: Wenn sich das Fahren auf einem Gerät nicht gut anfühlt, hilft die beste Netzwerktechnik nichts.

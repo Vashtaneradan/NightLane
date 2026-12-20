@@ -16,7 +16,7 @@ import {
 import { sound } from '../audio/engine.ts';
 import { RaceSound } from '../audio/raceSound.ts';
 import type { RaceMessage, Session } from '../net/session.ts';
-import { playerColor } from './colors.ts';
+import { playerColor, playerColorName } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
 import { CarPresenter } from './presenter.ts';
 import { Renderer } from './renderer.ts';
@@ -27,6 +27,9 @@ export interface NetHudState {
   /** -1 when this device has no car. */
   car: number;
   color: string;
+  /** Name of the color and of the player of this device. */
+  colorName: string;
+  name: string;
   laps: number;
   totalLaps: number;
   lapTime: number;
@@ -373,11 +376,14 @@ export class NetGame {
   private hud(exact: number): NetHudState {
     const car = this.sim.state.cars[this.car];
     const flash = this.flash && this.flash.until > this.time ? { text: this.flash.text, best: this.flash.best } : null;
-    const colorIndex = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car])?.color ?? 0;
+    const me = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car]);
+    const colorIndex = me?.color ?? 0;
     return {
       countdown: exact < 0 ? -exact / TICK_RATE : 0,
       car: this.car,
       color: playerColor(colorIndex),
+      colorName: playerColorName(colorIndex),
+      name: me?.name ?? '',
       laps: car?.laps ?? 0,
       totalLaps: this.setup.laps,
       lapTime: car ? Math.max(0, this.sim.tick - car.lapStartTick) / TICK_RATE : 0,

@@ -7,7 +7,7 @@
  *   - Fixed tick (TICK_RATE). The same inputs give the same state on every engine.
  */
 import type { Lane } from '../track/lane.ts';
-import { buildLanes, segmentIndexAt } from '../track/lane.ts';
+import { buildLanes, segmentIndexAt, swapCurve } from '../track/lane.ts';
 import type { TrackDef } from '../track/track.ts';
 import { DEFAULT_PARAMS, DT, TICK_RATE, type PhysicsParams } from './params.ts';
 
@@ -67,7 +67,7 @@ export const FINISH_BRAKE = 15000;
 
 export type SimEvent =
   | { type: 'lap'; car: number; lapTicks: number; best: boolean }
-  | { type: 'crash'; car: number; s: number; v: number }
+  | { type: 'crash'; car: number; s: number; v: number; collision?: boolean }
   | { type: 'respawn'; car: number; s: number };
 
 export function createContext(
@@ -202,7 +202,85 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
       events.push({ type: 'crash', car: i, s: car.s, v: car.crashV });
     }
   }
+  collide(ctx, state, events);
   return events;
+}
+
+/** Size of a car for a collision in a lane crossing, in mm (KONZEPT.md, section 8.8). */
+export const CAR_LENGTH_MM = 10;
+export const CAR_WIDTH_MM = 5;
+
+/**
+ * Collisions in the lane crossings (KONZEPT.md, section 7.5): when two cars
+ * touch each other in the same crossing, both leave the track. They come back
+ * just after the crossing. All pairs are found first, then the crashes are
+ * applied, so the order of the cars does not change the result.
+ */
+function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
+  const places: ({ zone: number; u: number; o: number; after: number } | null)[] = state.cars.map((car) =>
+    crossingPlace(ctx, car),
+  );
+  const hit: boolean[] = state.cars.map(() => false);
+  for (let i = 0; i < places.length; i++) {
+    const a = places[i];
+    if (!a) continue;
+    for (let j = i + 1; j < places.length; j++) {
+      const b = places[j];
+      if (!b || b.zone !== a.zone) continue;
+      const du = a.u - b.u;
+      const dO = a.o - b.o;
+      if ((du < 0 ? -du : du) < CAR_LENGTH_MM && (dO < 0 ? -dO : dO) < CAR_WIDTH_MM) {
+        hit[i] = true;
+        hit[j] = true;
+      }
+    }
+  }
+  const p = ctx.params;
+  hit.forEach((h, i) => {
+    if (!h) return;
+    const car = state.cars[i] as CarState;
+    const place = places[i] as { after: number };
+    car.crashes += 1;
+    car.lapCrashes += 1;
+    car.crashS = place.after;
+    car.crashV = car.v;
+    car.slip = 0;
+    car.load = 0;
+    car.crashTicksLeft = crashTicks(p);
+    events.push({ type: 'crash', car: i, s: car.s, v: car.crashV, collision: true });
+    car.v = 0;
+  });
+}
+
+/**
+ * Place of a car in a lane crossing: zone index, centerline distance u, lateral
+ * offset o, and the lane position just after the zone. null outside the
+ * crossings, while the car is off the track, and after the finish.
+ */
+function crossingPlace(ctx: SimContext, car: CarState): { zone: number; u: number; o: number; after: number } | null {
+  if (car.crashTicksLeft > 0) return null;
+  if (ctx.finishLaps > 0 && car.laps >= ctx.finishLaps) return null;
+  const lane = ctx.lanes[car.lane] as Lane;
+  if (lane.swaps.length === 0) return null;
+  const seg = segmentIndexAt(lane, car.s);
+  let side = lane.offset;
+  for (let z = 0; z < lane.swaps.length; z++) {
+    const zone = lane.swaps[z] as (typeof lane.swaps)[number];
+    if (seg > zone.to) {
+      side = -side;
+      continue;
+    }
+    if (seg < zone.from) return null;
+    const segLength = lane.segLength[seg] as number;
+    const centerLength = (ctx.track.segments[seg] as { length: number }).length;
+    const u = (lane.centerStart[seg] as number) + ((car.s - (lane.segStart[seg] as number)) * centerLength) / segLength;
+    const t = (u - zone.startU) / zone.length;
+    const o = side - 2 * side * swapCurve(t);
+    let after = (lane.segStart[zone.to] as number) + (lane.segLength[zone.to] as number);
+    if (after >= lane.length) after -= lane.length;
+    return { zone: z, u, o, after };
+  }
+  return null;
 }
 
 /**

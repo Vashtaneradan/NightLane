@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { Session } from './net/session.ts';
+import { WakeLock } from './net/wakeLock.ts';
 import LobbyView from './ui/LobbyView.vue';
 import RaceView from './ui/RaceView.vue';
 import ResultView from './ui/ResultView.vue';
@@ -19,6 +20,8 @@ const lag = Math.max(0, Number.parseInt(query.get('lag') ?? '0', 10) || 0);
 const stats = query.has('stats');
 
 const session = shallowRef<Session | null>(null);
+/** The screen stays on from the lobby to the result. */
+const wakeLock = new WakeLock();
 
 function enter(code: string, name: string): void {
   session.value?.stop();
@@ -28,9 +31,11 @@ function enter(code: string, name: string): void {
   const s = new Session(code, name, lag);
   s.start();
   session.value = s;
+  wakeLock.start();
 }
 
 function leave(): void {
+  wakeLock.stop();
   session.value?.stop();
   session.value = null;
   const url = new URL(window.location.href);
@@ -42,7 +47,10 @@ const state = computed(() => session.value?.state ?? null);
 /** The race screen is the gas pedal, so it has no sound button. */
 const racing = computed(() => !!(state.value?.race && state.value.you));
 
-onBeforeUnmount(() => session.value?.stop());
+onBeforeUnmount(() => {
+  wakeLock.stop();
+  session.value?.stop();
+});
 </script>
 
 <template>

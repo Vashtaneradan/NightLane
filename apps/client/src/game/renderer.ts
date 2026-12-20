@@ -1,8 +1,9 @@
-import { Application, BlurFilter, Container, Graphics, Text } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, GraphicsPath, Text } from 'pixi.js';
 import type { Bounds, Lane, Pose, TileRect, TrackGeometry } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
+import { VEHICLE_UNIT, vehicle } from './vehicles.ts';
 
 /** What the renderer needs to know about one car in one frame. */
 export interface CarVisual {
@@ -33,9 +34,10 @@ interface TrailPoint {
 interface CarSprite {
   color: number;
   body: Container;
+  /** Engines of the glider. They light up when the player gives gas. */
   tail: Graphics;
   beam: Graphics;
-  halo: Graphics;
+  halo: Container;
   trail: TrailPoint[];
   trailOpen: boolean;
 }
@@ -78,6 +80,8 @@ export interface RendererOptions {
   view: ViewMode;
   /** Player color index of each car. Default: the car index. */
   colors?: readonly number[] | undefined;
+  /** Glider of each car (index into VEHICLES). Default: the color index. */
+  vehicles?: readonly number[] | undefined;
   /** Car whose lane this device shows brighter, with a glow. */
   own?: number | undefined;
   /** Device tiles to draw as outlines above the track (debug view). */
@@ -96,6 +100,18 @@ export interface TileView {
 
 function hex(color: string): number {
   return Number.parseInt(color.slice(1), 16);
+}
+
+/** Mix a color with the night background. k = 0 keeps the color, k = 1 gives the background. */
+function darken(color: number, k: number): number {
+  const bg = CITY.background;
+  let out = 0;
+  for (const shift of [16, 8, 0]) {
+    const c = (color >> shift) & 255;
+    const b = (bg >> shift) & 255;
+    out |= Math.round(c * (1 - k) + b * k) << shift;
+  }
+  return out;
 }
 
 export class Renderer {
@@ -376,20 +392,24 @@ export class Renderer {
   }
 
   private createCar(i: number): CarSprite {
-    const color = hex(playerColor(this.options.colors?.[i] ?? i));
+    const colorIndex = this.options.colors?.[i] ?? i;
+    const color = hex(playerColor(colorIndex));
+    const dark = darken(color, 0.38);
+    // Glider shape (KONZEPT.md, section 8.8). The paths use 0.1 mm units.
+    const v = vehicle(this.options.vehicles?.[i] ?? colorIndex);
+    const path = (d: string) => new GraphicsPath(d);
+
+    const shape = new Graphics();
+    if (v.wing) shape.path(path(v.wing)).fill(dark);
+    shape.path(path(v.body)).fill(color);
+    if (v.panel) shape.path(path(v.panel)).fill({ color: dark, alpha: 0.7 });
+    shape.path(path(v.cockpit)).fill({ color: CITY.background, alpha: 0.62 });
+    if (v.line) shape.path(path(v.line)).stroke({ width: 0.8, color: 0xffffff, alpha: 0.35, cap: 'round' });
+    for (const l of v.lights) shape.circle(l.x, l.y, 1.4).fill(CITY.headlight);
+    const tail = new Graphics().path(path(v.engines)).fill(0xffffff);
+    shape.scale.set(VEHICLE_UNIT);
+    tail.scale.set(VEHICLE_UNIT);
     const body = new Container();
-    const shape = new Graphics()
-      .roundRect(-5, -2.5, 10, 5, 1.4)
-      .fill(color)
-      .roundRect(0.6, -1.9, 2.1, 3.8, 0.6)
-      .fill({ color: 0x05080f, alpha: 0.55 })
-      .roundRect(-3.6, -1.7, 1.4, 3.4, 0.5)
-      .fill({ color: 0x05080f, alpha: 0.4 })
-      .rect(4.3, -2.2, 0.6, 1.1)
-      .fill(0xffffff)
-      .rect(4.3, 1.1, 0.6, 1.1)
-      .fill(0xffffff);
-    const tail = new Graphics().rect(-5.2, -2.2, 0.8, 1.2).fill(CITY.tailLight).rect(-5.2, 1.0, 0.8, 1.2).fill(CITY.tailLight);
     body.addChild(shape, tail);
     this.carLayer.addChild(body);
 
@@ -398,7 +418,11 @@ export class Renderer {
       .fill({ color: CITY.headlight, alpha: 0.13 })
       .poly([4.5, -1.6, 4.5, 1.6, 20, 4.5, 20, -4.5])
       .fill({ color: CITY.headlight, alpha: 0.16 });
-    const halo = new Graphics().circle(0, 0, 7).fill({ color, alpha: 0.35 });
+    // Soft glow around the glider and bright glow at the engines.
+    const glow = new Graphics().path(path(v.body)).fill({ color, alpha: 0.3 }).path(path(v.engines)).fill(color);
+    glow.scale.set(VEHICLE_UNIT);
+    const halo = new Container();
+    halo.addChild(new Graphics().circle(0, 0, 6).fill({ color, alpha: 0.18 }), glow);
     this.glowLayer.addChild(beam, halo);
 
     return { color, body, tail, beam, halo, trail: [], trailOpen: false };
@@ -473,7 +497,7 @@ export class Renderer {
           c.rotation = v.pose.heading + turn;
           c.alpha = v.alpha;
         }
-        car.tail.alpha = v.braking ? 1 : 0.55;
+        car.tail.alpha = v.gas ? 1 : 0.55;
 
         this.lightCurveDots(x, y, v.pose.heading);
       }
