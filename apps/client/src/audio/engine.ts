@@ -62,6 +62,8 @@ export class SoundEngine {
         return;
       }
       this.graph = this.build(ctx);
+      // Sound off: keep the context, but let it sleep.
+      if (!this.current.enabled) void ctx.suspend().catch(() => undefined);
       this.notify();
     }
     const ctx = this.graph.ctx;
