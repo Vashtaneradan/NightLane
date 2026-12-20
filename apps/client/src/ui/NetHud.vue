@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import { formatTime } from '../game/game.ts';
 import type { NetHudState } from '../game/netGame.ts';
+import ShieldPips from './ShieldPips.vue';
 
 const props = defineProps<{ hud: NetHudState; stats: boolean }>();
 
@@ -38,6 +39,16 @@ function slipColor(color: string, slip: number): string {
     </div>
     <div v-else-if="hud.flash" class="flash" :class="{ best: hud.flash.best }">{{ hud.flash.text }}</div>
 
+    <ShieldPips
+      v-if="hud.car >= 0 && !hud.finished"
+      class="pips"
+      :shield="hud.shield"
+      :max="hud.shieldMax"
+      :damaged="hud.damaged"
+      :clean-laps="hud.cleanLaps"
+      :repair-laps="hud.repairLaps"
+      :color="hud.color"
+    />
     <div v-if="hud.car >= 0" class="slip">
       <i :style="{ width: `${hud.slip * 100}%`, background: slipColor(hud.color, hud.slip) }" />
     </div>
@@ -167,6 +178,11 @@ function slipColor(color: string, slip: number): string {
   display: block;
   height: 100%;
   border-radius: 3px;
+}
+.pips {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 12px);
 }
 .stats {
   position: absolute;

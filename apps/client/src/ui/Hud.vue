@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { formatTime, type HudState } from '../game/game.ts';
+import ShieldPips from './ShieldPips.vue';
 
 const props = defineProps<{ hud: HudState; debug: boolean }>();
 
@@ -35,6 +36,9 @@ function slipColor(color: string, slip: number): string {
         <span class="mono muted">{{ car.bestLap > 0 ? formatTime(car.bestLap) : '–' }}</span>
         <span class="mono muted">✕{{ car.crashes }}</span>
         <span class="mono muted" title="Haftgrenze mit Fahrhilfe">{{ car.grip.toFixed(0) }}</span>
+        <span v-if="car.shieldMax > 0" class="mono" :class="car.damaged ? 'hurt' : 'muted'" title="Schild (Body)">{{
+          car.damaged ? `angeschl. ${car.cleanLaps}/${hud.repairLaps}` : `◆${car.shield}/${car.shieldMax}`
+        }}</span>
         <span class="bar"><i :style="{ width: `${car.slip * 100}%`, background: slipColor(car.color, car.slip) }" /></span>
         <span v-if="car.bot" class="muted">Bot</span>
         <span v-if="car.flash" class="flash-inline" :class="{ best: car.flash.best }">{{ car.flash.text }}</span>
@@ -43,6 +47,16 @@ function slipColor(color: string, slip: number): string {
 
     <div v-if="me?.flash && !debug" class="flash" :class="{ best: me.flash.best }">{{ me.flash.text }}</div>
 
+    <ShieldPips
+      v-if="me && !debug"
+      class="pips"
+      :shield="me.shield"
+      :max="me.shieldMax"
+      :damaged="me.damaged"
+      :clean-laps="me.cleanLaps"
+      :repair-laps="hud.repairLaps"
+      :color="me.color"
+    />
     <div v-if="me && !debug" class="slip">
       <i :style="{ width: `${me.slip * 100}%`, background: slipColor(me.color, me.slip), boxShadow: `0 0 12px ${slipColor(me.color, me.slip)}` }" />
     </div>
@@ -175,6 +189,14 @@ function slipColor(color: string, slip: number): string {
   display: block;
   height: 100%;
   border-radius: 3px;
+}
+.pips {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 12px);
+}
+.hurt {
+  color: #ffaa3c;
 }
 .hint {
   position: absolute;

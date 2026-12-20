@@ -67,6 +67,11 @@ export interface CarHud {
   crashed: boolean;
   bot: boolean;
   flash: { text: string; best: boolean } | null;
+  /** Shield of the glider (KONZEPT.md, section 8.9). shieldMax 0: the glider properties are off. */
+  shield: number;
+  shieldMax: number;
+  damaged: boolean;
+  cleanLaps: number;
 }
 
 export interface HudState {
@@ -77,6 +82,8 @@ export interface HudState {
   slowMotion: boolean;
   bots: boolean;
   started: boolean;
+  /** Laps without a crash that repair a damaged glider. */
+  repairLaps: number;
   cars: CarHud[];
 }
 
@@ -339,6 +346,7 @@ export class Game {
       slowMotion: this.slowMotion,
       bots: this.botsOn,
       started: this.started,
+      repairLaps: this.ctx.params.repairLaps,
       cars: this.state.cars.map((c, i) => {
         const flash = this.flashes[i];
         return {
@@ -357,6 +365,10 @@ export class Game {
           crashed: c.crashTicksLeft > 0,
           bot: this.isBot(i),
           flash: flash && flash.until > this.time ? { text: flash.text, best: flash.best } : null,
+          shield: c.shield,
+          shieldMax: this.ctx.gliders?.[i]?.shield ?? 0,
+          damaged: c.damaged,
+          cleanLaps: c.cleanLaps,
         };
       }),
     };
