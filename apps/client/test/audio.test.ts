@@ -10,19 +10,19 @@ import {
   type SimEvent,
 } from '@nightlane/shared';
 import { driveTargets, GLIDER_VOICES, gliderVoice, slipTargets, type DriveInput } from '../src/audio/drive.ts';
-import { COLLISION_STYLES, CRASH_STYLES, EFFECT_BUS, EFFECT_NAMES, STYLE_LABELS, type EffectName } from '../src/audio/effects.ts';
+import { COLLISION_STYLES, CRASH_STYLES, EFFECT_BUS, EFFECT_NAMES, STYLE_LABELS, type EffectName, type EffectOptions } from '../src/audio/effects.ts';
 import { VEHICLES } from '../src/game/vehicles.ts';
 import { finishPlace, inCrossing, RaceSound, SLIP_BEEP, type RaceSoundOutput } from '../src/audio/raceSound.ts';
 import { DEFAULT_SOUND, parseSoundSettings } from '../src/audio/settings.ts';
 
 /** Records what the race sound plays. */
 class FakeOutput implements RaceSoundOutput {
-  played: { name: EffectName; level: number | undefined }[] = [];
+  played: { name: EffectName; level: number | undefined; afterCollision?: boolean }[] = [];
   drive: DriveInput | null = null;
   slip = 0;
   stopped = false;
-  play(name: EffectName, options?: { level?: number }): void {
-    this.played.push({ name, level: options?.level });
+  play(name: EffectName, options?: EffectOptions): void {
+    this.played.push({ name, level: options?.level, afterCollision: options?.afterCollision });
   }
   setDrive(input: DriveInput): void {
     this.drive = input;
@@ -241,6 +241,8 @@ describe('race sound', () => {
     race.events(events, 0, cars, 340);
     expect(out.names()).toEqual(['crash', 'respawn', 'collision', 'crash', 'bestLap']);
     expect(out.played[0]?.level).toBeCloseTo(0.5, 5);
+    // Only the crash after a collision plays its flight quietly, so the collision sound is clear.
+    expect(out.played.map((p) => p.afterCollision === true)).toEqual([false, false, false, true, false]);
 
     out.played = [];
     race.events([{ type: 'lap', car: 0, lapTicks: 320, best: false }], 0, [car({ laps: 1 }), car()], 340);
