@@ -82,6 +82,8 @@ export interface RendererOptions {
   colors?: readonly number[] | undefined;
   /** Glider of each car (index into VEHICLES). Default: the color index. */
   vehicles?: readonly number[] | undefined;
+  /** Car whose lane this device shows brighter, with a glow. */
+  own?: number | undefined;
   /** Device tiles to draw as outlines above the track (debug view). */
   devices?: readonly TileRect[] | undefined;
 }
@@ -184,6 +186,13 @@ export class Renderer {
     this.glowLayer.blendMode = 'add';
     this.glowLayer.filters = [this.blur];
     this.glowLayer.addChild(this.glowTrail);
+    const own = this.options.own;
+    const ownLane = own === undefined ? undefined : this.lanes[own];
+    if (own !== undefined && ownLane) {
+      const color = hex(playerColor(this.options.colors?.[own] ?? own));
+      const pts = this.geo.sampleOffsetLine(ownLane.offset, 2, true).flatMap((p) => [p.x, p.y]);
+      this.glowLayer.addChild(new Graphics().poly(pts, true).stroke({ width: 2.4, color, alpha: 0.22 }));
+    }
     this.root.addChild(this.glowLayer);
 
     this.root.addChild(this.carLayer);
@@ -272,19 +281,35 @@ export class Renderer {
       g.poly(flat(this.geo.sampleOffsetLine(off, 2)), true).stroke({ width: 0.5, color: CITY.edge, alpha: 0.6 });
     }
 
-    // Dashed lines between the lanes.
-    for (let i = 0; i < this.lanes.length - 1; i++) {
-      const a = this.lanes[i] as Lane;
-      const b = this.lanes[i + 1] as Lane;
-      // With a lane swap the lines between the lanes cross the road too (KONZEPT.md, section 7.5).
-      const pts = this.geo.sampleOffsetLine((a.offset + b.offset) / 2, 1.5, true);
-      for (let k = 0; k + 2 < pts.length; k += 4) {
-        const p = pts[k] as Pose;
-        const q = pts[k + 2] as Pose;
-        g.moveTo(p.x, p.y).lineTo(q.x, q.y);
+    // Lane crossings: a lighter part of the road with a few cross lines, so the
+    // crossing is clear before the cars reach it (KONZEPT.md, section 7.5).
+    for (const zone of this.geo.swapZones) {
+      const pts: Pose[] = [];
+      for (let i = zone.from; i <= zone.to; i++) {
+        const seg = this.geo.track.segments[i];
+        if (!seg) continue;
+        const n = Math.max(1, Math.ceil(seg.length / 2));
+        for (let k = 0; k <= n; k++) pts.push(this.geo.offsetPoseAt(i, (seg.length * k) / n, 0, false));
       }
-      g.stroke({ width: 0.35, color: CITY.edge, alpha: 0.3 });
+      g.poly(flat(pts), false).stroke({ width: this.geo.track.width, color: 0xffffff, alpha: 0.05 });
+      for (const end of [pts[0], pts[pts.length - 1]]) {
+        if (!end) continue;
+        const nx = -Math.sin(end.heading);
+        const ny = Math.cos(end.heading);
+        g.moveTo(end.x - nx * half, end.y - ny * half)
+          .lineTo(end.x + nx * half, end.y + ny * half)
+          .stroke({ width: 0.5, color: CITY.edge, alpha: 0.5 });
+      }
     }
+
+    // Each lane as a thin line in the color of its car. The lanes cross only in
+    // the crossings. The own lane is brighter.
+    this.lanes.forEach((lane, i) => {
+      const color = hex(playerColor(this.options.colors?.[i] ?? i));
+      const own = this.options.own === i;
+      const pts = flat(this.geo.sampleOffsetLine(lane.offset, 1.5, true));
+      g.poly(pts, true).stroke({ width: own ? 0.9 : 0.45, color, alpha: own ? 0.8 : 0.3 });
+    });
 
     // Start and finish line as a small checker pattern across the road.
     const start = this.geo.segStartPose[0] as Pose;

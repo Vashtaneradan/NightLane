@@ -111,6 +111,8 @@ export class Game {
       view: options.realScale ? 'follow' : 'fit',
       devices: options.devices,
       vehicles: options.vehicles,
+      // In the view with virtual devices, car 1 shows its lane like on its own device.
+      own: options.devices ? 0 : undefined,
     });
     this.presenter = new CarPresenter(this.ctx, this.geo);
     // Each bot drives with a slightly different safety margin.

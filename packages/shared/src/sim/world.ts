@@ -118,7 +118,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
 
   for (let i = 0; i < state.cars.length; i++) {
     const car = state.cars[i] as CarState;
-    let lane = ctx.lanes[car.lane] as Lane;
+    const lane = ctx.lanes[car.lane] as Lane;
 
     if (car.crashTicksLeft > 0) {
       car.gas = false;
@@ -158,11 +158,6 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     if (car.s >= lane.length) {
       car.s -= lane.length;
       car.laps += 1;
-      // With a lane swap the car drives the next lap on the mirror lane (same length).
-      if (lane.next !== car.lane) {
-        car.lane = lane.next;
-        lane = ctx.lanes[car.lane] as Lane;
-      }
       const lapTicks = state.tick - car.lapStartTick;
       car.lapStartTick = state.tick;
       car.lastLapTicks = lapTicks;

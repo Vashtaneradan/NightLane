@@ -189,6 +189,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 - **Streckenbreite nach Spielerzahl:** 12 mm + 4 mm pro Spieler, also 20 mm bei 2 Spielern (10 mm pro Spur) bis 36 mm bei 6 Spielern (6 mm pro Spur). Seit dem Test in M1: Mit fester Breite von 36 mm wirkte die Strecke bei 2 Geräten riesig, und bei 3 Spielern passte auf ein S22 keine Runde mehr. Die schmalere Straße lässt mehr Strecke auf dieselben Geräte.
 - Damit die Strecke auf jedem Handy gleich breit aussieht, wird in mm gerechnet und erst bei der Darstellung pro Gerät in Pixel umgerechnet.
 - Fahrzeuge auf verschiedenen Spuren **stoßen nicht zusammen**, außer an Kreuzungen und beim Spurtausch (siehe 7.5).
+- **Jedes Auto bleibt auf seiner Spur**, eine Runde lang und das ganze Rennen. Jede Spur ist als dünne Linie in der Farbe ihres Autos zu sehen.
 
 ### 4.4 Innen- und Außenspur, versetzter Start
 
@@ -201,10 +202,13 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
   Das gilt unabhängig von der Form der Strecke. Bei 6 mm Spurabstand sind das rund 37,7 mm pro Spur.
 - **Ausnahme Acht:** Hat die Strecke eine Kreuzung (siehe 7.5), dreht sie einmal links und einmal rechts herum. Die Gesamtdrehung ist 0°, alle Spuren sind gleich lang, und der versetzte Start entfällt. Allgemein gilt: Längenunterschied = Gesamtdrehung · Spurabstand.
 - **Ausgleich durch versetzten Start** wie auf einer 400-m-Bahn: Jede Spur startet um genau diese Differenz weiter vorne bzw. hinten, sodass alle Spuren gleich lang sind. **Verworfen (M1-Test):** Der Unterschied wächst mit jeder Runde. Bei 5 Runden und 6 Spuren wären das rund 94 cm zwischen innen und außen, mehr als eine ganze Runde auf kleinen Strecken.
-- **Entscheidung seit M1: ein Spurtausch pro Runde** (siehe 7.5). Er liegt genau dort, wo die Strecke die Hälfte ihrer Drehung (180°) gemacht hat. Eine Spur mit Abstand `d` fährt die erste Hälfte bei `d` und die zweite bei `−d`: Länge = L − d·π + d·π = **L, für jede Spur in jeder Runde gleich**. In der nächsten Runde fährt das Auto auf der Spiegelspur, die genauso lang ist. Darum ist kein versetzter Start nötig, alle starten auf einer Linie.
-  - Warum nicht die Acht? Sie gleicht auch exakt aus, braucht aber eine Kreuzung mit 60–90° und Platz für zwei schräge Fahrbahnen. In „Eine Linie“ (Höhe oft nur 100–120 mm) passt das kaum, und die Serpentinen-Varianten gingen verloren. Der Spurtausch passt in jede Form.
-  - Im Spurtausch wechselt die Spur mit einer weichen S-Kurve (smoothstep) zur anderen Seite. Für die Simulation zählt pro Abschnitt der mittlere Abstand der Spur, berechnet nur mit `+ − * /`. Weil der Tausch symmetrisch um den Halbpunkt liegt, heben sich die Abstände auf und die Längen sind gleich.
-  - Zusammenstöße im Spurtausch gibt es noch nicht, die Autos fahren durcheinander hindurch. Sie kommen zusammen mit der Kreuzung (M3).
+- **Entscheidung seit M1: zwei Kreuzungen pro Runde** (Spurtausch, siehe 7.5). Die zweite liegt eine halbe Drehung (180°) nach der ersten. Eine Spur mit Abstand `d` fährt vor der ersten Kreuzung und nach der zweiten bei `d`, dazwischen bei `−d`. Zwischen den Kreuzungen dreht die Strecke um 180°, außerhalb auch um 180°: Länge = L − d·π + d·π = **L, für jede Spur in jeder Runde gleich**. Darum ist kein versetzter Start nötig, alle starten auf einer Linie.
+  - **Jedes Auto bleibt immer auf seiner eigenen Spur.** Eine Spur ist ein fester Weg, der die anderen Spuren nur in den zwei Kreuzungen schneidet. An der Ziellinie ist jedes Auto wieder auf seiner Startseite.
+  - Erster Versuch in M1 war ein einziger Spurtausch pro Runde, bei dem das Auto in jeder Runde auf die Spiegelspur wechselte. Das war falsch: Zwei Autos fuhren so zeitweise auf derselben sichtbaren Spur, und beim Wechsel an der Ziellinie zuckte das Auto für ein Bild auf die andere Straßenseite („Herzschlag“). Zwei Kreuzungen lösen beides.
+  - Warum nicht die Acht? Sie gleicht auch exakt aus, braucht aber eine Kreuzung mit 60–90° und Platz für zwei schräge Fahrbahnen. In „Eine Linie“ (Höhe oft nur 100–120 mm) passt das kaum, und die Serpentinen-Varianten gingen verloren. Zwei Kreuzungen auf Geraden passen in jede Form.
+  - Die Kreuzungen liegen auf zwei Geraden mit 180° Drehung dazwischen, jeweils in deren Mitte, nie im ersten Stück nach dem Start. Eine Kreuzung ist 2,5-mal so lang wie der seitliche Weg der äußersten Spur (mindestens 24 mm), so schneiden sich die Spuren in der Mitte mit etwa 30° zu einem klaren X. Sind die Geraden zu kurz, nimmt der Generator kleinere Kurven (bis zum Mindestradius).
+  - In der Kreuzung wechselt die Spur mit einer weichen S-Kurve (smoothstep) zur anderen Seite. Für die Simulation zählt pro Abschnitt der mittlere Abstand der Spur, berechnet nur mit `+ − * /`.
+  - Zusammenstöße in den Kreuzungen gibt es noch nicht, die Autos fahren durcheinander hindurch. Sie sind dort erlaubt und kommen mit der Kreuzung (M3).
 
 ```
    Startbereich (Draufsicht, Fahrtrichtung →)
@@ -292,7 +296,7 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
-5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen.
+5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
 Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
@@ -387,6 +391,8 @@ Daraus ergeben sich Nachbarschaft und Kante, Versatz, Drehung (aus der Wischrich
 ### 7.2 Skizze: von der Geräteanordnung zur Strecke
 
 Bei „Eine Linie“ ist der Spannbaum immer die Kette selbst. Der Umriss ist dann ein langes Oval über alle Geräte, die Abwechslung kommt aus Schritt 4.
+
+**Start und Ziel:** Die Start- und Ziellinie und alle Autos in der Startaufstellung liegen immer ganz auf einem Gerät, nie auf der Kante zwischen zwei Geräten. Der Generator sucht dafür auf Reihe 1 die Stelle, die der Mitte am nächsten ist und ganz auf einem Gerät liegt (8 mm vor und nach der Linie, über die ganze Straßenbreite).
 
 **Stand M1 für „Eine Linie“:** Der Generator baut Serpentinen mit 2, 4, 6 … Reihen, längs der Linie und quer dazu, und behält alle, die passen (Mindestradius der Innenspur 20 mm, 6 mm Rand zum Bildschirm, 6 mm Abstand zwischen zwei Fahrbahnen). Die längste kommt zuerst. Der Host kann in der Lobby mit „Andere Strecke“ durchschalten, die Lobby zeigt die Strecke als Vorschau. Beispiele: 2 Handys 32 cm, 3 Handys 43 cm, 6 Handys 76 cm, 2 iPads 4 Varianten bis 148 cm. Mit `?debug&devices=6` zeigt ein Fenster die Linie aus 6 virtuellen Handys mit ihrer Strecke (siehe 10). Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
 
@@ -510,7 +516,8 @@ Ein kurzer Abschnitt, in dem sich die Spuren schräg überkreuzen: Spur 1 wird z
    Spur 6  ======/     \======  Spur 1
 ```
 
-- Wer innen fährt, fährt danach außen. **Ein** Spurtausch pro Runde reicht, wenn er dort liegt, wo die Strecke die Hälfte ihrer Drehung gemacht hat (siehe 4.4). Seit M1 hat jede Strecke von „Eine Linie“ genau diesen einen Spurtausch: in der Mitte der letzten Reihe, bei kurzer Reihe mit den Kurven davor und danach.
+- Wer innen fährt, fährt danach außen. **Zwei Spurtausche pro Runde** mit 180° Drehung dazwischen gleichen die Spurlängen genau aus, und jedes Auto bleibt auf seiner Spur (siehe 4.4). Seit M1 hat jede Strecke von „Eine Linie“ genau diese zwei Kreuzungen.
+- Darstellung: Die Kreuzung ist ein etwas hellerer Abschnitt der Straße mit einem Querstrich am Anfang und am Ende. Jede Spur ist eine dünne Linie in der Farbe ihres Autos, die eigene Spur ist auf dem eigenen Gerät heller und leuchtet. So sieht man das X der Kreuzung und findet die eigene Spur sofort.
 - Zusammenstöße sind wie bei der Kreuzung möglich. Spannend, aber bei 6 Spielern chaotisch. Darum vom Host abschaltbar.
 
 #### Steilkurve
@@ -547,7 +554,7 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Steilkurve | höhere Haftgrenze | gering | M3 |
 | Rutschige Stelle | niedrigere Haftgrenze | gering | M3 |
 | Brücke | Kreuzung ohne Zusammenstoß | mittel | M4 |
-| Spurtausch | Spuren wechseln, Längenausgleich | mittel | M1 (ohne Zusammenstoß), Zusammenstoß M3 |
+| Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich | mittel | M1 (ohne Zusammenstoß), Zusammenstoß M3 |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | später |
 
 ---
@@ -680,7 +687,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 ## 10. Entwicklung und Debugging
 
 - **Debug-Modus `?debug=6`:** zeigt **6 Autos in einem Fenster**, Gas über die **Tasten 1–6**. So lässt sich alles ohne echte Handys testen.
-- **Mehrspieler-Ansicht `?debug&devices=6`** (seit M1): eine Linie aus 6 virtuellen Handys (390 × 844 px, 0,16 mm/px) mit der Strecke, die der Server dafür baut, inklusive Spurtausch. Die Geräte sind als Rahmen gezeichnet, die Nähte in ihren Farben. Optionen: `&px=820x1180&mm=0.192` für andere Geräte, `&variant=K` oder Taste **V** für die nächste Strecke, Taste **B** für Bots. So lässt sich beurteilen, wie eine Runde mit 6 Spielern aussieht.
+- **Mehrspieler-Ansicht `?debug&devices=6`** (seit M1): eine Linie aus 6 virtuellen Handys (390 × 844 px, 0,16 mm/px) mit der Strecke, die der Server dafür baut, inklusive der zwei Kreuzungen. Auto 1 zeigt seine Spur hell wie auf dem eigenen Gerät. Die Geräte sind als Rahmen gezeichnet, die Nähte in ihren Farben. Optionen: `&px=820x1180&mm=0.192` für andere Geräte, `&variant=K` oder Taste **V** für die nächste Strecke, Taste **B** für Bots. So lässt sich beurteilen, wie eine Runde mit 6 Spielern aussieht.
 - Optional `?debug=6&lag=80`: künstliche Latenz und Jitter, um Rollback und Uhrenabgleich zu testen.
 - Overlay mit Uhren-Offset, Ping, Rollbacks pro Sekunde und Hash-Abweichungen.
 - **Tests:** Unit-Tests für Simulation und Streckengenerator in packages/shared (Vitest). Determinismus-Test: gleiche Eingaben auf Server und Client müssen exakt denselben Hash ergeben.
