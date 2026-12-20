@@ -82,7 +82,15 @@ export interface DriveInput {
   gas: boolean;
   /** 1 = the drive runs, 0 = off (after a crash or after the race). */
   power: number;
+  /**
+   * Revving while the glider stands at the start lights, 0 to 1: it raises
+   * the pitch, the whine and the brightness like speed, without air noise.
+   */
+  rev?: number;
 }
+
+/** At full revving, the drive sounds like this part of the top speed. */
+export const REV_TOP = 0.8;
 
 /** Target values of all layers. Pure function, so it can be tested without Web Audio. */
 export interface DriveTargets {
@@ -99,7 +107,9 @@ export interface DriveTargets {
 }
 
 export function driveTargets(input: DriveInput, v: GliderVoice): DriveTargets {
-  const s = clamp(input.speed, 0, 1);
+  const speed = clamp(input.speed, 0, 1);
+  // Turbine speed: the speed, or the revving at the start lights.
+  const s = Math.max(speed, REV_TOP * clamp(input.rev ?? 0, 0, 1));
   const load = input.gas ? 1 : 0;
   const power = clamp(input.power, 0, 1);
   // Without power the turbine sinks to half its rest pitch.
@@ -115,8 +125,8 @@ export function driveTargets(input: DriveInput, v: GliderVoice): DriveTargets {
     body: power * v.body * (0.7 + 0.3 * load),
     whineFreq: freq * v.whine,
     whine: power * v.whineLevel * (0.08 + 0.92 * s * Math.sqrt(s)) * (0.45 + 0.55 * load),
-    airFreq: 600 + 3400 * s,
-    air: v.air * s * s,
+    airFreq: 600 + 3400 * speed,
+    air: v.air * speed * speed,
     pulseRate: v.pulseRest + (v.pulseTop - v.pulseRest) * s,
     pulseDepth: clamp(v.pulseDepth * (1 - 0.5 * s), 0, 0.95),
   };

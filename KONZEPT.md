@@ -250,7 +250,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
 3. **Handys auflegen und verbinden:** Der Host wählt eine Vorlage, jede Person tippt ihre Kachel an (Abschnitt 6).
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
-5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), auf allen Geräten hörbar. Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
+5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
 6. **Rennen über 5 Runden.**
 7. **Ergebnis:** Platzierung, Gesamtzeit, **beste Runde** und **Zahl der Abflüge**. Danach Revanche oder neue Strecke.
 
@@ -655,11 +655,12 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 - **Zusammenstoß in der Kreuzung („Stromschlag“):** Im Moment der Berührung schließen die Schwebefelder kurz, ein tiefes, zerhacktes „Brzzt“. Danach kommt der Aufprall wie beim Abflug. Der Flug vor dem Aufprall ist dann auf ein Viertel leiser, sonst deckt er den Zusammenstoß zu. Das Klanglabor schreibt „Zusammenstoß in der Kreuzung“ statt „Abflug“ ins Protokoll.
 - **Kreuzung:** kurzes Rauschen mit hellem Ton beim Durchfahren, lauter bei mehr Tempo.
 - **Startampel:** Piepen bei 3, 2 und 1, höherer und längerer Ton beim Start. Ein Piepen, das nach einem langen Frame mehr als 0,3 s zu spät käme, fällt weg, damit nie zwei Töne zusammen kommen.
+- **Aufheulen an der Startampel:** Wer im Countdown Gas gibt, lässt seinen Gleiter im Stand aufheulen, wie ein Auto an der Ampel. Kein eigener Klang, sondern der Antrieb des Gleiters: Tonhöhe und Pfeifen drehen in etwa 0,2 s hoch, bis auf den Klang von 80 % Tempo, nach dem Loslassen fallen sie in etwa 0,45 s wieder ab. Hält man das Gas, flattert der Ton leicht wie an einem Drehzahlbegrenzer. Luftrauschen gibt es dabei nicht, der Gleiter fährt ja nicht. Zu hören ist das wie der Antrieb auf dem Handy, wo der Gleiter steht. Die anderen Handys kennen das Gas, weil der Server jedes Drücken und Loslassen sofort an alle schickt. Mit dem Start geht das Aufheulen in den normalen Antrieb über.
 - **Runde:** zwei Glockentöne, bei neuer Bestzeit vier, vor der letzten Runde ein eigener Ton.
 - **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord, danach geht der Antrieb aus.
 - **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
 - **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby neben „Verlassen“ (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
-- **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter und „Werte kopieren“. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
+- **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter und „Werte kopieren“. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Im Countdown heulen die Bots auf. Mit Fahrer „Ich“ heult der eigene Gleiter auf, solange man GAS hält. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
 - **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
 
 ### 8.7 Hinweis zur Helligkeit

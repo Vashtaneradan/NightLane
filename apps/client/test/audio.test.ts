@@ -139,6 +139,20 @@ describe('drive sound', () => {
     expect(dead.freq).toBeCloseTo(idle.freq * 0.5 * (1.04 / 0.97), 5);
   });
 
+  it('revs in place: higher pitch and whine, but no air noise', () => {
+    GLIDER_VOICES.forEach((_, i) => {
+      const v = gliderVoice(i);
+      const idle = driveTargets({ speed: 0, gas: true, power: 1 }, v);
+      const rev = driveTargets({ speed: 0, gas: true, power: 1, rev: 1 }, v);
+      expect(rev.freq).toBeGreaterThan(idle.freq * 2);
+      expect(rev.whine).toBeGreaterThan(idle.whine);
+      expect(rev.core).toBeGreaterThan(idle.core);
+      expect(rev.air).toBe(0);
+      // Driving fast is not changed by the revving.
+      expect(driveTargets({ speed: 0.9, gas: true, power: 1, rev: 1 }, v)).toEqual(driveTargets({ speed: 0.9, gas: true, power: 1 }, v));
+    });
+  });
+
   it('gives each glider its own pitch', () => {
     const pitches = GLIDER_VOICES.map((_, i) => driveTargets({ speed: 0.5, gas: true, power: 1 }, gliderVoice(i)).freq);
     expect(new Set(pitches.map((p) => Math.round(p))).size).toBe(GLIDER_VOICES.length);
@@ -222,11 +236,33 @@ describe('race sound', () => {
     expect(count(0.98)).toBeGreaterThan(count(0.75));
   });
 
+  it('revs at the start lights while the gas is held, and spools down after', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    const standing = (rev: boolean): HeardCar[] => [{ car: car({ s: 1, v: 0, gas: false }), lane, maxSpeed: 340, presence: 1, rev }];
+    let t = 0;
+    race.frame(t, standing(false), 3);
+    expect(out.drive).toMatchObject({ speed: 0, gas: false, rev: 0 });
+    for (; t < 0.15; t += 1 / 60) race.frame(t, standing(true), 3 - t);
+    const blip = out.drive?.rev ?? 0;
+    expect(blip).toBeGreaterThan(0.2);
+    expect(out.drive?.gas).toBe(true);
+    for (; t < 1.2; t += 1 / 60) race.frame(t, standing(true), 3 - t);
+    expect(out.drive?.rev).toBeGreaterThan(0.75);
+    for (; t < 2.4; t += 1 / 60) race.frame(t, standing(false), 3 - t);
+    expect(out.drive?.rev).toBeLessThan(0.1);
+    expect(out.drive?.gas).toBe(false);
+    // No revving without power.
+    race.frame(t, [{ car: car({ s: 1, v: 0, crashTicksLeft: 20 }), lane, maxSpeed: 340, presence: 1, rev: true }], 0.5);
+    expect(out.drive?.power).toBe(0);
+    expect(out.drive?.gas).toBe(false);
+  });
+
   it('turns the drive off during a crash and the gas off in the finish', () => {
     const out = new FakeOutput();
     const race = new RaceSound(out, 5);
     race.frame(0, own(car({ s: 1, v: 200, gas: true, slip: 0.6 })));
-    expect(out.drive).toEqual({ speed: 200 / ctx.params.maxSpeed, gas: true, power: 1 });
+    expect(out.drive).toEqual({ speed: 200 / ctx.params.maxSpeed, gas: true, power: 1, rev: 0 });
     expect(out.slip).toBe(0.6);
     race.frame(0.1, own(car({ s: 1, v: 0, gas: false, slip: 1, crashTicksLeft: 50 })));
     expect(out.drive?.power).toBe(0);

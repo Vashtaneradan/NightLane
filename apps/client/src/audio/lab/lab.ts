@@ -40,6 +40,17 @@ const LAPS = 5;
 const COUNTDOWN = 3;
 /** Time after the own finish until FINISH, when the other glider is slower. */
 const FINISH_WAIT = 4;
+/** When the bots rev at the start lights, in s after the start of the countdown: "vroom vroom", then the other answers. */
+const BOT_REVS: [number, number][][] = [
+  [
+    [0.45, 0.7],
+    [0.95, 1.2],
+  ],
+  [
+    [1.6, 1.85],
+    [2.1, 2.35],
+  ],
+];
 
 /**
  * What the lab plays: only the own glider, both gliders, or what one of the
@@ -571,6 +582,12 @@ class LabRace {
     this.poses = this.world.cars.map(() => null);
   }
 
+  /** Gas at the start lights: the own GAS button, or the bots rev at fixed times. */
+  private revGas(i: number): boolean {
+    if (i === 0 && this.state().driver === 'me') return this.gas;
+    return (BOT_REVS[i] ?? []).some(([from, to]) => this.phaseTime >= from && this.phaseTime < to);
+  }
+
   /** The phone that the lab plays like, or null. */
   private listenTile(): TileRect | null {
     const listen = this.state().listen;
@@ -662,6 +679,7 @@ class LabRace {
           lane: this.ctx.lanes[car.lane] as Lane,
           maxSpeed: this.ctx.params.maxSpeed,
           presence: this.presence(i, this.poses[i] ?? null),
+          rev: this.phase === 'countdown' && this.revGas(i),
         })),
         countdown,
       );
