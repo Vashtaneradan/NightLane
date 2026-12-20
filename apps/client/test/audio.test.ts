@@ -153,6 +153,61 @@ describe('drive sound', () => {
     });
   });
 
+  // Weights from KONZEPT.md, section 8.9, in the order of GLIDER_VOICES.
+  const WEIGHTS = [82, 115, 120, 104, 135, 100, 75, 128, 110, 92, 86];
+
+  it('is deeper for a heavier glider', () => {
+    expect(WEIGHTS).toHaveLength(GLIDER_VOICES.length);
+    const order = GLIDER_VOICES.map((v, i) => ({ base: v.base, weight: WEIGHTS[i] as number })).sort((a, b) => a.weight - b.weight);
+    for (let i = 1; i < order.length; i++) expect(order[i]?.base).toBeLessThan(order[i - 1]?.base as number);
+    GLIDER_VOICES.forEach((v, i) => {
+      const w = WEIGHTS[i] as number;
+      expect(Math.abs(v.base - (w <= 100 ? 188 - w : 88 - 1.3 * (w - 100)))).toBeLessThan(2);
+    });
+  });
+
+  it('gives the gliders a character: heavy ones rumble, one strains, one rattles', () => {
+    GLIDER_VOICES.forEach((v, i) => {
+      if ((WEIGHTS[i] as number) >= 120) expect(v.rumble).toBeGreaterThanOrEqual(0.5);
+      expect(v.sound.length).toBeGreaterThan(5);
+    });
+    expect(GLIDER_VOICES.find((v) => v.name === 'Feder')?.strain).toBeGreaterThanOrEqual(0.8);
+    const zange = GLIDER_VOICES.find((v) => v.name === 'Zange');
+    expect(zange?.rattle).toBeGreaterThanOrEqual(0.8);
+    expect(zange?.pulseWave).toBe('square');
+  });
+
+  it('with strain, revs up early, gets harsh with the revs and flutters only near the top', () => {
+    const strained = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Feder'));
+    const plain = { ...strained, strain: 0 };
+    const at = (v: typeof plain, speed: number) => driveTargets({ speed, gas: true, power: 1 }, v);
+    expect(at(strained, 0.3).freq).toBeGreaterThan(at(plain, 0.3).freq * 1.2);
+    expect(at(strained, 1).freq).toBeCloseTo(at(plain, 1).freq, 5);
+    expect(at(strained, 0.9).crunch).toBeGreaterThan(at(strained, 0.4).crunch);
+    expect(at(strained, 0.5).flutter).toBe(0);
+    expect(at(strained, 1).flutter).toBeGreaterThan(5);
+    expect(at(plain, 1).crunch).toBe(0);
+    expect(at(plain, 1).flutter).toBe(0);
+  });
+
+  it('plays rumble and rattle only for voices that have them, and none without power', () => {
+    GLIDER_VOICES.forEach((v, i) => {
+      const on = driveTargets({ speed: 0.6, gas: true, power: 1 }, gliderVoice(i));
+      expect(on.rumble > 0).toBe(v.rumble > 0);
+      expect(on.rattle > 0).toBe(v.rattle > 0);
+      const off = driveTargets({ speed: 0.6, gas: true, power: 0 }, gliderVoice(i));
+      expect([off.rumble, off.rattle, off.crunch, off.flutter]).toEqual([0, 0, 0, 0]);
+    });
+  });
+
+  it('keeps a chopping pulse deep at speed, so the rattle does not smooth out', () => {
+    const zange = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Zange'));
+    const soft = { ...zange, pulseWave: 'sine' as OscillatorType };
+    const fast = (v: typeof zange) => driveTargets({ speed: 1, gas: true, power: 1 }, v).pulseDepth;
+    expect(fast(zange)).toBeGreaterThan(zange.pulseDepth * 0.8);
+    expect(fast(soft)).toBeCloseTo(zange.pulseDepth * 0.5, 5);
+  });
+
   it('gives each glider its own pitch', () => {
     const pitches = GLIDER_VOICES.map((_, i) => driveTargets({ speed: 0.5, gas: true, power: 1 }, gliderVoice(i)).freq);
     expect(new Set(pitches.map((p) => Math.round(p))).size).toBe(GLIDER_VOICES.length);
