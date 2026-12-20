@@ -90,6 +90,8 @@ const preview = computed(() => {
   let road = '';
   let start: { x: number; y: number; angle: number } | null = null;
   let over: { d: string; bridge: boolean } | null = null;
+  // Banked curves: red and white curbs at the outer edge, as in the race.
+  const banked: string[] = [];
   if (plan.track) {
     const geo = new TrackGeometry(plan.track);
     road = geo
@@ -98,6 +100,20 @@ const preview = computed(() => {
       .join(' ');
     const s0 = geo.segStartPose[0];
     if (s0) start = { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI };
+    const half = plan.track.width / 2;
+    for (const zone of plan.track.grip ?? []) {
+      const seg = plan.track.segments[zone.seg];
+      if (!seg || zone.kind !== 'banked') continue;
+      // Positive offsets are on the left. The outer side of a left turn is on the right.
+      const outer = seg.curvature > 0 ? -1 : 1;
+      const n = Math.max(2, Math.ceil(seg.length / 3));
+      const pts: string[] = [];
+      for (let k = 0; k <= n; k++) {
+        const p = geo.offsetPoseAt(zone.seg, (seg.length * k) / n, outer * (half - 1), false);
+        pts.push(`${k === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
+      }
+      banked.push(pts.join(' '));
+    }
     // The middle of the upper diagonal of a figure eight: drawn again over the
     // other diagonal, as a bridge (with a frame) or as a crossing (an X).
     const c = plan.track.crossing;
@@ -115,6 +131,7 @@ const preview = computed(() => {
     tiles,
     road,
     over,
+    banked,
     name: plan.track ? trackKind(plan.track) : '',
     width: plan.track?.width ?? 0,
     start,
@@ -230,6 +247,10 @@ function nextTrack(): void {
             </g>
             <path v-if="preview.road" :d="preview.road" class="road" :stroke-width="preview.width" />
             <path v-if="preview.road" :d="preview.road" class="roadline" />
+            <template v-for="(d, i) in preview.banked" :key="'b' + i">
+              <path :d="d" class="curb" />
+              <path :d="d" class="curb red" />
+            </template>
             <template v-if="preview.over">
               <path v-if="preview.over.bridge" :d="preview.over.d" class="deck" :stroke-width="preview.width + 5" />
               <path :d="preview.over.d" class="road" :stroke-width="preview.width" />
@@ -513,6 +534,16 @@ button.name {
   stroke-linejoin: round;
   opacity: 0.9;
   pointer-events: none;
+}
+.curb {
+  fill: none;
+  stroke: #f2f2f2;
+  stroke-width: 2;
+  pointer-events: none;
+}
+.curb.red {
+  stroke: #e5484d;
+  stroke-dasharray: 3 3;
 }
 .deck {
   fill: none;
