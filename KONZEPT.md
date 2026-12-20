@@ -296,12 +296,13 @@ Es gibt zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gem
 2. Jedes Handy zeigt die Vorlage als Grafik. Freie Kacheln sind grau, belegte Kacheln haben die Farbe der Person.
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
+   **Zurückgestellt (M1-Test):** Der Pfeil hat im Test nicht zuverlässig funktioniert und kostete Platz in der Lobby. Er ist vorerst entfernt. Jedes Gerät liegt aufrecht, mit seiner Oberkante zur Oberkante der Vorlage. Der Pfeil kommt später wieder (M2 oder M3), zusammen mit einem Test auf echten Geräten. Der Code für die Drehung bleibt.
 5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
 Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
 
-**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180°. Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen erst mit „Zwei Linien“ (M3) zurück, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann.
+**Entscheidung aus dem M1-Test: In „Eine Linie“ liegen Handys immer hochkant.** Die Runde läuft zweimal über jedes Gerät, hin und zurück. Jedes Gerät muss also zwei Fahrbahnen übereinander tragen. Je nach Spielerzahl braucht das 82–118 mm Bildhöhe (Tabelle unten). Ein quer liegendes Handy hat nur etwa 55–65 mm, und im Test passte es auch nicht. Ein Vollbildmodus hilft nicht genug: Er bringt nur die Adressleiste (rund 10 mm), und iOS Safari hat auf dem iPhone gar keine Fullscreen API. Darum dreht der Pfeil auf Handys nur zwischen 0° und 180° (der Pfeil ist zurzeit zurückgestellt, siehe Schritt 4). Tablets und Computer behalten alle vier Lagen. Quer liegende Handys kommen erst mit „Zwei Linien“ (M3) zurück, wo eine Fahrbahn auch nur einmal über ein Gerät laufen kann.
 
 | Spieler | Straßenbreite | kleinste Bildhöhe (einfaches Oval) | bei 0,16 mm/px |
 |---|---|---|---|
@@ -612,8 +613,12 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 - Runde (z. B. „3/5“) und Platz.
 - **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird.
 - Kurz eingeblendete Rundenzeit nach jeder Runde, grün bei neuer Bestzeit.
+- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, oben links ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die eigene Spur leuchtet in der Spielerfarbe.
+- **Im Ziel** steht nur klein oben links statt „Runde 5/5“, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt.
 
 ### 8.5 Menüs und Lobby (Vue)
+
+**Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
