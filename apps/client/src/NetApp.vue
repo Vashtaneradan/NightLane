@@ -44,8 +44,11 @@ function leave(): void {
 }
 
 const state = computed(() => session.value?.state ?? null);
-/** The race screen is the gas pedal, so it has no sound button. */
-const racing = computed(() => !!(state.value?.race && state.value.you));
+/**
+ * Sound button in the corner of the start screen and the result. The lobby has
+ * its own in the row of buttons. The race screen is the gas pedal, so it has none.
+ */
+const soundCorner = computed(() => !state.value || (!(state.value.race && state.value.you) && !!state.value.result));
 
 onBeforeUnmount(() => {
   wakeLock.stop();
@@ -62,7 +65,7 @@ onBeforeUnmount(() => {
     <div v-if="state.status !== 'open'" class="status">{{ state.status === 'connecting' ? 'Verbinde …' : 'Verbindung weg, versuche es wieder …' }}</div>
     <div v-if="state.error" class="error">{{ state.error }}</div>
   </template>
-  <SoundButton v-if="!racing" />
+  <SoundButton v-if="soundCorner" />
 </template>
 
 <style scoped>
