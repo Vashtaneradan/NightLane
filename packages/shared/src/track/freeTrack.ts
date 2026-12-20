@@ -1,4 +1,4 @@
-import { boundsOf, cellsOf, seamsOf, type Box, type Seam, type Template, type TileRect } from '../layout/layout.ts';
+import { cellsOf, seamsOf, type Box, type Seam, type Template, type TileRect } from '../layout/layout.ts';
 import {
   boxTracks,
   lineTrack,
@@ -43,10 +43,12 @@ const DIR = [
 ] as const;
 
 /**
- * Tracks for the template "Zwei Linien" (KONZEPT.md, section 7.1).
+ * Tracks for a free layout of the devices (KONZEPT.md, section 7.1). They also
+ * work for the templates "Eine Linie" and "Zwei Linien".
  *
- * 1. Serpentines in the box that both lines share, when each device has a
- *    good part of it (as in "Eine Linie").
+ * 1. Serpentines and figure eights in the largest boxes that are on a screen
+ *    (or in a gap between two devices) at each point, when each device has a
+ *    good part of the box.
  * 2. Outlines: the devices are the nodes of a graph, two devices that touch
  *    along at least MIN_LINK_MM are neighbors. For each connected set of
  *    links, each device gets a box. The box goes to the edge of a linked
@@ -55,9 +57,9 @@ const DIR = [
  *    device. Different link sets give different shapes, for example a C or
  *    a U.
  *
- * Returns all tracks that fit, the longest first.
+ * Returns all tracks that fit: the figure eights first, then the longest.
  */
-export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
+export function freeTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
   if (tiles.length === 0) return [];
   const width = roadWidth(laneCount);
   const minRadius = minCenterRadius(laneCount, width);
@@ -76,10 +78,9 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eig
   // Screens with the gaps between neighbors: the road may cross a gap.
   const seams = seamsOf(tiles);
   const cells = cellsOf(tiles, seams);
-  const core = commonBox(cells);
-  if (core && cells.every((t) => overlap(t.x, t.x + t.w, core.minX, core.maxX) >= MIN_LINK_MM)) {
-    for (const track of boxTracks(core, tiles, laneCount, `two-${tiles.length}`, 'Zwei Linien', eights)) add(track);
-  }
+  coveredBoxes(cells).forEach((box, i) => {
+    for (const track of boxTracks(box, tiles, laneCount, `free-${tiles.length}-b${i}`, FREE_NAME, eights)) add(track);
+  });
 
   const links = seams.filter((s) => seamLength(s) >= MIN_LINK_MM);
   for (let mask = 1; mask < 1 << links.length; mask++) {
@@ -91,7 +92,7 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eig
       if (!polygon) continue;
       const track = outlineTrack(polygon, r, tiles, cells, width, laneCount);
       if (track) {
-        add({ ...track, id: `two-${tiles.length}-o${mask}-r${r}` });
+        add({ ...track, id: `free-${tiles.length}-o${mask}-r${r}` });
         break;
       }
     }
@@ -100,14 +101,17 @@ export function twoLineTracks(tiles: readonly TileRect[], laneCount: number, eig
   return out.sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || length(b) - length(a)).slice(0, MAX_VARIANTS);
 }
 
-/** One track of twoLineTracks: the variant counts modulo the number of tracks. */
-export function twoLineTrack(tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
-  const all = twoLineTracks(tiles, laneCount, eights);
+/** Name of the tracks on a free layout. */
+const FREE_NAME = 'Freie Anordnung';
+
+/** One track of freeTracks: the variant counts modulo the number of tracks. */
+export function freeTrack(tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
+  const all = freeTracks(tiles, laneCount, eights);
   if (all.length === 0) {
     if (tiles.length === 0) return { ok: false, reason: 'Kein Gerät in der Vorlage.' };
     return {
       ok: false,
-      reason: `Für ${laneCount} Spieler passt in „Zwei Linien“ keine Strecke auf diese Geräte. Nimm „Eine Linie“ oder größere Geräte.`,
+      reason: `Für ${laneCount} Spieler passt auf diese Anordnung keine Strecke. Leg die Geräte anders hin oder nimm größere Geräte.`,
     };
   }
   const v = ((variant % all.length) + all.length) % all.length;
@@ -126,20 +130,65 @@ export function planTrack(
   elements: TrackElements = DEFAULT_ELEMENTS,
 ): TrackPlan {
   const eights = { cross: elements.cross, bridge: elements.bridge };
-  const plan = template === 'twoLines' ? twoLineTrack(tiles, laneCount, variant, eights) : lineTrack(tiles, laneCount, variant, eights);
+  const plan = template === 'line' ? lineTrack(tiles, laneCount, variant, eights) : freeTrack(tiles, laneCount, variant, eights);
   return plan.ok ? { ...plan, track: withElements(plan.track, elements) } : plan;
 }
 
-/** The box that is on a screen in both lines at each point, or null. */
-function commonBox(tiles: readonly TileRect[]): Box | null {
-  const upper = tiles.filter((t) => t.y >= 0);
-  const lower = tiles.filter((t) => t.y < 0);
-  if (upper.length === 0 || lower.length === 0) return null;
-  const minX = Math.max(boundsOf(upper).minX, boundsOf(lower).minX);
-  const maxX = Math.min(boundsOf(upper).maxX, boundsOf(lower).maxX);
-  const maxY = Math.min(...upper.map((t) => t.y + t.h));
-  const minY = Math.max(...lower.map((t) => t.y));
-  return maxX > minX ? { minX, minY, maxX, maxY } : null;
+/** Largest number of boxes that get serpentines. */
+const MAX_BOXES = 3;
+
+/**
+ * The largest boxes that are in the cells at each point, where each cell has
+ * at least MIN_LINK_MM of the box in both directions. The largest area first,
+ * without boxes that are in a larger box.
+ */
+export function coveredBoxes(cells: readonly TileRect[]): Box[] {
+  if (cells.length === 0) return [];
+  const xs = gridLines(cells.flatMap((t) => [t.x, t.x + t.w]));
+  const ys = gridLines(cells.flatMap((t) => [t.y, t.y + t.h]));
+  const nx = xs.length - 1;
+  const ny = ys.length - 1;
+  // sum[i][j]: number of filled grid cells left of i and below j.
+  const sum: number[][] = Array.from({ length: nx + 1 }, () => new Array<number>(ny + 1).fill(0));
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2;
+      const cy = ((ys[j] as number) + (ys[j + 1] as number)) / 2;
+      const filled = cells.some((t) => cx > t.x - 1e-3 && cx < t.x + t.w + 1e-3 && cy > t.y - 1e-3 && cy < t.y + t.h + 1e-3) ? 1 : 0;
+      (sum[i + 1] as number[])[j + 1] = filled + (sum[i] as number[])[j + 1]! + (sum[i + 1] as number[])[j]! - (sum[i] as number[])[j]!;
+    }
+  }
+  const at = (i: number, j: number): number => (sum[i] as number[])[j] as number;
+  const found: Box[] = [];
+  for (let i0 = 0; i0 < nx; i0++) {
+    for (let i1 = i0 + 1; i1 <= nx; i1++) {
+      for (let j0 = 0; j0 < ny; j0++) {
+        for (let j1 = j0 + 1; j1 <= ny; j1++) {
+          if (at(i1, j1) - at(i0, j1) - at(i1, j0) + at(i0, j0) !== (i1 - i0) * (j1 - j0)) break;
+          const box = { minX: xs[i0] as number, maxX: xs[i1] as number, minY: ys[j0] as number, maxY: ys[j1] as number };
+          if (cells.every((t) => overlap(t.x, t.x + t.w, box.minX, box.maxX) >= MIN_LINK_MM && overlap(t.y, t.y + t.h, box.minY, box.maxY) >= MIN_LINK_MM)) {
+            found.push(box);
+          }
+        }
+      }
+    }
+  }
+  const area = (b: Box) => (b.maxX - b.minX) * (b.maxY - b.minY);
+  found.sort((a, b) => area(b) - area(a));
+  const out: Box[] = [];
+  for (const b of found) {
+    if (out.some((o) => b.minX >= o.minX && b.maxX <= o.maxX && b.minY >= o.minY && b.maxY <= o.maxY)) continue;
+    out.push(b);
+    if (out.length === MAX_BOXES) break;
+  }
+  return out;
+}
+
+/** Sorted values, where values nearer than 1e-3 mm to the one before are left out. */
+function gridLines(values: readonly number[]): number[] {
+  const out: number[] = [];
+  for (const v of [...values].sort((a, b) => a - b)) if (out.length === 0 || v - (out[out.length - 1] as number) > 1e-3) out.push(v);
+  return out;
 }
 
 function overlap(a0: number, a1: number, b0: number, b1: number): number {
@@ -216,9 +265,12 @@ function toSide(dir: number): number {
 }
 
 /** Outline of a union of boxes, counterclockwise, or null when it is not one simple polygon. */
-function unionOutline(boxes: readonly Box[]): Point[] | null {
-  const xs = [...new Set(boxes.flatMap((b) => [b.minX, b.maxX]))].sort((a, b) => a - b);
-  const ys = [...new Set(boxes.flatMap((b) => [b.minY, b.maxY]))].sort((a, b) => a - b);
+function unionOutline(input: readonly Box[]): Point[] | null {
+  // Values nearer than 1e-3 mm are one grid line: in a free layout, two boxes that touch can differ by a rounding error.
+  const xs = gridLines(input.flatMap((b) => [b.minX, b.maxX]));
+  const ys = gridLines(input.flatMap((b) => [b.minY, b.maxY]));
+  const snap = (lines: number[], v: number): number => lines.reduce((best, l) => (Math.abs(l - v) < Math.abs(best - v) ? l : best));
+  const boxes = input.map((b) => ({ minX: snap(xs, b.minX), maxX: snap(xs, b.maxX), minY: snap(ys, b.minY), maxY: snap(ys, b.maxY) }));
   const filled = (i: number, j: number): boolean => {
     if (i < 0 || j < 0 || i >= xs.length - 1 || j >= ys.length - 1) return false;
     const cx = ((xs[i] as number) + (xs[i + 1] as number)) / 2;
@@ -424,8 +476,8 @@ function outlineTrack(
     if (!shape) continue;
     const a = e.length - r - first;
     const track: TrackDef = {
-      id: 'two',
-      name: 'Zwei Linien',
+      id: 'free',
+      name: FREE_NAME,
       width,
       segments: shape.segments,
       laneSwaps: shape.swaps,
@@ -497,7 +549,7 @@ function roadClear(track: TrackDef, startDir: number, clear: number, tiles: read
   const total = s;
   // The road and a small margin are on a screen: the point and four points at half the road width plus 2 mm.
   const reach = track.width / 2 + 2;
-  const onScreen = (px: number, py: number) => cells.some((t) => px >= t.x && px <= t.x + t.w && py >= t.y && py <= t.y + t.h);
+  const onScreen = (px: number, py: number) => cells.some((t) => px >= t.x - 1e-6 && px <= t.x + t.w + 1e-6 && py >= t.y - 1e-6 && py <= t.y + t.h + 1e-6);
   for (const p of points) {
     if (!onScreen(p.x, p.y) || !onScreen(p.x + reach, p.y) || !onScreen(p.x - reach, p.y) || !onScreen(p.x, p.y + reach) || !onScreen(p.x, p.y - reach)) {
       return false;
