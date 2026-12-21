@@ -17,6 +17,7 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), bei der Wahl in der Lobby eine Kachel mit den Werten des gewählten Gleiters, alle Gleiter in Gruppen nach ihrer stärksten Eigenschaft. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
 - Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
+- **HUD mit Tacho:** Geschwindigkeit in km/h (Maßstab 1:450), Rutschanzeige und Schild im runden Tacho, daneben Platz, Runde und Rundenzeit. Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist.
 
 Offene Punkte stehen in [KONZEPT.md, Abschnitt 11](KONZEPT.md#11-stand-und-offene-punkte). Der Debug-Modus für ein einzelnes Gerät ist unter `?debug` erreichbar (siehe unten).
 

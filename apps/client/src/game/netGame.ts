@@ -1,5 +1,6 @@
 import {
   RollbackSim,
+  carMaxSpeed,
   createContext,
   createWorld,
   distance,
@@ -18,6 +19,7 @@ import { presenceAt, RaceSound } from '../audio/raceSound.ts';
 import type { RaceMessage, Session } from '../net/session.ts';
 import { playerColor, playerColorName } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
+import { kmh, placeHud, racePlaces, type HudPlacement, type Insets } from './hud.ts';
 import { CarPresenter } from './presenter.ts';
 import { Renderer, type CarVisual } from './renderer.ts';
 
@@ -33,7 +35,15 @@ export interface NetHudState {
   laps: number;
   totalLaps: number;
   lapTime: number;
-  bestLap: number;
+  /** Place in the race, 1 is the first, of placeCount cars. */
+  place: number;
+  placeCount: number;
+  /** Speed of the own glider in km/h (KONZEPT.md, section 8.4). */
+  kmh: number;
+  /** Top speed of the own glider in km/h, without damage. */
+  kmhTop: number;
+  /** Top speed now in km/h. Lower than kmhTop while the glider is damaged. */
+  kmhLimit: number;
   crashes: number;
   slip: number;
   /** Shield of the own glider (KONZEPT.md, section 8.9). shieldMax 0: the glider properties are off. */
@@ -43,7 +53,10 @@ export interface NetHudState {
   cleanLaps: number;
   repairLaps: number;
   finished: boolean;
+  /** Time of the lap that just ended, for a short time. best: a new best lap. */
   flash: { text: string; best: boolean } | null;
+  /** Form and place of the HUD on the screen, where it does not cover the road. */
+  placement: HudPlacement;
   stats: NetStats;
 }
 
@@ -65,6 +78,13 @@ const CORRECTION_DECAY = 12;
 /** Larger corrections are shown as a jump. */
 const MAX_CORRECTION_MM = 60;
 const SLIP_WARN = 0.5;
+/**
+ * The HUD stays off the road and its sidewalk with the lamps: half the road
+ * width plus this value in mm (KONZEPT.md, section 8.4).
+ */
+const HUD_ROAD_MARGIN_MM = 3;
+/** Additional distance between the sidewalk and the HUD, in CSS px. */
+const HUD_ROAD_GAP_PX = 4;
 
 /**
  * The race on one device of many (KONZEPT.md, sections 3 and 7.4).
@@ -101,6 +121,13 @@ export class NetGame {
   private readonly sound: RaceSound;
   /** Gas of each car from the latest inputs, for the revving at the start lights. */
   private readonly inputGas: boolean[];
+  /** Points on the centerline of the road, in mm. */
+  private readonly roadPoints: readonly { x: number; y: number }[];
+  private placement: HudPlacement = { form: 'wide', x: 12, y: 12, free: true };
+  /** Screen size and turn of the last placement. A change places the HUD again. */
+  private placementKey = '';
+  /** Invisible element that gives the safe area of the screen. */
+  private insetProbe: HTMLElement | null = null;
 
   onHud: ((hud: NetHudState) => void) | null = null;
 
@@ -129,10 +156,17 @@ export class NetGame {
     this.inputGas = setup.cars.map(() => false);
     // Each glider sounds on the device that shows it, with the voice of its glider (KONZEPT.md, section 8.6).
     this.sound = new RaceSound(sound.raceOutput(vehicles), setup.laps);
+    this.roadPoints = this.geo.sampleOffsetLine(0, 2).map((p) => ({ x: p.x, y: p.y }));
   }
 
   async mount(host: HTMLElement): Promise<void> {
     await this.renderer.init(host);
+    const probe = document.createElement('div');
+    probe.style.cssText =
+      'position:fixed;inset:0;visibility:hidden;pointer-events:none;' +
+      'padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';
+    host.appendChild(probe);
+    this.insetProbe = probe;
     this.updateView();
     this.renderer.app.ticker.add((ticker) => this.frame(ticker.deltaMS));
     host.addEventListener('pointerdown', this.onPointerDown);
@@ -156,6 +190,7 @@ export class NetGame {
     window.removeEventListener('blur', this.releaseAll);
     window.removeEventListener('resize', this.updateView);
     screen.orientation?.removeEventListener('change', this.updateView);
+    this.insetProbe?.remove();
     this.sound.destroy();
     this.renderer.destroy();
   }
@@ -169,7 +204,36 @@ export class NetGame {
       rotation: this.session.effectiveRotation(),
       mmPerPx: this.tile.mmPerPx,
     });
+    this.placementKey = '';
   };
+
+  /**
+   * Place the HUD where the road is not (KONZEPT.md, section 8.4). Only again
+   * when the size or the turn of the screen changes.
+   */
+  private updatePlacement(): void {
+    if (!this.tile) return;
+    const { width, height } = this.renderer.app.screen;
+    const key = `${width}x${height}@${this.session.effectiveRotation()}`;
+    if (key === this.placementKey) return;
+    this.placementKey = key;
+    const px = this.renderer.pxPerMm;
+    this.placement = placeHud({
+      width,
+      height,
+      insets: this.safeInsets(),
+      road: this.renderer.toScreen(this.roadPoints),
+      radius: (this.geo.track.width / 2 + HUD_ROAD_MARGIN_MM) * px + HUD_ROAD_GAP_PX,
+    });
+  }
+
+  /** Safe area of the screen in CSS px (notch, rounded corners, home bar). */
+  private safeInsets(): Insets {
+    if (!this.insetProbe) return { top: 0, right: 0, bottom: 0, left: 0 };
+    const s = getComputedStyle(this.insetProbe);
+    const n = (v: string): number => Number.parseFloat(v) || 0;
+    return { top: n(s.paddingTop), right: n(s.paddingRight), bottom: n(s.paddingBottom), left: n(s.paddingLeft) };
+  }
 
   // ----------------------------------------------------------------- input
 
@@ -340,6 +404,7 @@ export class NetGame {
     );
     this.renderer.setLabels(this.finishLabels());
     this.renderer.render(visuals, this.time, dt);
+    this.updatePlacement();
     this.updateStats();
     this.onHud?.(this.hud(exact));
   }
@@ -424,6 +489,11 @@ export class NetGame {
     const flash = this.flash && this.flash.until > this.time ? { text: this.flash.text, best: this.flash.best } : null;
     const me = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car]);
     const colorIndex = me?.color ?? 0;
+    const cars = this.sim.state.cars;
+    const places = racePlaces(
+      cars.map((c) => ({ laps: c.laps, lapStartTick: c.lapStartTick, distance: distance(this.ctx, c) })),
+      this.setup.laps,
+    );
     return {
       countdown: exact < 0 ? -exact / TICK_RATE : 0,
       car: this.car,
@@ -432,8 +502,13 @@ export class NetGame {
       name: me?.name ?? '',
       laps: car?.laps ?? 0,
       totalLaps: this.setup.laps,
-      lapTime: car ? Math.max(0, this.sim.tick - car.lapStartTick) / TICK_RATE : 0,
-      bestLap: car ? car.bestLapTicks / TICK_RATE : 0,
+      // In the finish the time of the last lap stays.
+      lapTime: car ? (car.laps >= this.setup.laps ? car.lastLapTicks : Math.max(0, this.sim.tick - car.lapStartTick)) / TICK_RATE : 0,
+      place: places[this.car] ?? 0,
+      placeCount: cars.length,
+      kmh: car ? kmh(car.v) : 0,
+      kmhTop: car ? kmh(carMaxSpeed(this.ctx, this.car, { ...car, damaged: false })) : 0,
+      kmhLimit: car ? kmh(carMaxSpeed(this.ctx, this.car, car)) : 0,
       crashes: car?.crashes ?? 0,
       slip: car?.slip ?? 0,
       shield: car?.shield ?? 0,
@@ -443,6 +518,7 @@ export class NetGame {
       repairLaps: this.ctx.params.repairLaps,
       finished: car ? car.laps >= this.setup.laps : false,
       flash,
+      placement: this.placement,
       stats: { ...this.stats },
     };
   }

@@ -650,13 +650,26 @@ Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht 
 
 ### 8.4 Anzeigen (HUD)
 
-Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur Informationen zum eigenen Auto, klein am Rand:
+Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur Informationen zum eigenen Auto. Seit Dezember 2026 gilt Entwurf B „Tacho“ mit dynamischer Lage (aus fünf Entwürfen gewählt):
 
-- Runde (z. B. „3/5“) und Platz.
-- **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird. Seit Dezember 2026 steht sie mit dem Schild oben links unter der Rundenzeit, größer und mit Rahmen (vorher ganz unten am Rand, dort schlecht zu sehen). Die Zahl der Abflüge steht nicht mehr im Rennen, nur im Ergebnis.
-- Kurz eingeblendete Rundenzeit nach jeder Runde, grün bei neuer Bestzeit.
-- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, oben links ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die eigene Spur leuchtet in der Spielerfarbe.
-- **Im Ziel** steht nur klein oben links statt „Runde 5/5“, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt.
+- **Tacho:** ein runder Tacho, 136 px groß. Der äußere Bogen zeigt die Geschwindigkeit in Spielerfarbe, die Zahl in der Mitte die km/h. Die Skala geht bis 650 km/h, ein Strich alle 100 km/h. Ein weißer Strich markiert die Höchstgeschwindigkeit des eigenen Gleiters. Ist der Gleiter angeschlagen, liegt zwischen der verringerten und der normalen Höchstgeschwindigkeit ein bernsteinfarbener Bereich.
+- **Rutschanzeige:** der innere Bogen des Tachos, in Spielerfarbe, beim Rutschen rot (vorher ein Balken unter der Rundenzeit).
+- **Schild:** in der Lücke unten im Tacho ein Schild-Symbol pro Schildpunkt, wie in der Lobby (8.9). Ein voller Punkt ist ein gefülltes Schild in Spielerfarbe, ein verlorener nur ein Umriss. Ist der Gleiter angeschlagen, sind die Umrisse bernsteinfarben und blinken, und unter dem HUD steht „Angeschlagen · Reparatur 1/2“ (in der schmalen Form „Rep. 1/2“).
+- **Neben dem Tacho:** Platz groß („P2/3“), darunter Runde („Runde 3/5“, in der letzten Runde „Letzte Runde“) und Rundenzeit. Nach jeder Runde steht dort 1,6 s lang die Zeit dieser Runde, grün bei neuer Bestzeit. Die Bestzeit selbst steht nicht mehr im Rennen, nur im Ergebnis. Auch die Zahl der Abflüge steht nur im Ergebnis.
+- **Platz:** Wer im Ziel ist, steht vorn, in der Reihenfolge der Zieleinfahrt. Die anderen folgen nach gefahrener Strecke.
+- **Hintergrund:** Nur der Tacho hat einen dezenten dunklen Hintergrund. Die Texte haben einen Schatten, keinen Kasten.
+- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, über dem Tacho ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die Zahl steht über oder unter dem HUD, wo mehr Platz ist. Die eigene Spur leuchtet in der Spielerfarbe.
+- **Im Ziel** steht im HUD statt der Runde, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt. Die letzte Rundenzeit bleibt stehen.
+
+**Dynamische Lage:** Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist. Die Strecke zählt bis zum Rand des Gehwegs (halbe Straßenbreite plus 3 mm), dazu 4 px Abstand, 10 px zum Bildschirmrand und die Safe Area (Notch, Home-Leiste). Es gibt drei Formen, in dieser Reihenfolge:
+
+1. **Breit** (276 × 182 px): Tacho links, Platz, Runde und Zeit rechts daneben.
+2. **Schmal** (146 × 228 px): Tacho oben, darunter Platz und Zeit, dann die Runde. Passt zum Beispiel in die Innenfläche einer Kurve.
+3. **Klein** (146 × 78 px): nur wenn nichts anderes passt. Ein Kasten mit Hintergrund, Platz, Runde, km/h, Schild und Rutschbalken, dort wo er am wenigsten Strecke verdeckt.
+
+Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten oben links liegt. Berührt die Fläche den oberen Rand oder einen seitlichen Rand, bleibt das HUD an diesem Rand, sonst steht es in der Mitte der Fläche. Das Spiel rechnet die Lage neu, wenn sich Größe oder Drehung des Bildschirms ändern, nicht in jedem Bild. Im Code: `placeHud` in [`apps/client/src/game/hud.ts`](apps/client/src/game/hud.ts), ein Raster aus 6-px-Zellen mit Summentabelle.
+
+**km/h:** Die Gleiter sind im Maßstab **1:450** gebaut. Ein Gleiter von etwa 10 mm ist dann ein Fahrzeug von etwa 4,5 m, eine Spur von 6 bis 10 mm ist 2,7 bis 4,5 m breit. km/h = mm/s × 450 × 3,6 / 1000 = **mm/s × 1,62**. Der Stern (340 mm/s) fährt so höchstens 551 km/h, die Gleiter liegen zwischen 512 km/h (Zange) und 603 km/h (Nadel, Hammer). Angeschlagen sind es 10 % weniger. Die Zahl ist Show für die Nachtstadt, die Simulation rechnet weiter in mm/s.
 
 ### 8.5 Menüs und Lobby (Vue)
 
@@ -800,8 +813,7 @@ Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
 - **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
 - **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
 - **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Ist der Schalter „Eigenschaften“ aus, zeigt die Kachel statt der Werte „Eigenschaften aus: Alle Gleiter fahren gleich.“, und Rolle und Gruppennamen fehlen. Im Menü des Hosts gibt es die Zeile „Gleiter“ mit dem Schalter „Eigenschaften“ (am Anfang an). Aus heißt: Alle fahren wie der Stern, ohne Schild.
-- **Rennen:** Über der Rutschanzeige liegen kleine Striche, einer pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Rahmen. Ein angeschlagener Gleiter zeigt dort „Angeschlagen · Reparatur 1/2“ in Bernstein, raucht hinter dem Antrieb, und sein Antrieb flackert.
-- **Rennen:** Das eigene Handy zeigt die Schildpunkte neben der Rutschanzeige.
+- **Rennen:** Unten im Tacho (8.4) steht ein Schild-Symbol pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Umriss. Ein angeschlagener Gleiter zeigt die Umrisse in Bernstein, darunter „Angeschlagen · Reparatur 1/2“, und auf dem Tacho den Bereich der verlorenen Höchstgeschwindigkeit. Er raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 
 ---
@@ -843,7 +855,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
 
