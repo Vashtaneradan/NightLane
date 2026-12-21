@@ -22,9 +22,20 @@ function slipColor(color: string, slip: number): string {
     <div v-if="me && !debug" class="me">
       <div class="lap">Runde {{ me.laps + 1 }}</div>
       <div class="time">{{ formatTime(me.lapTime) }}</div>
-      <div class="small">
-        <span v-if="me.bestLap > 0">Beste {{ formatTime(me.bestLap) }}</span>
-        <span>Abflüge {{ me.crashes }}</span>
+      <div v-if="me.bestLap > 0" class="small">Beste {{ formatTime(me.bestLap) }}</div>
+      <div class="gauges">
+        <ShieldPips
+          class="pips"
+          :shield="me.shield"
+          :max="me.shieldMax"
+          :damaged="me.damaged"
+          :clean-laps="me.cleanLaps"
+          :repair-laps="hud.repairLaps"
+          :color="me.color"
+        />
+        <div class="slip">
+          <i :style="{ width: `${me.slip * 100}%`, background: slipColor(me.color, me.slip), boxShadow: `0 0 12px ${slipColor(me.color, me.slip)}` }" />
+        </div>
       </div>
     </div>
 
@@ -47,19 +58,6 @@ function slipColor(color: string, slip: number): string {
 
     <div v-if="me?.flash && !debug" class="flash" :class="{ best: me.flash.best }">{{ me.flash.text }}</div>
 
-    <ShieldPips
-      v-if="me && !debug"
-      class="pips"
-      :shield="me.shield"
-      :max="me.shieldMax"
-      :damaged="me.damaged"
-      :clean-laps="me.cleanLaps"
-      :repair-laps="hud.repairLaps"
-      :color="me.color"
-    />
-    <div v-if="me && !debug" class="slip">
-      <i :style="{ width: `${me.slip * 100}%`, background: slipColor(me.color, me.slip), boxShadow: `0 0 12px ${slipColor(me.color, me.slip)}` }" />
-    </div>
 
     <div v-if="!hud.started" class="hint">
       <p class="big">Drücken = Gas · Loslassen = bremsen</p>
@@ -175,26 +173,6 @@ function slipColor(color: string, slip: number): string {
 .flash-inline.best {
   color: var(--good);
 }
-.slip {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(143, 163, 199, 0.15);
-  overflow: hidden;
-}
-.slip i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-}
-.pips {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 12px);
-}
 .hurt {
   color: #ffaa3c;
 }
@@ -223,5 +201,32 @@ function slipColor(color: string, slip: number): string {
   padding: 6px 12px;
   border-radius: 8px;
   font-size: 13px;
+}
+/* Shield and slip meter under the lap time. */
+.gauges {
+  display: grid;
+  gap: 6px;
+  width: 170px;
+  margin-top: 8px;
+}
+.gauges .pips :deep(i) {
+  width: 15px;
+  height: 7px;
+}
+.gauges .pips {
+  height: 10px;
+  opacity: 1;
+}
+.slip {
+  height: 9px;
+  border-radius: 5px;
+  background: rgba(143, 163, 199, 0.22);
+  border: 1px solid rgba(143, 163, 199, 0.35);
+  overflow: hidden;
+}
+.slip i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
 }
 </style>

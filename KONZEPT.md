@@ -653,7 +653,7 @@ Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht 
 Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur Informationen zum eigenen Auto, klein am Rand:
 
 - Runde (z. B. „3/5“) und Platz.
-- **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird.
+- **Rutschanzeige** als schmaler leuchtender Balken in Spielerfarbe, der sich beim Rutschen füllt und rot wird. Seit Dezember 2026 steht sie mit dem Schild oben links unter der Rundenzeit, größer und mit Rahmen (vorher ganz unten am Rand, dort schlecht zu sehen). Die Zahl der Abflüge steht nicht mehr im Rennen, nur im Ergebnis.
 - Kurz eingeblendete Rundenzeit nach jeder Runde, grün bei neuer Bestzeit.
 - **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, oben links ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die eigene Spur leuchtet in der Spielerfarbe.
 - **Im Ziel** steht nur klein oben links statt „Runde 5/5“, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt.

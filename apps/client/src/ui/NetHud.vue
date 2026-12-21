@@ -27,9 +27,22 @@ function slipColor(color: string, slip: number): string {
       <div v-if="hud.finished" class="lap done" :style="{ color: hud.color }">Im Ziel</div>
       <div v-else class="lap">Runde {{ Math.min(hud.laps + 1, hud.totalLaps) }}/{{ hud.totalLaps }}</div>
       <div class="time">{{ formatTime(hud.lapTime) }}</div>
-      <div class="small">
-        <span v-if="hud.bestLap > 0">Beste {{ formatTime(hud.bestLap) }}</span>
-        <span>Abflüge {{ hud.crashes }}</span>
+      <div v-if="hud.bestLap > 0" class="small">Beste {{ formatTime(hud.bestLap) }}</div>
+      <!-- Shield and slip meter under the time, where they are easy to see (KONZEPT.md, section 8.4). -->
+      <div class="gauges">
+        <ShieldPips
+          v-if="!hud.finished"
+          class="pips"
+          :shield="hud.shield"
+          :max="hud.shieldMax"
+          :damaged="hud.damaged"
+          :clean-laps="hud.cleanLaps"
+          :repair-laps="hud.repairLaps"
+          :color="hud.color"
+        />
+        <div class="slip">
+          <i :style="{ width: `${hud.slip * 100}%`, background: slipColor(hud.color, hud.slip), boxShadow: `0 0 10px ${slipColor(hud.color, hud.slip)}` }" />
+        </div>
       </div>
     </div>
 
@@ -39,19 +52,6 @@ function slipColor(color: string, slip: number): string {
     </div>
     <div v-else-if="hud.flash" class="flash" :class="{ best: hud.flash.best }">{{ hud.flash.text }}</div>
 
-    <ShieldPips
-      v-if="hud.car >= 0 && !hud.finished"
-      class="pips"
-      :shield="hud.shield"
-      :max="hud.shieldMax"
-      :damaged="hud.damaged"
-      :clean-laps="hud.cleanLaps"
-      :repair-laps="hud.repairLaps"
-      :color="hud.color"
-    />
-    <div v-if="hud.car >= 0" class="slip">
-      <i :style="{ width: `${hud.slip * 100}%`, background: slipColor(hud.color, hud.slip) }" />
-    </div>
 
     <dl v-if="stats" class="stats">
       <dt>FPS</dt>
@@ -164,26 +164,6 @@ function slipColor(color: string, slip: number): string {
 .flash.best {
   color: var(--good);
 }
-.slip {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  right: max(14px, env(safe-area-inset-right));
-  bottom: max(10px, env(safe-area-inset-bottom));
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(143, 163, 199, 0.15);
-  overflow: hidden;
-}
-.slip i {
-  display: block;
-  height: 100%;
-  border-radius: 3px;
-}
-.pips {
-  position: absolute;
-  left: max(14px, env(safe-area-inset-left));
-  bottom: calc(max(10px, env(safe-area-inset-bottom)) + 12px);
-}
 .stats {
   position: absolute;
   right: max(10px, env(safe-area-inset-right));
@@ -203,5 +183,32 @@ function slipColor(color: string, slip: number): string {
 .stats dd {
   margin: 0;
   text-align: right;
+}
+/* Shield and slip meter under the lap time. */
+.gauges {
+  display: grid;
+  gap: 6px;
+  width: 170px;
+  margin-top: 8px;
+}
+.gauges .pips :deep(i) {
+  width: 15px;
+  height: 7px;
+}
+.gauges .pips {
+  height: 10px;
+  opacity: 1;
+}
+.slip {
+  height: 9px;
+  border-radius: 5px;
+  background: rgba(143, 163, 199, 0.22);
+  border: 1px solid rgba(143, 163, 199, 0.35);
+  overflow: hidden;
+}
+.slip i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
 }
 </style>
