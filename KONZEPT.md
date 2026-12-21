@@ -254,7 +254,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
 6. **Rennen über 5 Runden.**
-7. **Ergebnis:** Platzierung, Gesamtzeit, **beste Runde** und **Zahl der Abflüge**. Danach Revanche oder neue Strecke.
+7. **Ergebnis:** Platzierung, Gesamtzeit, **beste Runde** und **Zahl der Abflüge**. Der Sieger steht groß oben mit seiner Gesamtzeit, darunter alle anderen mit dem Abstand zum Sieger („+0,84“). Beste Runde und Abflüge stehen klein unter jedem Namen, die schnellste Runde des Rennens grün. Die eigene Zeile ist leicht in der eigenen Farbe hinterlegt. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer liegen Sieger und Knopf links, die Liste rechts. Danach Revanche oder neue Strecke.
 
 **Bedienung im Rennen:**
 

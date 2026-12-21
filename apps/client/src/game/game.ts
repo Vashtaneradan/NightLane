@@ -408,6 +408,7 @@ export function vibrate(ms: number): void {
   if ('vibrate' in navigator) navigator.vibrate(ms);
 }
 
+/** Time with the unit: "12,34 s". A no-break space keeps the unit on the line of the number. */
 export function formatTime(seconds: number): string {
-  return `${seconds.toFixed(2).replace('.', ',')} s`;
+  return `${seconds.toFixed(2).replace('.', ',')}\u00a0s`;
 }
