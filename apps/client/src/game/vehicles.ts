@@ -169,6 +169,29 @@ export const VEHICLE_ROLES: readonly string[] = [
   'Drohne',
 ];
 
+/** A group of gliders in the lobby choice (KONZEPT.md, section 8.8). */
+export interface GliderGroup {
+  /** The property that is strongest for the gliders of this group. */
+  label: string;
+  /** Color of the group: a dot before the label and a line on top of each glider. */
+  color: string;
+  /** Ids of the gliders, the strongest first. */
+  ids: readonly string[];
+}
+
+/**
+ * Groups of the lobby choice. Each glider is in the group of its strongest
+ * property (KONZEPT.md, section 8.9). The values can change, thus the groups
+ * are a fixed list and do not move when somebody tunes a value.
+ */
+export const GLIDER_GROUPS: readonly GliderGroup[] = [
+  { label: 'Beschleunigung', color: '#ffd84d', ids: ['feder', 'vierling', 'sense'] },
+  { label: 'Tempo', color: '#ff7b72', ids: ['nadel', 'hammer', 'komet'] },
+  { label: 'Grip', color: '#4fe0e6', ids: ['zange', 'sichel'] },
+  { label: 'Schild', color: '#b69cff', ids: ['dreizack', 'zwilling'] },
+  { label: 'Ausgewogen', color: '#dfe7f7', ids: ['stern'] },
+];
+
 /** Glider number i, counted from 0. Numbers wrap around. */
 export function vehicle(i: number): Vehicle {
   const n = VEHICLES.length;
