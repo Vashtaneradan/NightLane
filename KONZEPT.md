@@ -644,6 +644,8 @@ Die Zahlen gelten für typische Anordnungen aus Handys. Ein Gerät allein hat h�
 
 Die Liste ist auch zu Ende, wenn jede übrige Strecke fast aussieht wie eine aus der Liste. „Fast gleich“ heißt: Die Richtungen der beiden Strecken unterscheiden sich im Mittel um weniger als 0,45 (rund 26°). Hat die Liste noch keine fünf Strecken, reicht ein Unterschied von 0,3.
 
+**Gesperrte Form** (`isPinwheel` in `pinwheel.ts`): Eine Strecke mit vier gleichen Armen oder Ecken, die alle zur selben Seite abknicken, kann wie ein Hakenkreuz aussehen. Der Generator fand sie zum Beispiel bei vier Handys als Ring. Solche Strecken kommen nie in die Liste, egal wie die Geräte liegen. Erkennung: Die Strecke sieht nach einer Vierteldrehung fast gleich aus, im Spiegel aber nicht. Quadrat, Kreis und Kreuz sehen auch im Spiegel gleich aus und bleiben.
+
 **Rechenzeit:** etwa 300 bis 500 ms für eine neue Anordnung (Node). Der Aufwand der Suche ist begrenzt, gezählt in Rechenschritten und nicht in Zeit. Alles ist deterministisch (der Startwert kommt aus der Anordnung). `trackChoices` merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
 
 ### 7.8 Schwierigkeit: Easy, Medium, Hard (seit Dezember 2026)
