@@ -44,6 +44,7 @@ export const CITY = {
   tailLight: 0xff3030,
   spark: 0xffe2a8,
   smoke: 0x9aa3b5,
+  shadow: 0x0a0f1a,
 } as const;
 
 /**

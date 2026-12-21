@@ -39,6 +39,25 @@ export const LOGO_PAIRS: readonly (readonly [string, string])[] = [
   ['vierling', 'zange'],
 ];
 
+/**
+ * The logo keeps the slim shapes of the Nadel and the Feder, the same as in the
+ * app icon. In the race, both have a wider hull (KONZEPT.md, section 8.8).
+ */
+const LOGO_SHAPES: Readonly<Record<string, Partial<Vehicle>>> = {
+  nadel: {
+    body: 'M54 0C34 -1.6 6 -4.2 -18 -5.2L-44 -5.2Q-49 -5.2 -49 -3L-49 3Q-49 5.2 -44 5.2L-18 5.2C6 4.2 34 1.6 54 0Z',
+    wing: 'M-12 -4.6L-38 -22Q-40 -23.4 -43 -23.4L-47.5 -23.4Q-48.5 -23.4 -48 -22L-40 -4.6ZM-12 4.6L-38 22Q-40 23.4 -43 23.4L-47.5 23.4Q-48.5 23.4 -48 22L-40 4.6Z',
+    cockpit: 'M16 0C4.8 -3.7 -9.6 -3.3 -16 -1.9Q-17.5 0 -16 1.9C-9.6 3.3 4.8 3.7 16 0Z',
+    engines: 'M-47.9 -3.2H-46.1Q-44.5 -3.2 -44.5 -1.6V1.6Q-44.5 3.2 -46.1 3.2H-47.9Q-49.5 3.2 -49.5 1.6V-1.6Q-49.5 -3.2 -47.9 -3.2ZM-38.9 -1.1H-21.1Q-20 -1.1 -20 0V0Q-20 1.1 -21.1 1.1H-38.9Q-40 1.1 -40 0V0Q-40 -1.1 -38.9 -1.1Z',
+  },
+  feder: {
+    body: 'M56 0C36 -1.4 10 -4.4 -14 -4.8L-46 -4.2Q-51 -4.2 -51 -2L-51 2Q-51 4.2 -46 4.2L-14 4.8C10 4.4 36 1.4 56 0Z',
+    wing: 'M-18 -4.2L-30 -18.5Q-31.5 -20 -34 -20L-50 -20Q-52 -20 -51 -18.5L-44 -4.2ZM-18 4.2L-30 18.5Q-31.5 20 -34 20L-50 20Q-52 20 -51 18.5L-44 4.2ZM24 -2.6L14 -10.5Q13 -11.2 11.5 -11.2L9.5 -11.2Q8.6 -11.2 9 -10.2L13 -3.4ZM24 2.6L14 10.5Q13 11.2 11.5 11.2L9.5 11.2Q8.6 11.2 9 10.2L13 3.4Z',
+    cockpit: 'M10 0C-0.5 -3.5 -14 -3 -20 -1.7Q-21.4 0 -20 1.7C-14 3 -0.5 3.5 10 0Z',
+    engines: 'M-49.6 -2.8H-48.3Q-46.7 -2.8 -46.7 -1.2V1.2Q-46.7 2.8 -48.3 2.8H-49.6Q-51.2 2.8 -51.2 1.2V-1.2Q-51.2 -2.8 -49.6 -2.8ZM-43.1 -0.9H-28.9Q-28 -0.9 -28 0V0Q-28 0.9 -28.9 0.9H-43.1Q-44 0.9 -44 0V0Q-44 -0.9 -43.1 -0.9Z',
+  },
+};
+
 /** Unit vector along lane a, and the normal of the lanes (to the upper left). */
 const rad = (LOGO_ANGLE * Math.PI) / 180;
 export const LANE_DIR = { x: Math.cos(rad), y: Math.sin(rad) };
@@ -156,8 +175,9 @@ export function nightMix(color: string, amount: number): string {
 
 /** A glider of the logo on lane a (teal, up to the right) or lane b (magenta, down to the left). */
 export function ship(id: string, lane: 'a' | 'b'): Ship {
-  const vehicle = VEHICLES.find((v) => v.id === id);
-  if (!vehicle) throw new Error(`no glider ${id}`);
+  const race = VEHICLES.find((v) => v.id === id);
+  if (!race) throw new Error(`no glider ${id}`);
+  const vehicle: Vehicle = { ...race, ...LOGO_SHAPES[id] };
   const side = lane === 'a' ? 1 : -1;
   const heading = lane === 'a' ? LOGO_ANGLE : LOGO_ANGLE + 180;
   const pos = {
