@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { fullscreenAtFirstTap } from './net/fullscreen.ts';
 import { Session } from './net/session.ts';
 import { WakeLock } from './net/wakeLock.ts';
@@ -20,6 +20,12 @@ import StartScreen from './ui/StartScreen.vue';
 const query = new URLSearchParams(window.location.search);
 const lag = Math.max(0, Number.parseInt(query.get('lag') ?? '0', 10) || 0);
 const stats = query.has('stats');
+/**
+ * Room code from the link (QR code, "Einladen", reload in a room). The start
+ * screen joins this room at once. After "Verlassen", the code is empty. Then
+ * the start screen stays and does not join the same room again.
+ */
+const linkCode = ref(query.get('room') ?? '');
 
 const session = shallowRef<Session | null>(null);
 /** The screen stays on from the lobby to the result. */
@@ -40,6 +46,7 @@ function leave(): void {
   wakeLock.stop();
   session.value?.stop();
   session.value = null;
+  linkCode.value = '';
   const url = new URL(window.location.href);
   url.searchParams.delete('room');
   window.history.replaceState(null, '', url);
@@ -63,7 +70,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <StartScreen v-if="!session || !state" :initial-code="query.get('room') ?? ''" @enter="enter" />
+  <StartScreen v-if="!session || !state" :initial-code="linkCode" @enter="enter" />
   <template v-else>
     <RaceView v-if="state.race && state.you" :key="state.race.raceId" :session="session" :race="state.race" :you="state.you" :stats="stats" />
     <ResultView v-else-if="state.result" :session="session" />
