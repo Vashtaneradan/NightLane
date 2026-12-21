@@ -66,7 +66,15 @@ export interface Area {
   /** The box of each screen, in the order of the screens. */
   bands: Box[];
   /** The boxes over the edges, and whether the road crosses the edge going east or west (true) or north or south. */
-  bridges: { box: Box; acrossX: boolean }[];
+  bridges: Bridge[];
+}
+
+/** The box over the edge of two devices, with their places in the list of screens. */
+export interface Bridge {
+  a: number;
+  b: number;
+  box: Box;
+  acrossX: boolean;
 }
 
 /** Why no track fits at a zoom step (see loopTrackProblem). */
@@ -86,7 +94,7 @@ export function areaFor(tiles: readonly TileRect[], road: Road): Area | LoopProb
   const small = bands.findIndex((b) => b.maxX < b.minX || b.maxY < b.minY);
   if (small >= 0) return { kind: 'small', tile: (tiles[small] as TileRect).tile };
   const boxes: Box[] = [...bands];
-  const bridges: { box: Box; acrossX: boolean }[] = [];
+  const bridges: Bridge[] = [];
   const index = new Map(tiles.map((t, i) => [t.tile, i]));
   // Roads that each edge can hold: 2 when it is one U-turn long, else 1.
   const links: { a: number; b: number; roads: number; mm: number }[] = [];
@@ -110,7 +118,7 @@ export function areaFor(tiles: readonly TileRect[], road: Road): Area | LoopProb
       continue;
     }
     boxes.push(box);
-    bridges.push({ box, acrossX });
+    bridges.push({ a: ia, b: ib, box, acrossX });
     const along = acrossX ? box.maxY - box.minY : box.maxX - box.minX;
     links.push({ a: ia, b: ib, roads: along >= road.pitch - 1e-6 ? 2 : 1, mm });
   }

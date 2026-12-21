@@ -23,7 +23,7 @@ import { circuitTracks } from './circuitTrack.ts';
 import { layoutKey } from './course.ts';
 import { loopSearch, loopTrackProblem } from './loopTrack.ts';
 import { arc, straight, type TrackDef } from './track.ts';
-import { pickVaried, trackValue } from './variety.ts';
+import { mostTracks, pickVaried, trackValue } from './variety.ts';
 
 /**
  * Shortest common edge of two tiles that a road can cross, in mm
@@ -110,9 +110,6 @@ export function freeTracks(tiles: readonly TileRect[], laneCount: number, eights
 /** Name of the tracks on a free layout. */
 const FREE_NAME = 'Freie Anordnung';
 
-/** Most tracks to choose from on one layout ("Andere Strecke"). */
-const MAX_CHOICES = 12;
-
 /**
  * Last results of trackChoices. The lobby asks again after each change, often
  * for the same layout, and one search takes up to a few hundred ms.
@@ -137,9 +134,9 @@ export function trackChoices(template: Template, tiles: readonly TileRect[], lan
   const name = line ? 'Eine Linie' : FREE_NAME;
   const fixed = line ? lineTracks(tiles, laneCount, eights) : freeTracks(tiles, laneCount, eights);
   const loops = loopSearch(tiles, laneCount, eights, name);
-  const all = [...fixed, ...loops.tracks, ...circuitTracks(tiles, laneCount, eights, name, loops.corners)];
+  const all = [...fixed, ...loops.tracks, ...circuitTracks(tiles, laneCount, eights, name, loops.corners, [...fixed, ...loops.tracks])];
   const best = [...all].sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || trackValue(b) - trackValue(a))[0];
-  const tracks = pickVaried(all, line && fixed[0] ? fixed[0] : best, MAX_CHOICES);
+  const tracks = pickVaried(all, line && fixed[0] ? fixed[0] : best, mostTracks(tiles.length));
   cache.set(key, tracks);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return [...tracks];

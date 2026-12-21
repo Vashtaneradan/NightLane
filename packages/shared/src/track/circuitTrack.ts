@@ -1,8 +1,10 @@
 import type { Box, TileRect } from '../layout/layout.ts';
 import { areaFor, roadFor, TRACK_SCALES, type Area, type Road } from './area.ts';
-import { bend, eightFrom, layoutSeed, line, loopTrack, random, roadFits, trace, type Corners, type Piece, type Pose } from './course.ts';
+import { angleOf, bend, eightFrom, layoutSeed, line, loopTrack, random, roadFits, trace, type Corners, type Piece, type Pose } from './course.ts';
 import type { EightKinds } from './lineTrack.ts';
+import { treeOutline } from './outline.ts';
 import type { TrackDef } from './track.ts';
+import { shapeDistance, shapeOf } from './variety.ts';
 
 /**
  * Free circuits (KONZEPT.md, section 7.7): tracks with straights in any
@@ -12,8 +14,9 @@ import type { TrackDef } from './track.ts';
  * can bend a little, so it has room for dents, chicanes, diagonals and figure
  * eights at a larger zoom.
  *
- * Each circuit starts from the corners of a loop. A figure eight starts from a
- * loop where two edges change partners, so that they cross. Then the corners
+ * Each circuit starts from the corners of a loop, from a box around all
+ * devices, or from a tree of devices (outline.ts). A figure eight starts from
+ * a loop where two edges change partners, so that they cross. Then the corners
  * move at random (threshold accepting). The value is a long road with many
  * curves. The road rules cost more and more during the search: road outside
  * the area, two parts of the road too near each other, curves without room,
@@ -42,6 +45,8 @@ interface Style {
   /** Largest radius of a curve, in mm at zoom 1. */
   radius: number;
   iterations: number;
+  /** Size of the first random changes, 1 = as large as a U-turn. Smaller changes keep more of the start. */
+  heat: number;
 }
 
 /** Two edges with a special role: the lane crossings of a loop, or the X of a figure eight. */
@@ -56,8 +61,14 @@ const MAX_SAMPLES = 1000;
 /** The rules are kept when their cost is below this, in mm. The full check comes after the search. */
 const HARD_OK = 0.5;
 
-/** Distance between two points along the road for the search, in parts of the smallest distance of two roads. */
+/**
+ * Distance between two points along the road, in parts of the smallest
+ * distance of two roads. A search starts with few points (COARSE_STEP), which
+ * is much faster, and uses all points (STEP) from FINE_FROM of its changes on.
+ */
 const STEP = 0.33;
+const COARSE_STEP = 0.6;
+const FINE_FROM = 0.6;
 
 /** Cost of a straight that is nearly along an axis, in U-turns. */
 const SQUARE = 0.12;
@@ -241,6 +252,8 @@ class Circuit {
   private readonly se = new Int16Array(MAX_SAMPLES);
   private readonly visits: Float64Array;
   private cross: Cross | null = null;
+  /** Distance between two points along the road, in parts of road.clear. */
+  private step = STEP;
   /** Result of the last call of score: value of the road, and cost of the rules that it breaks. */
   private value = 0;
   private hard = 0;
@@ -370,7 +383,7 @@ class Circuit {
   /** Points along the road. Returns their number. */
   private sample(): number {
     const { n, x, y, ux, uy, len, tan, rad, sx, sy, ss, se } = this;
-    const step = STEP * this.map.road.clear;
+    const step = this.step * this.map.road.clear;
     let count = 0;
     let s = 0;
     for (let k = 0; k < n; k++) {
@@ -444,7 +457,7 @@ class Circuit {
     const { sx, sy, ss, se, cross } = this;
     const { road } = this.map;
     const { a, b } = this.pair;
-    const step = STEP * road.clear;
+    const step = this.step * road.clear;
     const clear = road.clear + 0.3;
     const near = 1.7 * clear;
     const skip = Math.max(1, Math.floor(near / step));
@@ -467,7 +480,7 @@ class Circuit {
         const d2 = dx * dx + dy * dy;
         if (d2 >= clear * clear) {
           // A step is at most `step` long, so the next points cannot be too near yet.
-          j += d2 > 2.8 * clear * clear ? Math.floor((Math.sqrt(d2) - clear) / step) : 1;
+          j += d2 > 2.8 * clear * clear ? Math.max(1, Math.floor((Math.sqrt(d2) - clear) / step)) : 1;
           continue;
         }
         if (ds >= near && !(inX && (se[j] === a || se[j] === b))) tight += clear - Math.sqrt(d2);
@@ -619,6 +632,8 @@ class Circuit {
     const { road } = this.map;
     const before = new Snapshot();
     const best = new Snapshot();
+    const fine = Math.floor(FINE_FROM * style.iterations);
+    this.step = COARSE_STEP;
     this.align();
     this.score(1, -Infinity);
     let value = this.value;
@@ -626,7 +641,14 @@ class Circuit {
     let top = -Infinity;
     for (let it = 0; it < style.iterations; it++) {
       const t = it / style.iterations;
-      const heat = (1 - t) * (1 - t);
+      const heat = style.heat * (1 - t) * (1 - t);
+      if (it === fine) {
+        // From here on with all points: the score of the corners changes a little.
+        this.step = STEP;
+        this.score(1, -Infinity);
+        value = this.value;
+        hard = this.hard;
+      }
       const weight = 0.1 + 30 * t * t * t;
       // A search that still breaks the rules by much almost never finds a circuit: stop it early.
       const cold = (1 - t) / 0.8;
@@ -717,17 +739,21 @@ function crossRadius(road: Road): number {
 
 // ------------------------------------------------------------------- start
 
-/** Turn from edge a to edge b of a loop with right angles, in quarter turns. */
-function quarterTurns(c: Corners, a: number, b: number): number {
+/** Turn from edge a to edge b of a loop, in radians. */
+function turnBetween(c: Corners, a: number, b: number): number {
   const n = c.x.length;
   let sum = 0;
   for (let k = a + 1; k <= b; k++) {
     const p = (k + n - 1) % n;
     const q = (k + 1) % n;
-    const s =
-      ((c.x[k] as number) - (c.x[p] as number)) * ((c.y[q] as number) - (c.y[k] as number)) -
-      ((c.y[k] as number) - (c.y[p] as number)) * ((c.x[q] as number) - (c.x[k] as number));
-    sum += s > 0 ? 1 : -1;
+    const ux = (c.x[k] as number) - (c.x[p] as number);
+    const uy = (c.y[k] as number) - (c.y[p] as number);
+    const vx = (c.x[q] as number) - (c.x[k] as number);
+    const vy = (c.y[q] as number) - (c.y[k] as number);
+    const d = Math.sqrt((ux * ux + uy * uy) * (vx * vx + vy * vy)) + 1e-12;
+    const s = (ux * vy - uy * vx) / d;
+    const turn = angleOf((ux * vx + uy * vy) / d, s < 0 ? -s : s);
+    sum += s < 0 ? -turn : turn;
   }
   return sum;
 }
@@ -749,7 +775,7 @@ function circuit(seed: Corners, map: AreaMap, style: Style, rand: () => number, 
   // Two edges with half a turn between them run in opposite directions.
   const pairs: Pair[] = [];
   for (let a = 0; a < n; a++) {
-    for (let b = a + 2; b < n; b++) if (!(a === 0 && b === n - 1) && quarterTurns(seed, a, b) === 2) pairs.push({ a, b });
+    for (let b = a + 2; b < n; b++) if (!(a === 0 && b === n - 1) && Math.abs(turnBetween(seed, a, b) - Math.PI) < 0.4) pairs.push({ a, b });
   }
   const pair = pairs[Math.floor(rand() * pairs.length)];
   if (!pair) return [];
@@ -773,28 +799,30 @@ function circuit(seed: Corners, map: AreaMap, style: Style, rand: () => number, 
 
 // ------------------------------------------------------------------- tracks
 
-/** Zoom steps for circuits, from the first one that fits. */
-const ZOOM_STEPS = 4;
-
 /** Changes in one search. */
 const ITERATIONS = 500;
 
-/** Circuits for each zoom step that are enough to choose from. */
-const LOOPS_WANTED = 12;
-const EIGHTS_WANTED = 3;
-
-/** Most searches for each kind and zoom step. */
-const MAX_RUNS = 60;
-
 /**
  * Work for one layout: the number of points and pairs of points that the
- * searches look at. This limits the time on layouts with a long road (about
- * 200 ms in Node), and unlike a clock it is the same on every engine.
+ * searches look at. This limits the time (about 300 ms in Node), and unlike a
+ * clock it is the same on every engine.
  */
-const MAX_WORK = 22e6;
+const MAX_WORK = 30e6;
+
+/** Work that each search counts at least, so that searches that stop early also use up the budget. */
+const MIN_WORK = 20e3;
+
+/** Work that each kind of search gets before its result decides how often it runs. */
+const FIRST_WORK = 0.5e6;
+
+/** Circuits with a new shape that are enough to choose from. */
+const ENOUGH = 24;
+
+/** A circuit has a new shape when its distance to all other tracks is at least this (variety.ts). */
+const NEW_SHAPE = 0.5;
 
 /** Preferences of the next search, at random. */
-function nextStyle(eight: boolean, rand: () => number): Style {
+function nextStyle(eight: boolean, tree: boolean, rand: () => number): Style {
   const pick = (list: readonly number[]): number => list[Math.floor(rand() * list.length)] as number;
   return {
     eight,
@@ -804,44 +832,91 @@ function nextStyle(eight: boolean, rand: () => number): Style {
     corner: pick([0.05, 0.12, 0.2]),
     radius: pick([34, 45, 60]),
     iterations: ITERATIONS,
+    heat: tree ? 0.6 : 1,
   };
 }
 
+/** Corners of the box around all devices, half a phone width inside. */
+function boxAround(tiles: readonly TileRect[]): Corners {
+  const inside = 25;
+  const x0 = Math.min(...tiles.map((t) => t.x)) + inside;
+  const y0 = Math.min(...tiles.map((t) => t.y)) + inside;
+  const x1 = Math.max(...tiles.map((t) => t.x + t.w)) - inside;
+  const y1 = Math.max(...tiles.map((t) => t.y + t.h)) - inside;
+  return { x: [x0, x1, x1, x0], y: [y0, y0, y1, y1] };
+}
+
+/** One kind of search: a zoom step, loop or figure eight, and where it starts. The numbers say how well it works on this layout. */
+interface Kind {
+  map: AreaMap;
+  eight: boolean;
+  tree: boolean;
+  id: string;
+  /** Work so far. */
+  spent: number;
+  /** Tracks with a new shape so far. */
+  fresh: number;
+}
+
 /**
- * Free circuits for any layout of the devices, from the corners of the loops
- * of the same layout (loopSearch). Not sorted, and many look nearly the same:
+ * Free circuits for any layout of the devices. A search starts from the
+ * corners of a loop of the same layout (loopSearch) or from a tree of devices
+ * (outline.ts). The kinds of search that find new shapes on this layout run
+ * more often than the others. Not sorted, and some look nearly the same:
  * pickVaried (variety.ts) chooses from them.
+ *
+ * `known` are the tracks of the other generators: a circuit that looks like
+ * one of them is not new.
  */
-export function circuitTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds, name: string, corners: readonly Corners[]): TrackDef[] {
-  // The simple loops are the best start: each search adds its own corners.
-  const seeds = corners.filter((c) => c.x.length <= 10);
-  if (seeds.length === 0) return [];
-  const kinds = eights.cross || eights.bridge ? [false, true] : [false];
-  const steps: { map: AreaMap; id: string; made: [number, number] }[] = [];
+export function circuitTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds, name: string, corners: readonly Corners[], known: readonly TrackDef[] = []): TrackDef[] {
+  // The simple loops are the best start: each search adds its own corners. A box around all devices is one more.
+  const seeds: Corners[] = [boxAround(tiles), ...corners.filter((c) => c.x.length <= 10)];
+  const kinds: Kind[] = [];
   for (const scale of TRACK_SCALES) {
-    if (steps.length >= ZOOM_STEPS) break;
     const road = roadFor(laneCount, scale);
     const area = areaFor(tiles, road);
-    if (!('kind' in area)) steps.push({ map: new AreaMap(area, road), id: `free-${tiles.length}-s${Math.round(scale * 100)}`, made: [0, 0] });
-  }
-  const out: TrackDef[] = [];
-  const rand = random(layoutSeed(tiles, laneCount) + 77);
-  let work = 0;
-  // One search for each kind and zoom step in turns, so that each gets its part of the work.
-  for (let r = 0; r < MAX_RUNS; r++) {
-    for (const step of steps) {
-      for (const eight of kinds) {
-        if (work > MAX_WORK) return out;
-        const kind = eight ? 1 : 0;
-        if (step.made[kind] >= (eight ? EIGHTS_WANTED : LOOPS_WANTED)) continue;
-        const seed = seeds[Math.floor(rand() * seeds.length)] as Corners;
-        step.map.work = 0;
-        const tracks = circuit(seed, step.map, nextStyle(eight, rand), rand, eights, `${step.id}-${eight ? 'e' : 'c'}${r}`, name);
-        work += step.map.work;
-        if (tracks.length > 0) step.made[kind]++;
-        out.push(...tracks);
+    if ('kind' in area) continue;
+    const map = new AreaMap(area, road);
+    for (const eight of eights.cross || eights.bridge ? [false, true] : [false]) {
+      for (const tree of [false, true]) {
+        if (tree && !treeOutline(area, road, () => 0.5)) continue;
+        kinds.push({ map, eight, tree, id: `free-${tiles.length}-s${Math.round(scale * 100)}-${eight ? 'e' : 'c'}${tree ? 't' : ''}`, spent: 0, fresh: 0 });
       }
     }
+  }
+  const out: TrackDef[] = [];
+  if (kinds.length === 0) return out;
+  const rand = random(layoutSeed(tiles, laneCount) + 77);
+  const shapes = known.map(shapeOf);
+  let work = 0;
+  let fresh = 0;
+  let eightsFound = 0;
+  for (let run = 0; work < MAX_WORK && fresh < ENOUGH; run++) {
+    // The kinds with the most new shapes for their work run most often. A larger
+    // zoom counts more. Until there is a figure eight, its kinds count twice.
+    const weights = kinds.map((k) => {
+      const rate = (k.fresh + 0.25) / (k.spent + FIRST_WORK);
+      return rate * rate * rate * k.map.road.scale * (k.eight && eightsFound === 0 ? 2 : 1);
+    });
+    let at = rand() * weights.reduce((a, b) => a + b, 0);
+    const kind = kinds[Math.max(0, weights.findIndex((w) => (at -= w) < 0))] as Kind;
+    const { map, eight, tree } = kind;
+    const seed = tree ? treeOutline(map.area, map.road, rand) : seeds[Math.floor(rand() * seeds.length)];
+    map.work = 0;
+    const tracks = seed ? circuit(seed, map, nextStyle(eight, tree, rand), rand, eights, `${kind.id}${run}`, name) : [];
+    const spent = Math.max(MIN_WORK, map.work);
+    work += spent;
+    kind.spent += spent;
+    const track = tracks[0];
+    if (!track) continue;
+    out.push(...tracks);
+    if (eight) eightsFound++;
+    const shape = shapeOf(track);
+    if (shapes.every((s) => shapeDistance(s, shape) >= NEW_SHAPE)) {
+      kind.fresh++;
+      fresh++;
+    }
+    shapes.push(shape);
   }
   return out;
 }
