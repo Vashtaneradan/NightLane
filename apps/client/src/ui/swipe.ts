@@ -1,0 +1,142 @@
+import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+
+/** A pointer that moves more than this is a swipe, not a tap, in px. */
+const START_PX = 8;
+/** A slow swipe must be this long to count, in px. */
+const LONG_PX = 48;
+/** A fast swipe can be shorter, in px, when it has this speed, in px per ms. */
+const SHORT_PX = 20;
+const FAST = 0.4;
+
+/** The content goes at least this far to the side when it leaves, in px. */
+const OUT_PX = 120;
+/** The content gets darker with the way of the finger. After this way it is invisible, in px. */
+const FADE_PX = 480;
+/** Time after a swipe in which a click is the end of the swipe, in ms. */
+const CLICK_MS = 60;
+/** Time for the content to leave, in ms. The same time is in the CSS transition. */
+const OUT_MS = 120;
+/** Without an answer after this time, the content comes back, in ms. */
+const ANSWER_MS = 800;
+
+/**
+ * What a swipe means: 'next' for a swipe to the left, 'back' for a swipe to the
+ * right, null for no step. dx and dy are the way of the finger in px, ms is its time.
+ */
+export function swipeStep(dx: number, dy: number, ms: number): 'next' | 'back' | null {
+  const way = Math.abs(dx);
+  if (way < Math.abs(dy) * 1.2) return null;
+  const fast = way >= SHORT_PX && way / Math.max(1, ms) >= FAST;
+  if (way < LONG_PX && !fast) return null;
+  return dx < 0 ? 'next' : 'back';
+}
+
+/**
+ * Swipe through content that another side changes, here the tracks on the map
+ * of the lobby (KONZEPT.md, section 8.5). The content follows the finger. After
+ * a swipe it leaves to the side, step asks for the change, and the new content
+ * comes from the other side when arrived is called.
+ */
+export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) {
+  /** Place of the content, in px to the right. */
+  const shift = ref(0);
+  /** The content is out, at the left or right side. */
+  const out = ref(false);
+  /** The content moves with a transition, not with the finger. */
+  const animated = ref(false);
+
+  let start: { id: number; x: number; y: number; at: number } | null = null;
+  let dragged = false;
+  let swipeEnd = -Infinity;
+  /** Step that starts when the content is out. */
+  let pending: boolean | null = null;
+  /** Step that waits for the new content. */
+  let waiting: boolean | null = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+
+  function send(): void {
+    if (pending === null) return;
+    clearTimeout(timer);
+    const back = pending;
+    pending = null;
+    waiting = back;
+    timer = setTimeout(arrived, ANSWER_MS);
+    step(back);
+  }
+
+  /** The new content is there. */
+  function arrived(): void {
+    if (waiting === null) return;
+    clearTimeout(timer);
+    animated.value = false;
+    out.value = true;
+    shift.value = waiting ? -OUT_PX : OUT_PX;
+    waiting = null;
+    // The browser must draw the content at the other side first, then it moves to the middle.
+    void nextTick(() =>
+      requestAnimationFrame(() =>
+        requestAnimationFrame(() => {
+          if (dragged) return;
+          animated.value = true;
+          out.value = false;
+          shift.value = 0;
+        }),
+      ),
+    );
+  }
+
+  function down(ev: PointerEvent): void {
+    dragged = false;
+    if (!enabled() || !ev.isPrimary || ev.button !== 0) return;
+    // A new swipe does not wait for the end of the last one.
+    send();
+    start = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: ev.timeStamp };
+  }
+
+  function move(ev: PointerEvent): void {
+    if (!start || ev.pointerId !== start.id) return;
+    const dx = ev.clientX - start.x;
+    if (!dragged) {
+      if (Math.abs(dx) < START_PX && Math.abs(ev.clientY - start.y) < START_PX) return;
+      dragged = true;
+      waiting = null;
+      clearTimeout(timer);
+      // Only now: with the capture from the start, a tap would not reach the buttons.
+      (ev.currentTarget as Element).setPointerCapture(ev.pointerId);
+    }
+    animated.value = false;
+    out.value = false;
+    shift.value = dx;
+  }
+
+  function up(ev: PointerEvent): void {
+    if (!start || ev.pointerId !== start.id) return;
+    const { x, y, at } = start;
+    start = null;
+    if (!dragged) return;
+    dragged = false;
+    swipeEnd = ev.timeStamp;
+    const way = ev.type === 'pointerup' && enabled() ? swipeStep(ev.clientX - x, ev.clientY - y, ev.timeStamp - at) : null;
+    animated.value = true;
+    if (way === null) {
+      shift.value = 0;
+      return;
+    }
+    pending = way === 'back';
+    out.value = true;
+    shift.value = (pending ? 1 : -1) * Math.max(OUT_PX, Math.abs(ev.clientX - x));
+    timer = setTimeout(send, OUT_MS);
+  }
+
+  /** The end of a swipe is no tap on what is under the finger. */
+  function click(ev: MouseEvent): void {
+    if (ev.timeStamp - swipeEnd > CLICK_MS) return;
+    ev.stopPropagation();
+    ev.preventDefault();
+  }
+
+  onBeforeUnmount(() => clearTimeout(timer));
+
+  const style = computed(() => ({ transform: `translateX(${shift.value}px)`, opacity: out.value ? 0 : Math.max(0, 1 - Math.abs(shift.value) / FADE_PX) }));
+  return { style, animated, arrived, on: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up }, click };
+}
