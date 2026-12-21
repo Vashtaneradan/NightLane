@@ -6,7 +6,9 @@
  *   offset    = ts - (t0 + t1) / 2
  *   roundtrip = t1 - t0
  * Only the samples with the shortest roundtrip are used, because they have the
- * smallest error. The error of one sample is at most roundtrip / 2.
+ * smallest error. The error of one sample is at most roundtrip / 2. When a new
+ * sample is further away than that, a clock jumped: on some phones the clock of
+ * the browser stands still while the phone is locked. Then the old samples go.
  *
  * This file does not read a clock. The caller gives all times in ms.
  */
@@ -17,10 +19,17 @@ export interface ClockSample {
   at: number;
 }
 
+/** Tolerance in the check for a jump of the clock, in ms. */
+const JUMP_MS = 50;
+/** Samples with a roundtrip above two times the shortest one plus this value, in ms, do not count. */
+const SLOW_MS = 10;
+
 export class ClockSync {
   private samples: ClockSample[] = [];
   private _offset = 0;
   private _rtt = Infinity;
+  /** Longest roundtrip of the samples in the estimate. */
+  private usedRtt = 0;
 
   /**
    * @param keep number of recent samples that are kept (the window also follows a slow drift)
@@ -34,18 +43,23 @@ export class ClockSync {
   add(t0: number, ts: number, t1: number): void {
     const rtt = t1 - t0;
     if (!(rtt >= 0)) return;
-    this.samples.push({ offset: ts - (t0 + t1) / 2, rtt, at: t1 });
+    const offset = ts - (t0 + t1) / 2;
+    if (this.samples.length > 0 && Math.abs(offset - this._offset) > (rtt + this.usedRtt) / 2 + JUMP_MS) this.samples = [];
+    this.samples.push({ offset, rtt, at: t1 });
     if (this.samples.length > this.keep) this.samples.shift();
     this.update();
   }
 
   private update(): void {
     const sorted = [...this.samples].sort((a, b) => a.rtt - b.rtt);
-    const used = sorted.slice(0, Math.max(1, Math.min(this.best, sorted.length)));
+    // While a page loads, the answers can wait for seconds. A few such samples must not spoil a good one.
+    const limit = (sorted[0] as ClockSample).rtt * 2 + SLOW_MS;
+    const used = sorted.slice(0, this.best).filter((s) => s.rtt <= limit);
     let sum = 0;
     for (const s of used) sum += s.offset;
     this._offset = sum / used.length;
     this._rtt = (used[0] as ClockSample).rtt;
+    this.usedRtt = (used[used.length - 1] as ClockSample).rtt;
   }
 
   /** Number of samples so far (up to keep). */

@@ -9,6 +9,7 @@ import type { PhysicsParams } from '../sim/params.ts';
 import type { WorldState } from '../sim/world.ts';
 import type { TrackDef } from '../track/track.ts';
 import type { LevelReading, LobbyLevel } from './level.ts';
+import type { RaceTiming } from './raceClock.ts';
 
 /** Ticks that the server waits for late inputs: 12 ticks = 100 ms (KONZEPT.md, section 3.4). */
 export const TOLERANCE_TICKS = 12;
@@ -16,12 +17,23 @@ export const TOLERANCE_TICKS = 12;
 export const MAX_FUTURE_TICKS = 60;
 /** Time from the start command to the start of the race, in ms. */
 export const COUNTDOWN_MS = 3000;
+/** The same with a player who drives for the first time. This player reads how to drive in the countdown. */
+export const FIRST_COUNTDOWN_MS = 5000;
 /** Laps of one race. */
 export const RACE_LAPS = 5;
 /** The server sends the hash of its state every this many ticks. */
 export const HASH_INTERVAL_TICKS = 30;
 /** After the first car finishes, the others have this much time, in ms. */
 export const FINISH_GRACE_MS = 20000;
+/**
+ * A pause stops the race this many ticks (300 ms) after the server started it.
+ * So the message is on all devices before that tick, and no glider jumps back.
+ */
+export const PAUSE_LEAD_TICKS = 36;
+/** Without a message for this time, in ms, a device counts as gone. Each device sends a ping every second. */
+export const SILENCE_MS = 3500;
+/** Longest pause, in ms. After it, the race goes on without the devices that are still gone. */
+export const PAUSE_LIMIT_MS = 30000;
 /** Longest name of a player. */
 export const MAX_NAME_LENGTH = 16;
 /** Number of gliders to choose from (KONZEPT.md, section 8.8). The client has their shapes. */
@@ -78,7 +90,8 @@ export interface PlayerInfo {
   chromeMm?: number | undefined;
 }
 
-export interface RaceSetup {
+/** The timing of the race changes with each pause. The rest stays the same for the whole race. */
+export interface RaceSetup extends RaceTiming {
   raceId: number;
   track: TrackDef;
   params: PhysicsParams;
@@ -86,14 +99,19 @@ export interface RaceSetup {
   cars: string[];
   /** Area of each device in world mm, with the player id and the size of a CSS pixel in mm. */
   tiles: (TileRect & { player: string; mmPerPx: number })[];
-  /** Server time of tick 0, in ms. */
-  startAt: number;
   laps: number;
   /**
    * Properties of the glider of each car (KONZEPT.md, section 8.9). null when
    * the host switched the properties off: all gliders drive the same.
    */
   gliders: GliderStats[] | null;
+}
+
+export interface RacePause extends RaceTiming {
+  /** Player ids of the devices that are gone. */
+  missing: string[];
+  /** Server time of the end of the pause at the latest, in ms. */
+  until: number;
 }
 
 export interface LobbyPlan {
@@ -133,7 +151,14 @@ export interface ResultRow {
 }
 
 export type ClientMessage =
-  | { t: 'join'; name: string; token?: string | undefined; vehicle?: number | undefined }
+  | {
+      t: 'join';
+      name: string;
+      token?: string | undefined;
+      vehicle?: number | undefined;
+      /** This device did not drive a race to its end yet. */
+      firstRace?: boolean | undefined;
+    }
   | { t: 'ping'; c: number }
   | {
       t: 'tile';
@@ -181,6 +206,10 @@ export type ClientMessage =
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }
+  /** This device shows another app or is locked (on), or shows the game again (off). */
+  | { t: 'away'; on: boolean }
+  /** End the pause now, without the devices that are gone. */
+  | { t: 'goOn' }
   | { t: 'resync' };
 
 export type ServerMessage =
@@ -205,6 +234,10 @@ export type ServerMessage =
       level?: LobbyLevel | undefined;
     }
   | ({ t: 'race' } & RaceSetup)
+  /** The race stops: the players in missing are gone. Without them, the race goes on at the server time until. */
+  | ({ t: 'pause' } & RacePause)
+  /** The race goes on after a countdown. */
+  | ({ t: 'resume' } & RaceTiming)
   | ({ t: 'input' } & InputChange)
   | { t: 'hash'; tick: number; hash: string }
   | { t: 'state'; state: WorldState; inputs: InputChange[] }

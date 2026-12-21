@@ -16,7 +16,8 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve.
 - **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), bei der Wahl in der Lobby eine Kachel mit den Werten des gewählten Gleiters, alle Gleiter in Gruppen nach ihrer stärksten Eigenschaft. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
-- Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
+- Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. Beim ersten Rennen auf einem Gerät steht dabei, wie man fährt. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen. Von dort startet der Host direkt die Revanche oder die nächste Strecke.
+- **Pause bei Verbindungsabbruch:** Fällt ein Gerät aus (kein Netz, andere App, gesperrt), hält das Rennen für alle an. Ist es wieder da, geht es nach einem kurzen Countdown an derselben Stelle weiter, spätestens nach 30 s ohne das Gerät.
 - **HUD mit Tacho:** Geschwindigkeit in km/h (Maßstab 1:450), Rutschanzeige und Schild im runden Tacho, daneben Platz, Runde und Rundenzeit. Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist.
 
 Offene Punkte stehen in [KONZEPT.md, Abschnitt 11](KONZEPT.md#11-stand-und-offene-punkte). Der Debug-Modus für ein einzelnes Gerät ist unter `?debug` erreichbar (siehe unten).
@@ -43,6 +44,7 @@ Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` st
 4. Geräte bündig aneinanderlegen, in beliebiger Lage. „Jetzt verbinden“ tippen, dann an jeder Kante, an der zwei Geräte aneinanderliegen, mit je einem Finger gleichzeitig auf beide leuchtenden Ränder tippen. Treffen sich die Striche am Rand nicht über die Kante, auf einem Gerät mit „−“/„+“ die Größe angleichen. Sind alle verbunden: „Fertig“. Ohne Verbinden gilt eine Linie in der Reihenfolge des Beitritts (Handys hochkant). Jeder Rand zeigt den Nachbarn mit Name und Farbe.
 5. Der Host blättert mit den Pfeilen neben der Karte durch die Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
 6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Oben links steht „Im Ziel“. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
+7. Im Ergebnis startet der Host mit „Revanche“ dasselbe Rennen noch einmal, mit „Nächste Strecke“ ein Rennen auf der nächsten Strecke, oder geht zurück in die Lobby.
 
 Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster ist dann ein Gerät.
 
@@ -56,7 +58,7 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 
 Strecke: Serpentinen mit 2, 4, 6 … Reihen, Umrisse der Anordnung und freie Kurse mit Dellen, Schikanen, Diagonalen und Achten (KONZEPT.md 7.7). Die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
 
-Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2), keine Pause bei Verbindungsabbruch (das Auto rollt aus). Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
+Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2). Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
 
 ### Sound
 

@@ -2,6 +2,9 @@ import { decode, encode, type ClientMessage, type ServerMessage } from '@nightla
 
 export type ConnectionStatus = 'connecting' | 'open' | 'closed';
 
+/** Longest wait for an open connection, in ms. */
+const CONNECT_TIMEOUT_MS = 5000;
+
 /**
  * WebSocket to the room on the server, with automatic reconnect.
  *
@@ -32,7 +35,13 @@ export class Connection {
     const ws = new WebSocket(`${proto}//${location.host}/api/rooms/${this.code}/ws`);
     this.ws = ws;
     this.onStatus('connecting');
+    // Without network, a phone can wait very long for the connection.
+    const timeout = setTimeout(() => {
+      if (ws.readyState === WebSocket.CONNECTING) this.lost(ws);
+    }, CONNECT_TIMEOUT_MS);
     ws.addEventListener('open', () => {
+      clearTimeout(timeout);
+      if (this.ws !== ws) return;
       this.retry = 0;
       this.onStatus('open');
       this.onOpen();
@@ -40,19 +49,36 @@ export class Connection {
     ws.addEventListener('message', (e) => {
       if (typeof e.data !== 'string') return;
       const msg = decode<ServerMessage>(e.data);
-      if (msg) this.delayed('in', () => this.onMessage(msg));
+      if (!msg) return;
+      this.delayed('in', () => {
+        if (this.ws === ws) this.onMessage(msg);
+      });
     });
     ws.addEventListener('close', () => {
-      if (this.ws !== ws) return;
-      this.ws = null;
-      this.onStatus('closed');
-      if (!this.stopped) {
-        const wait = Math.min(5000, 300 * 2 ** this.retry++);
-        setTimeout(() => {
-          if (!this.stopped && !this.ws) this.connect();
-        }, wait);
-      }
+      clearTimeout(timeout);
+      this.lost(ws);
     });
+  }
+
+  /** The socket is gone or no longer answers: connect again after a short time. */
+  private lost(ws: WebSocket): void {
+    if (this.ws !== ws) return;
+    this.ws = null;
+    ws.close();
+    this.onStatus('closed');
+    if (this.stopped) return;
+    const wait = Math.min(3000, 300 * 2 ** this.retry++);
+    setTimeout(() => this.retryNow(), wait);
+  }
+
+  /** The server does not answer any more: do not wait until the browser closes the socket. */
+  drop(): void {
+    if (this.ws) this.lost(this.ws);
+  }
+
+  /** Connect at once when there is no socket, for example when the network is back. */
+  retryNow(): void {
+    if (!this.stopped && !this.ws) this.connect();
   }
 
   send(msg: ClientMessage): void {
@@ -64,8 +90,9 @@ export class Connection {
 
   close(): void {
     this.stopped = true;
-    this.ws?.close();
+    const ws = this.ws;
     this.ws = null;
+    ws?.close();
   }
 
   private delayed(dir: 'in' | 'out', fn: () => void): void {

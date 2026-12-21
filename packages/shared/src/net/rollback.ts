@@ -83,15 +83,30 @@ export class RollbackSim {
   }
 
   /**
-   * Take over a state from the server (after a hash difference or a
-   * reconnect), then calculate again up to the current tick.
+   * Go back to tick, because the race stops there. The events after this tick
+   * come again when the race goes on. Returns 'resync' when the state is no
+   * longer saved.
    */
-  load(state: WorldState, inputs: readonly InputChange[]): void {
-    const target = Math.max(this.state.tick, state.tick);
+  rewindTo(tick: number): ApplyResult {
+    if (tick >= this.state.tick) return 'ok';
+    const saved = this.saved(tick);
+    if (!saved) return 'resync';
+    this.state = cloneWorld(saved);
+    this.maxTick = tick;
+    return 'ok';
+  }
+
+  /**
+   * Take over a state from the server (after a hash difference or a
+   * reconnect), then calculate again up to the current tick, at most to stopAt.
+   */
+  load(state: WorldState, inputs: readonly InputChange[], stopAt = Infinity): void {
+    const target = Math.min(stopAt, Math.max(this.state.tick, state.tick));
     for (const change of inputs) this.inputs.set(change);
     this.history.fill(undefined);
     this.state = cloneWorld(state);
     this.advanceTo(target);
+    this.maxTick = Math.min(this.maxTick, Math.max(target, state.tick));
   }
 
   /** Saved state at tick, or the current state. */

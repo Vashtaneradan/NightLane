@@ -99,6 +99,7 @@ nightlane/
 - Ping-Messung wie bei NTP: Der Client schickt `t0`, der Server antwortet mit seiner Zeit `ts`, der Client empfängt bei `t1`.
 - Offset = `ts - (t0 + t1) / 2`, Laufzeit = `t1 - t0`.
 - Viele Messungen, davon nur die mit der **kürzesten Laufzeit** verwenden (die sind am genauesten). Danach in regelmäßigen Abständen nachmessen, um Drift auszugleichen.
+- Messungen, die viel länger dauern als die kürzeste, zählen gar nicht (beim Laden der Seite wartet eine Antwort schnell mal eine Sekunde). Sobald das Rennen geladen ist, misst das Gerät noch einmal nach. Springt die Uhr, weil sie auf einem gesperrten Handy stehen blieb, fallen alle alten Messungen weg.
 - Ziel: **unter 10 ms Abweichung**. Bei Höchstgeschwindigkeit (ca. 340 mm/s) fährt ein Auto in 10 ms etwa 3,4 mm weit. Bei 0,16 mm pro CSS-Pixel sind das rund 20 px. So weit springt ein Auto höchstens, wenn es von einem Display auf das nächste wechselt.
 
 ### 3.3 Rollback
@@ -128,7 +129,7 @@ nightlane/
 
 | Richtung | Nachricht | Inhalt |
 |---|---|---|
-| C → S | `join` | Name, Reconnect-Token, zuletzt gewählter Gleiter |
+| C → S | `join` | Name, Reconnect-Token, zuletzt gewählter Gleiter, ob das Gerät noch kein Rennen zu Ende gefahren ist |
 | C → S | `vehicle` | neuer Gleiter in der Lobby (0–10) |
 | C → S | `ping` | Client-Zeit |
 | C → S | `input` | Gas an/aus, Tick, laufende Nummer des Geräts |
@@ -137,7 +138,9 @@ nightlane/
 | C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
 | C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
 | C → S | `track` / `elements` | Host wählt die nächste oder die vorige Strecke und die Streckenelemente |
-| C → S | `start` / `lobby` | Host startet das Rennen bzw. geht nach dem Ergebnis zurück zur Lobby |
+| C → S | `start` / `lobby` | Host startet das Rennen (auch direkt aus dem Ergebnis) bzw. geht nach dem Ergebnis zurück zur Lobby |
+| C → S | `away` | Handy zeigt eine andere App oder ist gesperrt, bzw. ist wieder da (3.7) |
+| C → S | `goOn` | Host beendet die Pause ohne die fehlenden Geräte (3.7) |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
@@ -146,8 +149,21 @@ nightlane/
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
 | S → C | `state` | Snapshot und offene Eingaben |
-| S → C | `pause` / `resume` | bei Verbindungsabbruch (offen) |
+| S → C | `pause` / `resume` | bei Verbindungsabbruch (3.7): Tick, an dem das Rennen hält, fehlende Spieler und Ende der Wartezeit bzw. die neue Startzeit |
 | S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge |
+
+### 3.7 Pause bei Verbindungsabbruch
+
+Jeder Bildschirm zeigt einen Teil der Strecke. Fehlt ein Gerät, fahren auch die anderen dort blind. Darum hält das Rennen **für alle** an, auch wenn der Gleiter des fehlenden Geräts schon im Ziel ist.
+
+- **Wann ein Gerät fehlt:** Die Verbindung ist zu, das Handy zeigt eine andere App oder ist gesperrt (`away`), oder der Server hört 3,5 s nichts von ihm. Ein Handy ohne Netz merkt das oft lange nicht, darum zählt auch die Stille. Jedes Gerät meldet sich jede Sekunde. Ein verdeckter Tab am Rechner zählt nicht als fehlend, damit man mit mehreren Tabs testen kann.
+- **Anhalten:** Der Server legt den Tick fest, an dem das Rennen hält: 300 ms nach dem Moment, in dem er die Lücke bemerkt. So ist die Nachricht vorher auf allen Geräten, und alle halten auf demselben Tick. Kommt sie doch später an, geht das Gerät auf diesen Tick zurück. Im Countdown steht das Rennen schon, er läuft nach der Pause neu.
+- **Eingaben in der Pause** zählen wie im Countdown: alle auf dem Tick, an dem das Rennen steht. Wer beim Weiterfahren drückt, hat Gas.
+- **Weiter:** Sind alle wieder da, kommt derselbe Countdown wie am Start (3, 2, 1), dann läuft das Rennen ab genau diesem Tick weiter. Dafür verschiebt der Server die Startzeit. Rundenzeiten und die 20 s nach dem ersten Zieleinlauf zählen die Pause nicht mit.
+- **Grenze:** Nach 30 s geht es ohne das fehlende Gerät weiter, sein Gleiter rollt aus. Der Host kann das nach 3 s auch selbst auslösen („Ohne Bea weiter“). Fehlt der Host, kann es jeder. Kommt das Gerät später zurück, ist es wieder dabei. Fehlen nach 30 s alle, endet das Rennen.
+- **Der Host bleibt Host**, wenn er in der Pause zurückkommt.
+- **Anzeige:** „Pause“ groß in der Mitte, darunter „Warte auf Bea · 24 s“. Das HUD ist so lange weg, die Gleiter sind still. Auf dem Gerät ohne Verbindung steht das Rennen auch, unten steht „Verbindung weg, versuche es wieder …“.
+- Ein laufendes Rennen liegt nur im Arbeitsspeicher des Servers. Startet der Server neu, sind alle wieder in der Lobby.
 
 ---
 
@@ -252,9 +268,10 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code und landen direkt in der Lobby (ohne Startseite, den Namen ändert man dort). Sie wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
 3. **Handys auflegen und verbinden:** Die Geräte liegen beliebig auf dem Tisch. Im Verbinden-Modus tippt man an jeder Kante, an der zwei Geräte aneinanderliegen, gleichzeitig auf beide Ränder (Abschnitt 6.5). Ohne Verbinden liegen die Geräte in einer Linie, in der Reihenfolge des Beitritts.
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
-5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
+5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.) Wer auf seinem Gerät noch kein Rennen zu Ende gefahren ist, sieht unter der Zahl eine **Kurzanleitung**: „Drücken = Gas, vor der Kurve loslassen“. Damit Zeit zum Lesen bleibt, dauert der Countdown dann für alle 5 s statt 3 s. Nach dem ersten Zieleinlauf ist die Anleitung weg.
 6. **Rennen über 5 Runden.**
-7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen **schnellste Runde** und **meiste Abflüge** mit Namen. Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, schnellste Runde, Abflüge und Knopf darunter. Danach Revanche oder neue Strecke.
+7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen **schnellste Runde** und **meiste Abflüge** mit Namen. Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, schnellste Runde, Abflüge und Knöpfe darunter.
+8. **Weiter:** Der Host hat unter dem Ergebnis drei Knöpfe in einer Zeile: **Revanche** startet sofort dasselbe Rennen noch einmal, **Nächste Strecke** startet auf der nächsten passenden Strecke, **Lobby** geht zurück. Die anderen sehen „Der Host startet das nächste Rennen.“ Passt mit den Geräten, die noch da sind, keine Strecke, gibt es nur „Zurück zur Lobby“. Dort steht, was fehlt.
 
 **Bedienung im Rennen:**
 
@@ -719,7 +736,7 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 - **Neben dem Tacho:** Platz groß („P2/3“), darunter Runde („Runde 3/5“, in der letzten Runde „Letzte Runde“) und Rundenzeit. Nach jeder Runde steht dort 1,6 s lang die Zeit dieser Runde, grün bei neuer Bestzeit. Die Bestzeit selbst steht nicht mehr im Rennen, nur im Ergebnis. Auch die Zahl der Abflüge steht nur im Ergebnis.
 - **Platz:** Wer im Ziel ist, steht vorn, in der Reihenfolge der Zieleinfahrt. Die anderen folgen nach gefahrener Strecke.
 - **Hintergrund:** Nur der Tacho hat einen dezenten dunklen Hintergrund. Die Texte haben einen Schatten, keinen Kasten.
-- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, über dem Tacho ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die Zahl steht über oder unter dem HUD, wo mehr Platz ist. Die eigene Spur leuchtet in der Spielerfarbe.
+- **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, über dem Tacho ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die Zahl steht über oder unter dem HUD, wo mehr Platz ist, bei quer liegenden Handys neben dem HUD. Die eigene Spur leuchtet in der Spielerfarbe.
 - **Im Ziel** steht im HUD statt der Runde, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt. Die letzte Rundenzeit bleibt stehen.
 
 **Dynamische Lage:** Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist. Die Strecke zählt bis zum Rand des Gehwegs (halbe Straßenbreite plus 3 mm, auf einer verkleinerten Strecke weniger), dazu 4 px Abstand, 10 px zum Bildschirmrand und die Safe Area (Notch, Home-Leiste). Es gibt drei Formen, in dieser Reihenfolge:
@@ -958,8 +975,8 @@ Die Werte in dB am Mikrofon sind eine erste Schätzung: Ein Handy-Mikrofon zeigt
 | **Mikrofon** | Nur für „Lautstärke angleichen“ (8.10) und nur auf dem Gerät, das misst. `getUserMedia` braucht HTTPS. Auf iPhone und iPad spielt Safari leiser, solange das Mikrofon an ist: Das messende Gerät spielt darum selbst keinen Ton, und das Mikrofon geht direkt nach der Messung aus. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
 | **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
-| **Verbindung** | Bricht ein Gerät weg, **pausiert das Rennen** für alle. **Wiederverbinden über ein Token in localStorage**: Das Gerät bekommt seinen Platz, seine Farbe und seine Position in der Anordnung zurück. |
-| **Hintergrund** | Wechselt ein Gerät in den Hintergrund (Anruf, App-Wechsel), wird das wie ein Verbindungsabbruch behandelt. |
+| **Verbindung** | Bricht ein Gerät weg, **pausiert das Rennen** für alle (3.7). Bekommt ein Gerät 3,5 s keine Antwort, verbindet es sich neu und wartet nicht, bis der Browser den Abbruch bemerkt. **Wiederverbinden über ein Token in localStorage**: Das Gerät bekommt seinen Platz, seine Farbe und seine Position in der Anordnung zurück. |
+| **Hintergrund** | Wechselt ein Gerät in den Hintergrund (Anruf, App-Wechsel), wird das wie ein Verbindungsabbruch behandelt: Das Handy meldet sich beim Server ab, bevor der Browser die Seite anhält, und das Rennen pausiert (3.7). |
 
 ---
 
@@ -983,9 +1000,9 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Bereich | Stand |
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
-| Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
+| Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
@@ -993,7 +1010,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 
 - Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
 - Generator für freie Formen und freie Kurse auf echten Geräten testen (7.6, 7.7): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
-- Pause bei Verbindungsabbruch (`pause` / `resume`).
+- Pause bei Verbindungsabbruch auf echten Geräten testen (3.7): Sperren, App-Wechsel, WLAN aus und an. Passen 3,5 s Stille und 30 s Wartezeit?
 - Grenzen von Easy, Medium und Hard mit echten Rennen abstimmen (7.8).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.

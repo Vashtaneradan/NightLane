@@ -14,6 +14,7 @@ import {
   MAX_CHROME_MM,
   DEFAULT_PARAMS,
   FINISH_GRACE_MS,
+  FIRST_COUNTDOWN_MS,
   gliderStats,
   HASH_INTERVAL_TICKS,
   isLevelDb,
@@ -31,7 +32,14 @@ import {
   TAP_WINDOW_MS,
   MAX_DEVICES,
   MAX_NAME_LENGTH,
+  PAUSE_LEAD_TICKS,
+  PAUSE_LIMIT_MS,
+  pauseTiming,
   RACE_LAPS,
+  raceStands,
+  raceTick,
+  resumeTiming,
+  SILENCE_MS,
   TICK_RATE,
   TOLERANCE_TICKS,
   type ClientMessage,
@@ -143,8 +151,18 @@ interface Race {
   sim: AuthoritySim;
   lastHashTick: number;
   finishTicks: number[];
-  firstFinishAt: number;
+  /** Tick of the first car in the finish, or 0. */
+  firstFinishTick: number;
+  /** The race waits for these players, at the latest until this server time in ms. Null while it runs. */
+  pause: { missing: string[]; until: number } | null;
+  /** Players that are gone, and the race goes on without them. */
+  without: Set<string>;
 }
+
+/** Time that the server waits for late inputs, in ms. */
+const TOLERANCE_MS = (TOLERANCE_TICKS * 1000) / TICK_RATE;
+/** FINISH_GRACE_MS in ticks, so a pause does not use up this time. */
+const FINISH_GRACE_TICKS = (FINISH_GRACE_MS * TICK_RATE) / 1000;
 
 export class RoomCore {
   private data: RoomData;
@@ -153,6 +171,12 @@ export class RoomCore {
   private lastResult: ServerMessage | null = null;
   private pendingTaps: PendingTap[] = [];
   private readonly conns = new Set<Conn>();
+  /** Server time of the last message of each player, in ms. */
+  private readonly heardAt = new Map<string, number>();
+  /** Players whose device shows another app or is locked. */
+  private readonly away = new Set<string>();
+  /** Players who did not drive a race to its end yet. */
+  private readonly firstRace = new Set<string>();
 
   constructor(
     code: string,
@@ -196,23 +220,20 @@ export class RoomCore {
     p.connected = false;
     const level = this.data.level;
     if (level?.status === 'measuring' && level.mic === p.id) this.levelFail(`${p.name} misst nicht mehr (Verbindung weg).`);
-    if (this.race) {
-      const car = this.race.setup.cars.indexOf(p.id);
-      // A car without a device rolls out (pause and resume follow in M2).
-      if (car >= 0) this.input(car, Number.NaN, false, -1);
-      if (!this.data.players.some((q) => q.connected && this.race?.setup.cars.includes(q.id))) this.finishRace();
-    }
+    this.updatePause();
     this.fixHost();
     this.changed();
   }
 
   message(conn: Conn, msg: ClientMessage): void {
+    if (conn.playerId) this.heardAt.set(conn.playerId, this.env.now());
     if (msg.t === 'ping') {
       conn.send({ t: 'pong', c: msg.c, s: this.env.now() });
       return;
     }
     if (msg.t === 'join') {
       this.join(conn, msg.name, msg.token, msg.vehicle);
+      if (msg.firstRace === true && conn.playerId) this.firstRace.add(conn.playerId);
       return;
     }
     const p = this.player(conn.playerId);
@@ -309,6 +330,17 @@ export class RoomCore {
         if (car >= 0 && typeof msg.gas === 'boolean' && Number.isFinite(msg.seq)) this.input(car, msg.tick, msg.gas, msg.seq);
         break;
       }
+      case 'away':
+        if (msg.on === true) this.away.add(p.id);
+        else this.away.delete(p.id);
+        this.updatePause();
+        break;
+      case 'goOn': {
+        // The host decides. When the host is gone, each player can do it.
+        const host = this.data.players.find((q) => q.host);
+        if (this.race?.pause && (p.host || !host || this.gone(host.id))) this.goOnWithout(this.race);
+        break;
+      }
       case 'resync':
         if (this.race) conn.send({ t: 'state', state: this.race.sim.state, inputs: this.race.sim.pendingInputs() });
         break;
@@ -317,25 +349,9 @@ export class RoomCore {
 
   /** Called about every 50 ms while a race runs. */
   update(): void {
-    const race = this.race;
-    if (!race) return;
-    const final = this.nowTick() - TOLERANCE_TICKS;
-    if (final <= race.sim.tick) return;
-    race.sim.advanceTo(final);
-    const state = race.sim.state;
-    const laps = race.setup.laps;
-    state.cars.forEach((car, i) => {
-      if (race.finishTicks[i] === 0 && car.laps >= laps) {
-        race.finishTicks[i] = car.lapStartTick;
-        if (race.firstFinishAt === 0) race.firstFinishAt = this.env.now();
-      }
-    });
-    if (state.tick - race.lastHashTick >= HASH_INTERVAL_TICKS) {
-      race.lastHashTick = state.tick;
-      this.broadcast({ t: 'hash', tick: state.tick, hash: race.sim.hash() });
-    }
-    const allDone = race.finishTicks.every((t, i) => t > 0 || !this.player(race.setup.cars[i] ?? null)?.connected);
-    if (allDone || (race.firstFinishAt > 0 && this.env.now() - race.firstFinishAt > FINISH_GRACE_MS)) this.finishRace();
+    if (!this.race) return;
+    this.advanceRace(this.race);
+    this.updatePause();
   }
 
   // ------------------------------------------------------------------ lobby
@@ -381,11 +397,17 @@ export class RoomCore {
     for (const c of this.conns) if (c !== conn && c.playerId === id) c.playerId = null;
     conn.playerId = id;
     p.connected = true;
+    this.heardAt.set(id, this.env.now());
+    this.away.delete(id);
     this.fixHost();
     conn.send({ t: 'welcome', you: p.id, token: p.token, room: this.data.code });
     this.changed();
     if (this.race) {
+      // The device forgot which inputs arrived, so it starts again with the gas off.
+      const car = this.race.setup.cars.indexOf(id);
+      if (car >= 0) this.input(car, Number.NaN, false, -1);
       conn.send({ t: 'race', ...this.race.setup });
+      if (this.race.pause) conn.send(this.pauseMessage(this.race, this.race.pause));
       conn.send({ t: 'state', state: this.race.sim.state, inputs: this.race.sim.pendingInputs() });
     } else if (this.lastResult) {
       conn.send(this.lastResult);
@@ -562,6 +584,8 @@ export class RoomCore {
   }
 
   private fixHost(): void {
+    // In a pause the host can still come back.
+    if (this.race?.pause) return;
     const host = this.data.players.find((p) => p.host);
     if (host?.connected) return;
     const next = this.data.players.filter((p) => p.connected).sort((a, b) => a.joined - b.joined)[0];
@@ -675,7 +699,9 @@ export class RoomCore {
       params,
       cars: lineup.map((p) => p.id),
       tiles: tiles.map((t) => ({ ...t, player: (lineup[t.tile] as Player).id, mmPerPx: (lineup[t.tile] as Player).mmPerPx })),
-      startAt: this.env.now() + COUNTDOWN_MS,
+      startAt: this.env.now() + (lineup.some((p) => this.firstRace.has(p.id)) ? FIRST_COUNTDOWN_MS : COUNTDOWN_MS),
+      from: 0,
+      stopAt: null,
       laps: RACE_LAPS,
       // Each car gets the properties of its glider (KONZEPT.md, section 8.9).
       gliders: this.data.gliderStats === false ? null : gliderStats(lineup.map((p) => p.vehicle ?? p.color)),
@@ -686,8 +712,11 @@ export class RoomCore {
       sim: new AuthoritySim(ctx, createWorld(ctx)),
       lastHashTick: 0,
       finishTicks: lineup.map(() => 0),
-      firstFinishAt: 0,
+      firstFinishTick: 0,
+      pause: null,
+      without: new Set(),
     };
+    for (const id of setup.cars) if (!this.heardAt.has(id)) this.heardAt.set(id, this.env.now());
     this.phase = 'race';
     this.lastResult = null;
     if (this.data.level?.status === 'measuring') this.levelFail('Das Rennen hat begonnen.');
@@ -698,11 +727,113 @@ export class RoomCore {
   private input(car: number, tick: number, gas: boolean, seq: number): void {
     const race = this.race;
     if (!race) return;
-    const now = this.nowTick();
     // Make the state final up to the tolerance first, so a late input moves to the earliest open tick.
-    if (now - TOLERANCE_TICKS > race.sim.tick) race.sim.advanceTo(now - TOLERANCE_TICKS);
-    const change = race.sim.accept(car, Number.isFinite(tick) ? tick : now, gas, seq, now);
+    race.sim.advanceTo(this.finalTick(race));
+    const now = Math.floor(raceTick(race.setup, this.env.now()));
+    const change = race.sim.accept(car, Number.isFinite(tick) ? tick : now, gas, seq, now, race.setup.stopAt ?? Infinity);
     this.broadcast({ t: 'input', ...change });
+  }
+
+  /** Up to this tick no input can change any more. */
+  private finalTick(race: Race): number {
+    return Math.floor(raceTick(race.setup, this.env.now() - TOLERANCE_MS));
+  }
+
+  /** Make the state final, send its hash and end the race when all cars are in the finish. */
+  private advanceRace(race: Race): void {
+    race.sim.advanceTo(this.finalTick(race));
+    const state = race.sim.state;
+    const laps = race.setup.laps;
+    state.cars.forEach((car, i) => {
+      if (race.finishTicks[i] === 0 && car.laps >= laps) {
+        race.finishTicks[i] = car.lapStartTick;
+        if (race.firstFinishTick === 0) race.firstFinishTick = state.tick;
+      }
+    });
+    if (state.tick - race.lastHashTick >= HASH_INTERVAL_TICKS) {
+      race.lastHashTick = state.tick;
+      this.broadcast({ t: 'hash', tick: state.tick, hash: race.sim.hash() });
+    }
+    const allDone = race.finishTicks.every((t, i) => t > 0 || race.without.has(race.setup.cars[i] ?? ''));
+    if (allDone || (race.firstFinishTick > 0 && state.tick - race.firstFinishTick > FINISH_GRACE_TICKS)) this.finishRace();
+  }
+
+  // ------------------------------------------------------------------ pause
+
+  /**
+   * True when the device of a player is gone: no connection, another app in
+   * front, or no sign of life. A phone without network often keeps its
+   * connection open for a long time, so the server also counts the silence.
+   */
+  private gone(id: string): boolean {
+    if (!this.player(id)?.connected || this.away.has(id)) return true;
+    return this.env.now() - (this.heardAt.get(id) ?? 0) > SILENCE_MS;
+  }
+
+  /**
+   * Stop the race when a device is gone, and let it go on when all devices are
+   * back or the time is up (KONZEPT.md, section 3.7). Each screen shows a part
+   * of the track, so the race also waits for a device with its car in the finish.
+   */
+  private updatePause(): void {
+    const race = this.race;
+    if (!race) return;
+    const now = this.env.now();
+    // When a device comes back later, the race waits for it again the next time.
+    for (const id of race.without) if (!this.gone(id)) race.without.delete(id);
+    const missing = race.setup.cars.filter((id) => !race.without.has(id) && this.gone(id));
+
+    const before = race.pause;
+    if (!before) {
+      if (missing.length === 0) return;
+      // In a countdown the race stands already. Else it runs on for a short time, until all devices have the message.
+      const stopAt = raceStands(race.setup, now) ? race.setup.from : Math.floor(raceTick(race.setup, now)) + PAUSE_LEAD_TICKS;
+      Object.assign(race.setup, pauseTiming(race.setup, stopAt));
+      race.pause = { missing, until: now + PAUSE_LIMIT_MS };
+      this.broadcast(this.pauseMessage(race, race.pause));
+      return;
+    }
+    if (missing.length === 0) {
+      this.resume(race);
+      return;
+    }
+    if (now >= before.until) {
+      this.goOnWithout(race);
+      return;
+    }
+    if (missing.join() === before.missing.join()) return;
+    // One more device is gone: the time starts again.
+    const more = missing.some((id) => !before.missing.includes(id));
+    race.pause = { missing, until: more ? now + PAUSE_LIMIT_MS : before.until };
+    this.broadcast(this.pauseMessage(race, race.pause));
+  }
+
+  private pauseMessage(race: Race, pause: NonNullable<Race['pause']>): ServerMessage {
+    const { startAt, from, stopAt } = race.setup;
+    return { t: 'pause', startAt, from, stopAt, missing: pause.missing, until: pause.until };
+  }
+
+  /** End the pause without the devices that are gone. Their cars roll out. */
+  private goOnWithout(race: Race): void {
+    for (const id of race.pause?.missing ?? []) {
+      race.without.add(id);
+      this.input(race.setup.cars.indexOf(id), Number.NaN, false, -1);
+    }
+    if (race.setup.cars.every((id) => race.without.has(id))) this.finishRace();
+    else this.resume(race);
+  }
+
+  /** The race goes on from the tick of the pause, after a countdown like at the start. */
+  private resume(race: Race): void {
+    // First the race must stand on all devices.
+    if (race.sim.tick < (race.setup.stopAt ?? 0)) return;
+    Object.assign(race.setup, resumeTiming(race.setup, this.env.now() + COUNTDOWN_MS));
+    race.pause = null;
+    const { startAt, from, stopAt } = race.setup;
+    this.broadcast({ t: 'resume', startAt, from, stopAt });
+    const host = this.data.players.find((p) => p.host);
+    this.fixHost();
+    if (!host?.host) this.changed();
   }
 
   private finishRace(): void {
@@ -732,20 +863,18 @@ export class RoomCore {
         return b.dist - a.dist;
       });
     order.forEach((o, k) => {
-      if (o.r.totalTicks > 0) o.r.place = k + 1;
+      if (o.r.totalTicks > 0) {
+        o.r.place = k + 1;
+        this.firstRace.delete(o.r.player);
+      }
     });
     const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, rows: order.map((o) => o.r) };
     this.race = null;
     this.phase = 'result';
     this.lastResult = msg;
+    this.fixHost();
     this.broadcast(msg);
     this.changed();
-  }
-
-  private nowTick(): number {
-    const race = this.race;
-    if (!race) return 0;
-    return Math.floor(((this.env.now() - race.setup.startAt) * TICK_RATE) / 1000);
   }
 
   // ------------------------------------------------------------------ utils

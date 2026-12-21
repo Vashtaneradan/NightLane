@@ -22,6 +22,16 @@ const ROAD = '#0f1522';
 
 const board = computed(() => buildResult(st.result?.rows ?? [], st.you));
 const isHost = computed(() => st.lobby?.players.find((p) => p.id === st.you)?.host === true);
+/**
+ * The next race starts right from here, when the devices that are connected now have a track.
+ * Else, the lobby shows what is missing.
+ */
+const plan = computed(() => st.lobby?.plan ?? null);
+
+function again(nextTrack: boolean): void {
+  if (nextTrack) props.session.send({ t: 'track' });
+  props.session.send({ t: 'start' });
+}
 
 /** Glider of the player. Without a choice, the server uses the color index. */
 function vehicleOf(line: ResultLine): number {
@@ -88,8 +98,13 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
     </dl>
 
     <div class="actions">
-      <button v-if="isHost" class="primary" @click="session.send({ t: 'lobby' })">Zurück zur Lobby</button>
-      <p v-else class="wait">Der Host geht zurück zur Lobby.</p>
+      <p v-if="!isHost" class="wait">{{ plan?.ok ? 'Der Host startet das nächste Rennen.' : 'Der Host geht zurück zur Lobby.' }}</p>
+      <div v-else-if="plan?.ok" class="buttons">
+        <button class="primary" @click="again(false)">Revanche</button>
+        <button v-if="plan.variants > 1" @click="again(true)">Nächste Strecke</button>
+        <button @click="session.send({ t: 'lobby' })">Lobby</button>
+      </div>
+      <button v-else class="primary" @click="session.send({ t: 'lobby' })">Zurück zur Lobby</button>
     </div>
   </main>
 </template>
@@ -362,15 +377,28 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   padding-top: 20px;
 }
 
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
 button {
   font: inherit;
-  font-size: 17px;
+  font-size: 15px;
   min-height: 48px;
   color: var(--text);
-  background: #1b4a6b;
-  border: 1px solid #56b4e9;
+  background: none;
+  border: 1px solid var(--line);
   border-radius: 10px;
-  padding: 10px 16px;
+  padding: 10px 11px;
+}
+
+button.primary {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 600;
+  background: #1b4a6b;
+  border-color: #56b4e9;
 }
 
 .wait {
@@ -390,6 +418,19 @@ button {
   .road {
     --name-w: 116px;
   }
+
+  .buttons {
+    gap: 6px;
+  }
+
+  button {
+    font-size: 14px;
+    padding: 10px 8px;
+  }
+
+  button.primary {
+    font-size: 15px;
+  }
 }
 
 /* Lying across: title at the top, the road below it, at the bottom the lines and the button. */
@@ -398,7 +439,7 @@ button {
     max-width: 860px;
     padding: max(18px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right))
       max(20px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left));
-    grid-template-columns: minmax(0, 1fr) min(220px, 36%);
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: 1fr auto auto auto 1fr;
     grid-template-areas: '. .' 'head head' 'road road' 'awards actions' '. .';
     column-gap: 20px;
@@ -440,6 +481,7 @@ button {
 
   .actions {
     align-self: center;
+    min-width: 220px;
     padding-top: 0;
   }
 }
@@ -463,7 +505,7 @@ button {
 
   button {
     min-height: 44px;
-    padding: 8px 16px;
+    padding: 8px 11px;
   }
 }
 

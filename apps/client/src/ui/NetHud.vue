@@ -5,7 +5,12 @@ import { HUD_SIZES, type HudSize } from '../game/hud.ts';
 import type { NetHudState } from '../game/netGame.ts';
 import Tacho from './Tacho.vue';
 
-const props = defineProps<{ hud: NetHudState; stats: boolean }>();
+const props = defineProps<{
+  hud: NetHudState;
+  stats: boolean;
+  /** The first race on this device: show how to drive before the start (KONZEPT.md, section 5, step 5). */
+  firstRace: boolean;
+}>();
 
 const count = computed(() => Math.ceil(props.hud.countdown));
 const form = computed(() => props.hud.placement.form);
@@ -28,15 +33,23 @@ const repair = computed(() => {
 });
 /**
  * The countdown goes into the larger part of the screen above or below the HUD,
- * so it does not cover the HUD.
+ * so it does not cover the HUD. On a phone that lies across, there is more
+ * space next to the HUD.
  */
 const countdownStyle = computed(() => {
   const p = props.hud.placement;
   const size = HUD_SIZES.find((s) => s.form === p.form) as HudSize;
+  const width = window.innerWidth;
   const height = window.innerHeight;
   const above = p.y;
   const below = height - p.y - size.height;
-  const block = 180;
+  const block = props.firstRace && props.hud.beforeStart ? 256 : 180;
+  const before = p.x;
+  const after = width - p.x - size.width;
+  if (Math.max(above, below) < block && Math.max(before, after) > 280) {
+    const left = before > after ? before / 2 : width - after / 2;
+    return { color: props.hud.color, left: `${Math.round(left)}px`, top: `${Math.max(0, Math.round((height - block) / 2))}px` };
+  }
   const top = above > below ? (above - block) / 2 : p.y + size.height + (below - block) / 2;
   return { color: props.hud.color, top: `${Math.max(0, Math.round(top))}px` };
 });
@@ -104,7 +117,11 @@ function slipColor(color: string, slip: number): string {
 
     <div v-if="hud.countdown > 0" class="countdown" :style="countdownStyle">
       {{ count }}
-      <div v-if="hud.car >= 0" class="youare">Du bist {{ hud.colorName }}</div>
+      <div v-if="hud.car >= 0 && hud.beforeStart" class="youare">Du bist {{ hud.colorName }}</div>
+      <div v-if="hud.car >= 0 && hud.beforeStart && firstRace" class="howto">
+        <b>Drücken</b> = Gas<br />
+        Vor der Kurve <b>loslassen</b>
+      </div>
     </div>
 
     <dl v-if="stats" class="stats">
@@ -348,17 +365,29 @@ function slipColor(color: string, slip: number): string {
 .youare {
   margin-top: 4px;
   font-size: 22px;
-  text-align: center;
   white-space: nowrap;
 }
 .countdown {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+  text-align: center;
   font-size: 120px;
   font-weight: 800;
   line-height: 1.2;
   text-shadow: 0 0 24px currentColor;
+}
+.howto {
+  width: max-content;
+  margin: 12px auto 0;
+  padding: 8px 16px;
+  border-radius: 12px;
+  background: rgba(5, 8, 15, 0.8);
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-shadow: none;
+  color: var(--text);
 }
 .stats {
   position: absolute;

@@ -5,11 +5,17 @@ import {
   createWorld,
   distance,
   HISTORY_TICKS,
+  pauseTiming,
+  raceCountdown,
+  raceStands,
+  raceTick,
+  resumeTiming,
   TICK_RATE,
   TrackGeometry,
   type InputChange,
   type Lane,
   type RaceSetup,
+  type RaceTiming,
   type SimContext,
   type SimEvent,
   type WorldState,
@@ -26,8 +32,10 @@ import { CarPresenter } from './presenter.ts';
 import { Renderer, type CarVisual } from './renderer.ts';
 
 export interface NetHudState {
-  /** Seconds until the start, 0 after the start. */
+  /** Seconds until the race starts, or until it goes on after a pause. 0 while it runs. */
   countdown: number;
+  /** True before the start, false in the countdown after a pause. */
+  beforeStart: boolean;
   /** -1 when this device has no car. */
   car: number;
   color: string;
@@ -79,6 +87,8 @@ export interface NetStats {
 const CORRECTION_DECAY = 12;
 /** Larger corrections are shown as a jump. */
 const MAX_CORRECTION_MM = 60;
+/** When the clock goes back a little, the race waits for it. From this many ticks on, it goes back too. */
+const MAX_AHEAD_TICKS = 30;
 const SLIP_WARN = 0.5;
 /**
  * The HUD stays off the road and its sidewalk with the lamps: half the road
@@ -116,6 +126,12 @@ export class NetGame {
   private readonly unconfirmed = new Map<number, number>();
   private resyncAsked = 0;
   private ended = false;
+  /** Start and pauses of the race. */
+  private timing: RaceTiming;
+  /** No connection: the race stands on this device, until the server sends the race again. */
+  private offline = false;
+  /** Back in the race, but the state of the server is not here yet. */
+  private loading = false;
   private time = 0;
   private stats: NetStats = { fps: 0, tick: 0, offset: 0, rtt: 0, rollbacksPerSec: 0, hashOk: 0, hashBad: 0, resyncs: 0 };
   private rollbackWindow = { at: 0, count: 0 };
@@ -142,6 +158,7 @@ export class NetGame {
     this.sim = new RollbackSim(this.ctx, createWorld(this.ctx));
     this.geo = new TrackGeometry(setup.track);
     this.car = setup.cars.indexOf(you);
+    this.timing = { startAt: setup.startAt, from: setup.from, stopAt: setup.stopAt };
     this.tile = setup.tiles.find((t) => t.player === you);
     const players = setup.cars.map((id) => session.state.lobby?.players.find((p) => p.id === id));
     const colors = players.map((p) => p?.color ?? 0);
@@ -178,9 +195,10 @@ export class NetGame {
     window.addEventListener('keydown', this.onKeyDown);
     window.addEventListener('keyup', this.onKeyUp);
     window.addEventListener('blur', this.releaseAll);
+    document.addEventListener('visibilitychange', this.onVisibility);
     window.addEventListener('resize', this.updateView);
     screen.orientation?.addEventListener('change', this.updateView);
-    this.session.listenRace((m) => this.receive(m));
+    this.session.listenRace(this.receive);
   }
 
   /** Small picture of the track on this screen, for the background of the result. Null if it fails. */
@@ -193,12 +211,13 @@ export class NetGame {
   }
 
   destroy(): void {
-    this.session.listenRace(null);
+    this.session.unlistenRace(this.receive);
     window.removeEventListener('pointerup', this.onPointerUp);
     window.removeEventListener('pointercancel', this.onPointerUp);
     window.removeEventListener('keydown', this.onKeyDown);
     window.removeEventListener('keyup', this.onKeyUp);
     window.removeEventListener('blur', this.releaseAll);
+    document.removeEventListener('visibilitychange', this.onVisibility);
     window.removeEventListener('resize', this.updateView);
     screen.orientation?.removeEventListener('change', this.updateView);
     this.insetProbe?.remove();
@@ -274,17 +293,22 @@ export class NetGame {
     this.setGas(false);
   };
 
+  private onVisibility = (): void => {
+    if (document.hidden) this.releaseAll();
+  };
+
   /** The own input counts at once on this device and goes to the server (KONZEPT.md, section 3.3). */
   private setGas(on: boolean): void {
-    if (this.car < 0 || on === this.gas || this.ended) return;
+    // Without a connection the input cannot count. Back in the race, a finger on the screen counts again.
+    if (this.car < 0 || on === this.gas || this.ended || this.offline || this.loading) return;
     this.gas = on;
     this.inputGas[this.car] = on;
     // The tick of the input is the current server time, not the time of the last frame.
-    const exact = this.exactTick();
-    if (exact >= 0) this.handleEvents(this.sim.advanceTo(Math.floor(exact) + 1));
-    let tick = Math.max(0, Math.floor(exact) + 1);
-    // In the countdown each press and release goes to tick 0 (KONZEPT.md, section 5, step 5): the
-    // glider stays on the start line, but all devices hear the engine. The last change counts at the start.
+    // In a countdown and in a pause, each press and release goes to the tick where the race stands
+    // (KONZEPT.md, section 5, step 5): the gliders stand, but before the start all devices hear the
+    // engine. The last change counts when the race goes on.
+    let tick = this.nextTick(this.session.serverNow());
+    this.handleEvents(this.sim.advanceTo(tick));
     if (tick < this.lastInputTick) tick = this.lastInputTick;
     this.lastInputTick = tick;
     const change: InputChange = { car: this.car, tick, gas: on, seq: ++this.seq };
@@ -295,7 +319,9 @@ export class NetGame {
 
   // -------------------------------------------------------------- network
 
-  private receive(msg: RaceMessage): void {
+  private receive = (msg: RaceMessage): void => {
+    // The first messages after a reconnect belong to the race that comes with them.
+    if (this.ended || (this.offline && msg.t !== 'race')) return;
     if (msg.t === 'input') {
       if (msg.car === this.car) this.unconfirmed.delete(msg.seq);
       else this.inputGas[msg.car] = msg.gas;
@@ -304,11 +330,51 @@ export class NetGame {
       this.pendingHashes.push({ tick: msg.tick, hash: msg.hash });
       this.checkHashes();
     } else if (msg.t === 'state') {
-      this.sim.load(msg.state, msg.inputs);
+      this.sim.load(msg.state, msg.inputs, this.nextTick(this.session.serverNow()));
       this.corrections.fill(0);
       this.resyncAsked = 0;
       this.pendingHashes = this.pendingHashes.filter((h) => h.tick > msg.state.tick);
+      this.loading = false;
+      if (this.pointers.size > 0) this.setGas(true);
+    } else if (msg.t === 'race') {
+      this.rejoin(msg);
+    } else {
+      this.setTiming(msg);
     }
+  };
+
+  /** A pause or its end. When the message comes late, the race goes back to the tick of the pause. */
+  private setTiming(timing: RaceTiming): void {
+    this.timing = { startAt: timing.startAt, from: timing.from, stopAt: timing.stopAt };
+    const stand = timing.stopAt ?? timing.from;
+    if (!this.loading && this.sim.tick > stand) this.goBack(stand);
+  }
+
+  /** The race is at an earlier tick than this device. */
+  private goBack(tick: number): void {
+    if (this.lastInputTick > tick) this.lastInputTick = tick;
+    const before = this.distances();
+    if (this.sim.rewindTo(tick) === 'resync') this.askResync();
+    else this.smooth(before);
+  }
+
+  /** Back after a lost connection: forget the own inputs, because the server does not know which ones it has. */
+  private rejoin(setup: RaceSetup): void {
+    this.offline = false;
+    this.loading = true;
+    this.gas = false;
+    if (this.car >= 0) this.inputGas[this.car] = false;
+    this.lastInputTick = 0;
+    this.unconfirmed.clear();
+    this.sim.inputs.clear();
+    this.setTiming(setup);
+  }
+
+  /** Without a connection the race stands on this device. The others wait too (KONZEPT.md, section 3.7). */
+  private checkConnection(): void {
+    if (this.offline || this.ended || this.session.state.status === 'open') return;
+    this.offline = true;
+    this.timing = pauseTiming(this.timing, this.nextTick(this.session.serverNow()));
   }
 
   /**
@@ -318,6 +384,8 @@ export class NetGame {
   end(): void {
     if (this.ended) return;
     this.ended = true;
+    // The race can end in a pause.
+    if (this.timing.stopAt !== null) this.timing = resumeTiming(this.timing, this.session.serverNow());
     this.sound.raceEnd();
     const tick = this.sim.tick + 1;
     this.sim.state.cars.forEach((_, car) => {
@@ -327,7 +395,7 @@ export class NetGame {
 
   /** Apply an input. Other cars that move by the rollback get a short visual correction. */
   private apply(change: InputChange): void {
-    const before = this.sim.state.cars.map((c) => (c.crashTicksLeft === 0 ? distance(this.ctx, c) : Number.NaN));
+    const before = this.distances();
     const rollbacks = this.sim.rollbacks;
     if (this.sim.apply(change) === 'resync') {
       this.askResync();
@@ -335,8 +403,18 @@ export class NetGame {
     }
     if (this.sim.rollbacks === rollbacks) return;
     this.rollbackWindow.count++;
+    this.smooth(before, this.car);
+  }
+
+  /** Distance of each car, NaN for a car that is off the track. */
+  private distances(): number[] {
+    return this.sim.state.cars.map((c) => (c.crashTicksLeft === 0 ? distance(this.ctx, c) : Number.NaN));
+  }
+
+  /** The cars moved from the distances before: show it as a short correction and not as a jump. */
+  private smooth(before: readonly number[], except = -1): void {
     this.sim.state.cars.forEach((c, i) => {
-      if (i === this.car || c.crashTicksLeft > 0) return;
+      if (i === except || c.crashTicksLeft > 0) return;
       const diff = (before[i] as number) - distance(this.ctx, c);
       if (Math.abs(diff) < MAX_CORRECTION_MM) this.corrections[i] = (this.corrections[i] ?? 0) + diff;
     });
@@ -378,13 +456,17 @@ export class NetGame {
   private frame(deltaMs: number): void {
     const dt = Math.min(deltaMs / 1000, 0.1);
     this.time += dt;
-    const exact = this.exactTick();
+    this.checkConnection();
+    const now = this.session.serverNow();
+    const stands = raceStands(this.timing, now);
     let alpha = 0;
-    if (exact >= 0) {
+    if (!this.loading) {
       // One tick ahead, to interpolate between the last two ticks.
-      const target = Math.floor(exact) + 1;
+      const target = this.nextTick(now);
+      // The measured clock went back a lot, for example after a reload in the race.
+      if (this.sim.tick > target + MAX_AHEAD_TICKS) this.goBack(target);
       this.handleEvents(this.sim.advanceTo(target));
-      alpha = this.sim.tick === target ? exact - Math.floor(exact) : 0;
+      alpha = this.sim.tick === target ? raceTick(this.timing, now) - (target - 1) : 0;
       this.checkHashes();
     }
     this.warnSlip();
@@ -401,23 +483,28 @@ export class NetGame {
       d += this.corrections[i] as number;
       return this.presenter.visual(c, i, d, alpha);
     });
+    // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6). In a pause they are silent.
+    const beforeStart = stands && this.sim.tick === 0;
     this.sound.frame(
       this.time,
-      this.sim.state.cars.map((car, i) => ({
-        car,
-        lane: this.ctx.lanes[car.lane] as Lane,
-        maxSpeed: topSpeed(this.ctx),
-        presence: this.presence((visuals[i] as CarVisual).pose),
-        // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6).
-        rev: exact < 0 && this.inputGas[i] === true,
-      })),
-      exact < 0 ? -exact / TICK_RATE : 0,
+      this.sim.state.cars.map((car, i) =>
+        stands && !beforeStart
+          ? null
+          : {
+              car,
+              lane: this.ctx.lanes[car.lane] as Lane,
+              maxSpeed: topSpeed(this.ctx),
+              presence: this.presence((visuals[i] as CarVisual).pose),
+              rev: beforeStart && this.inputGas[i] === true,
+            },
+      ),
+      this.timing.stopAt === null ? raceCountdown(this.timing, now) : null,
     );
     this.renderer.setLabels(this.finishLabels());
     this.renderer.render(visuals, this.time, dt);
     this.updatePlacement();
     this.updateStats();
-    this.onHud?.(this.hud(exact));
+    this.onHud?.(this.hud(now));
   }
 
   /** Place and name of each car in the finish, in the order of the finish ticks. */
@@ -435,9 +522,10 @@ export class NetGame {
     return out;
   }
 
-  /** Current server time as a tick with fraction. Negative before the start. */
-  private exactTick(): number {
-    return ((this.session.serverNow() - this.setup.startAt) * TICK_RATE) / 1000;
+  /** The next full tick at a server time, or the tick where the race stands. */
+  private nextTick(now: number): number {
+    const tick = raceTick(this.timing, now);
+    return raceStands(this.timing, now) ? tick : Math.min(Math.floor(tick) + 1, this.timing.stopAt ?? Infinity);
   }
 
   /**
@@ -495,7 +583,7 @@ export class NetGame {
     }
   }
 
-  private hud(exact: number): NetHudState {
+  private hud(now: number): NetHudState {
     const car = this.sim.state.cars[this.car];
     const flash = this.flash && this.flash.until > this.time ? { text: this.flash.text, best: this.flash.best } : null;
     const me = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car]);
@@ -508,7 +596,8 @@ export class NetGame {
       this.setup.laps,
     );
     return {
-      countdown: exact < 0 ? -exact / TICK_RATE : 0,
+      countdown: raceCountdown(this.timing, now),
+      beforeStart: this.timing.from === 0,
       car: this.car,
       color: playerColor(colorIndex),
       colorName: playerColorName(colorIndex),
