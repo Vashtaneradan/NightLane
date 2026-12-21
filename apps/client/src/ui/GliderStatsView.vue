@@ -3,12 +3,14 @@ import { computed } from 'vue';
 import { GLIDER_STATS, STANDARD_GLIDER, STANDARD_WEIGHT, type GliderStats } from '@nightlane/shared';
 
 /**
- * Properties of one glider as bars (KONZEPT.md, section 8.9). Each bar goes
- * from the lowest to the highest value of all gliders. The thin mark is the
- * standard glider (Stern).
+ * Properties of one glider (KONZEPT.md, section 8.9): five segments for each
+ * value, from the lowest to the highest value of all gliders, and one shield
+ * for each shield point.
  */
 const props = defineProps<{ vehicle: number; color: string; on: boolean }>();
 
+/** Number of segments of a row. */
+const STEPS = 5;
 const accel = (g: GliderStats) => STANDARD_WEIGHT / g.weight;
 const ROWS: { label: string; value: (g: GliderStats) => number }[] = [
   { label: 'Beschleunigung', value: accel },
@@ -17,30 +19,31 @@ const ROWS: { label: string; value: (g: GliderStats) => number }[] = [
 ];
 const MAX_SHIELD = Math.max(...GLIDER_STATS.map((g) => g.shield));
 
-/** Width of a bar in percent: 15 % for the lowest value, 100 % for the highest. */
-function width(value: (g: GliderStats) => number, g: GliderStats): number {
+/** Filled segments: 1 for the lowest value of all gliders, 5 for the highest. */
+function level(value: (g: GliderStats) => number, g: GliderStats): number {
   const all = GLIDER_STATS.map(value);
   const min = Math.min(...all);
   const max = Math.max(...all);
-  return max > min ? 15 + (85 * (value(g) - min)) / (max - min) : 100;
+  return max > min ? 1 + Math.round(((STEPS - 1) * (value(g) - min)) / (max - min)) : STEPS;
 }
 
 const stats = computed(() => GLIDER_STATS[props.vehicle] ?? (GLIDER_STATS[STANDARD_GLIDER] as GliderStats));
-const standard = GLIDER_STATS[STANDARD_GLIDER] as GliderStats;
+const rows = computed(() => ROWS.map((r) => ({ label: r.label, level: level(r.value, stats.value) })));
 </script>
 
 <template>
   <div v-if="on" class="stats" :style="{ '--c': color }">
-    <template v-for="row in ROWS" :key="row.label">
+    <template v-for="row in rows" :key="row.label">
       <span class="label">{{ row.label }}</span>
-      <span class="bar">
-        <i :style="{ width: `${width(row.value, stats)}%` }" />
-        <b :style="{ left: `${width(row.value, standard)}%` }" />
+      <span class="segs" role="img" :aria-label="`${row.label} ${row.level} von ${STEPS}`">
+        <i v-for="n in STEPS" :key="n" :class="{ full: n <= row.level }" />
       </span>
     </template>
     <span class="label">Schild</span>
-    <span class="pips">
-      <i v-for="n in MAX_SHIELD" :key="n" :class="{ full: n <= stats.shield }" />
+    <span class="shields" role="img" :aria-label="`Schild ${stats.shield} von ${MAX_SHIELD}`">
+      <svg v-for="n in MAX_SHIELD" :key="n" viewBox="0 0 12 14" :class="{ full: n <= stats.shield }">
+        <path d="M6 1L11 3V7C11 10 8.8 12.2 6 13C3.2 12.2 1 10 1 7V3Z" />
+      </svg>
     </span>
   </div>
   <p v-else class="off">Eigenschaften aus: Alle Gleiter fahren gleich.</p>
@@ -49,54 +52,50 @@ const standard = GLIDER_STATS[STANDARD_GLIDER] as GliderStats;
 <style scoped>
 .stats {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: minmax(104px, auto) 1fr;
   align-items: center;
-  gap: 5px 10px;
-  max-width: 340px;
-  font-size: 12px;
+  gap: 9px 12px;
+  font-size: 11px;
 }
 .label {
-  color: var(--muted);
+  color: #c3cde3;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
-.bar {
-  position: relative;
-  height: 6px;
-  border-radius: 3px;
-  background: rgba(143, 163, 199, 0.15);
-}
-.bar i {
-  position: absolute;
-  inset: 0 auto 0 0;
-  border-radius: 3px;
-  background: var(--c);
-  box-shadow: 0 0 6px color-mix(in oklab, var(--c) 50%, transparent);
-  transition: width 0.25s ease-out;
-}
-.bar b {
-  position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 1.5px;
-  margin-left: -1px;
-  background: rgba(232, 238, 252, 0.7);
-}
-.pips {
+.segs {
   display: flex;
-  gap: 3px;
+  gap: 4px;
+  height: 8px;
 }
-.pips i {
-  width: 14px;
-  height: 6px;
+.segs i {
+  flex: 1;
   border-radius: 2px;
-  border: 1px solid color-mix(in oklab, var(--c) 45%, transparent);
+  background: rgba(143, 163, 199, 0.16);
+  transition: background-color 0.2s ease-out;
 }
-.pips i.full {
+.segs i.full {
   background: var(--c);
-  border-color: var(--c);
+  box-shadow: 0 0 6px color-mix(in oklab, var(--c) 55%, transparent);
+}
+.shields {
+  display: flex;
+  gap: 8px;
+}
+.shields svg {
+  width: 14px;
+  height: 16px;
+  fill: none;
+  stroke: rgba(143, 163, 199, 0.35);
+  stroke-width: 1.2;
+}
+.shields svg.full {
+  fill: var(--c);
+  stroke: var(--c);
+  filter: drop-shadow(0 0 3px var(--c));
 }
 .off {
   margin: 0;
-  font-size: 12px;
+  font-size: 13px;
   color: var(--muted);
 }
 </style>

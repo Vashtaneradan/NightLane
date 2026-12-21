@@ -1,5 +1,5 @@
 import { segmentIndexAt, type CarState, type Lane, type SimEvent } from '@nightlane/shared';
-import type { DriveInput } from './drive.ts';
+import { smoothstep, type DriveInput } from './drive.ts';
 import type { EffectName, EffectOptions } from './effects.ts';
 
 /** Sound channel of one glider on this device. */
@@ -48,6 +48,8 @@ const REV_UP = 0.22;
 const REV_DOWN = 0.45;
 /** At full revving, a rev limiter makes the drive flutter with this rate, in Hz. */
 const REV_FLUTTER = 11;
+/** A glider in the finish fades out over this time, in s, so that only the gliders that still race are heard. */
+export const FINISH_FADE = 1.5;
 
 interface CarChannel {
   out: CarSoundOutput;
@@ -56,6 +58,8 @@ interface CarChannel {
   /** Revving level, 0 to 1, and the time of the last frame. */
   rev: number;
   lastTime: number | null;
+  /** Time of the first frame in the finish, or null. */
+  finishedAt: number | null;
 }
 
 /**
@@ -127,6 +131,7 @@ export class RaceSound {
       channel.nextBeep = 0;
       channel.rev = 0;
       channel.lastTime = null;
+      channel.finishedAt = null;
     }
   }
 
@@ -138,7 +143,7 @@ export class RaceSound {
   private channel(i: number): CarChannel {
     let channel = this.channels.get(i);
     if (!channel) {
-      channel = { out: this.out.car(i), inCrossing: false, nextBeep: 0, rev: 0, lastTime: null };
+      channel = { out: this.out.car(i), inCrossing: false, nextBeep: 0, rev: 0, lastTime: null, finishedAt: null };
       this.channels.set(i, channel);
     }
     return channel;
@@ -148,12 +153,16 @@ export class RaceSound {
     // A glider that was never on this screen gets no channel.
     if (!this.channels.has(i) && !(heard.presence > 0)) return;
     const channel = this.channel(i);
-    const { car, lane, presence } = heard;
+    const { car, lane } = heard;
     const out = channel.out;
     const crashed = car.crashTicksLeft > 0;
     const finished = this.totalLaps > 0 && car.laps >= this.totalLaps;
     const speed = Math.min(1, Math.max(0, car.v / heard.maxSpeed));
 
+    // A glider in the finish fades out softly. Its finish sound comes as an event.
+    if (finished) channel.finishedAt ??= time;
+    else channel.finishedAt = null;
+    const presence = heard.presence * (channel.finishedAt === null ? 1 : 1 - smoothstep(0, FINISH_FADE, time - channel.finishedAt));
     out.setPresence(presence);
     const revving = heard.rev === true && !crashed && !finished && !this.ended;
     const rev = this.revLevel(channel, time, revving);
