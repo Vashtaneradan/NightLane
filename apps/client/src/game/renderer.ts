@@ -1,4 +1,4 @@
-import { Application, BlurFilter, Container, Graphics, GraphicsPath, Text } from 'pixi.js';
+import { Application, BlurFilter, Container, Graphics, GraphicsPath, Rectangle, Text } from 'pixi.js';
 import type { Bounds, Lane, Pose, TileRect, TrackCrossing, TrackGeometry } from '@nightlane/shared';
 import { seamsOf, trackScale } from '@nightlane/shared';
 import { drawCity } from './city.ts';
@@ -270,6 +270,22 @@ export class Renderer {
     this.sparks.length = 0;
     this.smoke.length = 0;
     this.camera = null;
+  }
+
+  /**
+   * Small picture of the screen as a JPEG data URL, for the background of the
+   * result. scale is in image px for each CSS px. Null before init.
+   */
+  picture(scale = 0.5): string | null {
+    if (!this.app.renderer) return null;
+    const { width, height } = this.app.screen;
+    const canvas = this.app.renderer.extract.canvas({
+      target: this.app.stage,
+      frame: new Rectangle(0, 0, width, height),
+      resolution: scale,
+      clearColor: CITY.background,
+    });
+    return canvas.toDataURL?.('image/jpeg', 0.8) ?? null;
   }
 
   destroy(): void {

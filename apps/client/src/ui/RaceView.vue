@@ -4,6 +4,7 @@ import type { RaceSetup } from '@nightlane/shared';
 import { NetGame, type NetHudState } from '../game/netGame.ts';
 import type { Session } from '../net/session.ts';
 import NetHud from './NetHud.vue';
+import { trackShot } from './trackShot.ts';
 
 const props = defineProps<{ session: Session; race: RaceSetup; you: string; stats: boolean }>();
 
@@ -12,6 +13,7 @@ const hud = shallowRef<NetHudState | null>(null);
 let game: NetGame | null = null;
 
 onMounted(async () => {
+  trackShot.value = null;
   if (!host.value) return;
   game = new NetGame(props.session, props.race, props.you);
   game.onHud = (state) => {
@@ -30,7 +32,11 @@ watch(finishing, (on) => {
   if (on) game?.end();
 });
 
-onBeforeUnmount(() => game?.destroy());
+onBeforeUnmount(() => {
+  // The result shows the track of this device dim in the background (KONZEPT.md, section 5, step 7).
+  trackShot.value = game?.trackPicture() ?? null;
+  game?.destroy();
+});
 </script>
 
 <template>
