@@ -73,11 +73,11 @@ describe('logo', () => {
   });
 
   it('puts the icon in the middle of the QR code and covers little of it', () => {
-    for (const size of [31, 35, 43, 51]) {
-      const { from, to } = qrLogoBox(size, 3);
+    for (const size of [33, 37, 45, 53]) {
+      const { from, to } = qrLogoBox(size, 4);
       expect(from).toBe(size - to);
       expect(Number.isInteger(from)).toBe(true);
-      const share = (to - from) ** 2 / (size - 6) ** 2;
+      const share = (to - from) ** 2 / (size - 8) ** 2;
       expect(share).toBeGreaterThan(0.03);
       expect(share).toBeLessThan(0.07);
     }

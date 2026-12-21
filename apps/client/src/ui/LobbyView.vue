@@ -11,6 +11,7 @@ import LevelView from './LevelView.vue';
 import LobbyMap from './LobbyMap.vue';
 import LobbyMenu from './LobbyMenu.vue';
 import QrCode from './QrCode.vue';
+import { useSwipe } from './swipe.ts';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -264,6 +265,10 @@ const showSteps = computed(() => canStep.value && !needsLinks.value && !connecti
 function stepTrack(back: boolean): void {
   props.session.send({ t: 'track', back });
 }
+// A swipe over the map does the same as the arrows.
+const swipe = useSwipe(() => showSteps.value, stepTrack);
+const { style: swipeStyle, animated } = swipe;
+watch(() => plan.value?.variant, swipe.arrived);
 </script>
 
 <template>
@@ -340,14 +345,24 @@ function stepTrack(back: boolean): void {
         </div>
       </header>
 
-      <section class="stage">
+      <section class="stage" :class="{ swipes: showSteps }" v-on="swipe.on" @click.capture="swipe.click">
         <div class="table">
           <button v-if="showSteps" class="step" aria-label="Vorherige Strecke" title="Vorherige Strecke" @click="stepTrack(true)">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+            <svg class="icon" viewBox="0 0 14 34" aria-hidden="true"><path d="M12 3L2 17l10 14" /></svg>
           </button>
-          <LobbyMap v-if="lobby" class="grow" :plan="lobby.plan" :players="lobby.players" :you="st.you" :linked="links.length > 0" @choose="choose" />
+          <LobbyMap
+            v-if="lobby"
+            class="grow"
+            :class="{ animated }"
+            :style="swipeStyle"
+            :plan="lobby.plan"
+            :players="lobby.players"
+            :you="st.you"
+            :linked="links.length > 0"
+            @choose="choose"
+          />
           <button v-if="showSteps" class="step" aria-label="Nächste Strecke" title="Nächste Strecke" @click="stepTrack(false)">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+            <svg class="icon" viewBox="0 0 14 34" aria-hidden="true"><path d="M2 3l10 14L2 31" /></svg>
           </button>
         </div>
         <div v-if="showSteps && plan" class="dots" role="img" :aria-label="`Strecke ${plan.variant + 1} von ${plan.variants}`">
@@ -590,6 +605,22 @@ header {
   flex-direction: column;
   gap: 10px;
 }
+/* A swipe goes to the next track. The browser must not take it. */
+.stage.swipes {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.animated {
+  transition:
+    transform 0.12s ease-out,
+    opacity 0.12s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animated {
+    transition: none;
+  }
+}
 .table {
   flex: 1;
   min-height: 0;
@@ -597,22 +628,36 @@ header {
   align-items: stretch;
   gap: 8px;
 }
+/* Only a slim arrow, no box. */
 .step {
+  /* Above the map, also while a swipe moves it. */
+  position: relative;
+  z-index: 1;
   align-self: center;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 44px;
-  height: 64px;
+  width: 26px;
+  height: 72px;
   padding: 0;
-  border-radius: 14px;
-  background: #141d33;
+  border: none;
+  background: none;
+  color: #a9b7d3;
+}
+/* The area for the finger is larger than the arrow. */
+.step::before {
+  content: '';
+  position: absolute;
+  inset: 0 -9px;
+}
+.step:active {
+  color: var(--accent);
 }
 .step .icon {
-  width: 26px;
-  height: 26px;
-  stroke-width: 2.4;
+  width: 14px;
+  height: 34px;
+  stroke-width: 2;
 }
 .dots {
   display: flex;
