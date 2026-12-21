@@ -22,11 +22,11 @@ import {
   type WorldState,
 } from '../src/index.ts';
 
-const NADEL = 0;
-const DREIZACK = 4;
-const STERN = 5;
-const FEDER = 6;
-const ZANGE = 8;
+const STILETTO = 0;
+const NEPTUNE = 4;
+const SHURIKEN = 5;
+const MOSQUITO = 6;
+const ANTARES = 8;
 
 const straight = { id: 'line', name: 'line', width: 36, segments: [{ length: 1e7, curvature: 0 }] };
 
@@ -71,9 +71,9 @@ describe('glider table', () => {
   });
 
   it('gives copies, and the standard glider for an unknown number', () => {
-    const [a, b] = gliderStats([NADEL, 99]);
-    expect(a).toEqual(GLIDER_STATS[NADEL]);
-    expect(a).not.toBe(GLIDER_STATS[NADEL]);
+    const [a, b] = gliderStats([STILETTO, 99]);
+    expect(a).toEqual(GLIDER_STATS[STILETTO]);
+    expect(a).not.toBe(GLIDER_STATS[STILETTO]);
     expect(b).toEqual(GLIDER_STATS[STANDARD_GLIDER]);
   });
 });
@@ -81,7 +81,7 @@ describe('glider table', () => {
 describe('glider physics', () => {
   it('moves the standard glider exactly like a car without glider properties', () => {
     const off = createContext(TEST_TRACK, 1);
-    const on = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([STERN]));
+    const on = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([SHURIKEN]));
     const a = createWorld(off);
     const b = createWorld(on);
     for (let t = 0; t < 30 * TICK_RATE; t++) {
@@ -93,16 +93,16 @@ describe('glider physics', () => {
   });
 
   it('lets a light glider accelerate faster than a heavy one', () => {
-    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([FEDER, DREIZACK]));
+    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([MOSQUITO, NEPTUNE]));
     const state = createWorld(ctx);
     for (let t = 0; t < TICK_RATE / 10; t++) step(ctx, state, [true, true]);
-    const [feder, dreizack] = state.cars;
+    const [mosquito, neptune] = state.cars;
     // Weight 75 against 135: at the start the motor force is 1.8 times as high.
-    expect(feder!.v).toBeGreaterThan(dreizack!.v * 1.6);
+    expect(mosquito!.v).toBeGreaterThan(neptune!.v * 1.6);
   });
 
   it('brakes a light glider faster than a heavy one', () => {
-    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([FEDER, DREIZACK]));
+    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([MOSQUITO, NEPTUNE]));
     const state = createWorld(ctx);
     state.cars.forEach((c) => (c.v = 300));
     for (let t = 0; t < TICK_RATE / 4; t++) step(ctx, state, [false, false]);
@@ -110,7 +110,7 @@ describe('glider physics', () => {
   });
 
   it('gives each glider its own top speed, scaled with the physics value', () => {
-    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL, ZANGE]));
+    const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, ANTARES]));
     const state = createWorld(ctx);
     expect(carMaxSpeed(ctx, 0, state.cars[0]!)).toBe(372);
     expect(carMaxSpeed(ctx, 1, state.cars[1]!)).toBe(316);
@@ -127,7 +127,7 @@ describe('glider physics', () => {
   });
 
   it('gives each glider its own grip, scaled with the physics value', () => {
-    const ctx = createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL, ZANGE]));
+    const ctx = createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, ANTARES]));
     const state = createWorld(ctx);
     expect(carBaseGrip(ctx, 0, state.cars[0]!)).toBe(1236);
     expect(carBaseGrip(ctx, 1, state.cars[1]!)).toBe(1364);
@@ -139,8 +139,8 @@ describe('glider physics', () => {
 
   it('gives the glider with less grip more lateral load in the same curve', () => {
     // Two gliders that differ only in the grip.
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, [{ ...GLIDER_STATS[STERN]!, grip: 1236 }]);
-    const grippy = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, [{ ...GLIDER_STATS[STERN]!, grip: 1364 }]);
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, [{ ...GLIDER_STATS[SHURIKEN]!, grip: 1236 }]);
+    const grippy = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, [{ ...GLIDER_STATS[SHURIKEN]!, grip: 1364 }]);
     // The same lane and the same speed in a curve.
     const lane = ctx.lanes[0]!;
     const seg = lane.curvature.findIndex((k, i) => Math.abs(k) > 0 && lane.grip[i] === 1);
@@ -157,12 +157,12 @@ describe('glider physics', () => {
 
 describe('shield', () => {
   it('starts with the shield of the glider, and with no shield when the properties are off', () => {
-    expect(createWorld(createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([DREIZACK, FEDER]))).cars.map((c) => c.shield)).toEqual([5, 1]);
+    expect(createWorld(createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([NEPTUNE, MOSQUITO]))).cars.map((c) => c.shield)).toEqual([5, 1]);
     expect(createWorld(createContext(TEST_TRACK, 2)).cars.map((c) => c.shield)).toEqual([0, 0]);
   });
 
   it('loses one point for each crash and gets damaged at a crash with an empty shield', () => {
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL]));
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO]));
     const state = createWorld(ctx);
     const car = state.cars[0]!;
     crashOnce(ctx, state);
@@ -177,7 +177,7 @@ describe('shield', () => {
   });
 
   it('gets one point back for each lap without a crash, up to the shield of the glider', () => {
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL]));
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO]));
     const state = createWorld(ctx);
     const car = state.cars[0]!;
     crashOnce(ctx, state);
@@ -194,7 +194,7 @@ describe('shield', () => {
   });
 
   it('repairs a damaged glider after two laps without a crash, with a full shield', () => {
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([FEDER]));
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([MOSQUITO]));
     const state = createWorld(ctx);
     const car = state.cars[0]!;
     crashOnce(ctx, state);
@@ -210,7 +210,7 @@ describe('shield', () => {
   });
 
   it('starts the count for the repair again after a crash of a damaged glider', () => {
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([FEDER]));
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([MOSQUITO]));
     const state = createWorld(ctx);
     const car = state.cars[0]!;
     crashOnce(ctx, state);
@@ -233,7 +233,7 @@ describe('shield', () => {
       ],
       crossing: { a: 0, b: 1, cos: 0, sin: 1, bridge: false },
     };
-    const ctx = createContext(track, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([DREIZACK, FEDER]));
+    const ctx = createContext(track, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([NEPTUNE, MOSQUITO]));
     const state = createWorld(ctx);
     const [la, lb] = ctx.lanes;
     // Car 0 on diagonal a and car 1 on diagonal b, both at the crossing point.
@@ -257,7 +257,7 @@ describe('shield', () => {
 
 describe('determinism with glider properties', () => {
   it('gives the same hash for the same inputs, and the same result after a restore', () => {
-    const ctx = createContext(TEST_TRACK, 3, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL, FEDER, ZANGE]));
+    const ctx = createContext(TEST_TRACK, 3, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, MOSQUITO, ANTARES]));
     const inputs: boolean[][] = [];
     let x = 7;
     const rnd = () => {
@@ -268,7 +268,7 @@ describe('determinism with glider properties', () => {
 
     const straightRun = createWorld(ctx);
     for (const input of inputs) step(ctx, straightRun, input);
-    expect(straightRun.cars.some((c) => c.damaged || c.shield < GLIDER_STATS[c.lane === 0 ? NADEL : c.lane === 1 ? FEDER : ZANGE]!.shield)).toBe(true);
+    expect(straightRun.cars.some((c) => c.damaged || c.shield < GLIDER_STATS[c.lane === 0 ? STILETTO : c.lane === 1 ? MOSQUITO : ANTARES]!.shield)).toBe(true);
 
     let state = createWorld(ctx);
     for (let t = 0; t < 1500; t++) step(ctx, state, inputs[t]!);
@@ -280,7 +280,7 @@ describe('determinism with glider properties', () => {
   });
 
   it('changes the hash with the shield, the damage and the glider properties', () => {
-    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL]));
+    const ctx = createContext(TEST_TRACK, 1, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO]));
     const a = createWorld(ctx);
     const base = hashWorld(a, ctx.params, ctx.gliders);
     const b = cloneWorld(a);
@@ -290,12 +290,12 @@ describe('determinism with glider properties', () => {
     const d = cloneWorld(a);
     d.cars[0]!.cleanLaps = 1;
     expect(new Set([base, hashWorld(b, ctx.params, ctx.gliders), hashWorld(c, ctx.params, ctx.gliders), hashWorld(d, ctx.params, ctx.gliders)]).size).toBe(4);
-    expect(hashWorld(a, ctx.params, gliderStats([FEDER]))).not.toBe(base);
+    expect(hashWorld(a, ctx.params, gliderStats([MOSQUITO]))).not.toBe(base);
     expect(hashWorld(a, ctx.params, null)).not.toBe(base);
   });
 
   it('gives the rollback the glider properties of the context', () => {
-    const ctx = createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([NADEL, ZANGE]));
+    const ctx = createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, ANTARES]));
     const sim = new RollbackSim(ctx, createWorld(ctx));
     sim.advanceTo(100);
     expect(sim.hashAt(100)).toBe(hashWorld(sim.state, ctx.params, ctx.gliders));

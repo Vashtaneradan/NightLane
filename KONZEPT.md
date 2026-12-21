@@ -702,7 +702,7 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten oben links liegt. Berührt die Fläche den oberen Rand oder einen seitlichen Rand, bleibt das HUD an diesem Rand, sonst steht es in der Mitte der Fläche. Das Spiel rechnet die Lage neu, wenn sich Größe oder Drehung des Bildschirms ändern, nicht in jedem Bild. Im Code: `placeHud` in [`apps/client/src/game/hud.ts`](apps/client/src/game/hud.ts), ein Raster aus 6-px-Zellen mit Summentabelle.
 
-**km/h:** Die Gleiter sind im Maßstab **1:450** gebaut. Ein Gleiter von etwa 10 mm ist dann ein Fahrzeug von etwa 4,5 m, eine Spur von 6 bis 10 mm ist 2,7 bis 4,5 m breit. km/h = mm/s × 450 × 3,6 / 1000 = **mm/s × 1,62**. Der Stern (340 mm/s) fährt so höchstens 551 km/h, die Gleiter liegen zwischen 512 km/h (Zange) und 603 km/h (Nadel, Hammer). Angeschlagen sind es 10 % weniger. Auf einer verkleinerten Strecke (7.6) sind Gleiter und Tempo um denselben Faktor kleiner, die km/h bleiben gleich: km/h = mm/s ÷ Zoom × 1,62. Die Zahl ist Show für die Nachtstadt, die Simulation rechnet weiter in mm/s.
+**km/h:** Die Gleiter sind im Maßstab **1:450** gebaut. Ein Gleiter von etwa 10 mm ist dann ein Fahrzeug von etwa 4,5 m, eine Spur von 6 bis 10 mm ist 2,7 bis 4,5 m breit. km/h = mm/s × 450 × 3,6 / 1000 = **mm/s × 1,62**. Der Shuriken (340 mm/s) fährt so höchstens 551 km/h, die Gleiter liegen zwischen 512 km/h (Antares) und 603 km/h (Stiletto, Hammerhead). Angeschlagen sind es 10 % weniger. Auf einer verkleinerten Strecke (7.6) sind Gleiter und Tempo um denselben Faktor kleiner, die km/h bleiben gleich: km/h = mm/s ÷ Zoom × 1,62. Die Zahl ist Show für die Nachtstadt, die Simulation rechnet weiter in mm/s.
 
 ### 8.5 Menüs und Lobby (Vue)
 
@@ -739,9 +739,9 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
 - **Logo (Dezember 2026):** Zwei Gleiter rauschen auf zwei schrägen Bahnen aneinander vorbei, jeder mit seiner Lichtspur: oben in Türkis nach rechts oben, unten in Magenta nach links unten. Quer darüber der Schriftzug „NightLane“ (Saira Bold Italic, als Pfad im Code, also ohne Webfont), darunter klein „race across screens“. Code: `apps/client/src/ui/NightLaneLogo.vue`.
-  - **Animiert nur auf der Startseite.** Beim ersten Öffnen der App fliegen die Gleiter von außen herein und kreuzen sich in der Mitte, dann erscheinen Schriftzug und Untertitel (zusammen etwa 1,4 s). Danach schweben die Gleiter leicht, an den Antrieben flackert eine kleine Flamme, und schwache Lichtpulse laufen die Spuren entlang. Alle 10 s fliegt das Paar hinaus und das nächste kommt herein: Nadel und Stern, Feder und Hammer, Sichel und Komet, Dreizack und Zwilling, Vierling und Zange. Jeder Antrieb zieht eine eigene Spur, Gleiter mit zwei Antrieben also zwei. Zurück auf der Startseite gibt es kein neues Intro. Mit „weniger Bewegung“ (prefers-reduced-motion) steht das Logo still.
+  - **Animiert nur auf der Startseite.** Beim ersten Öffnen der App fliegen die Gleiter von außen herein und kreuzen sich in der Mitte, dann erscheinen Schriftzug und Untertitel (zusammen etwa 1,4 s). Danach schweben die Gleiter leicht, an den Antrieben flackert eine kleine Flamme, und schwache Lichtpulse laufen die Spuren entlang. Alle 10 s fliegt das Paar hinaus und das nächste kommt herein: Stiletto und Shuriken, Mosquito und Hammerhead, Nightjar und Redeye, Neptune und Pollux, Dragonfly und Antares. Jeder Antrieb zieht eine eigene Spur, Gleiter mit zwei Antrieben also zwei. Zurück auf der Startseite gibt es kein neues Intro. Mit „weniger Bewegung“ (prefers-reduced-motion) steht das Logo still.
   - **Statisch überall sonst:** App-Symbol und Browser-Tab (`public/icon.svg`, PNGs und ein Symbol für runde Masken) und in der Mitte des QR-Codes beim Einladen. Der QR-Code hat dafür Fehlerkorrektur H und bleibt lesbar.
-  - **Überblendung mit den Gleitern:** Wenn ein Rennen startet und wenn nach dem Rennen das Ergebnis kommt, rauschen Nadel und Stern schräg über den ganzen Bildschirm aneinander vorbei (etwa 0,9 s). Während sie sich kreuzen, blendet der neue Bildschirm über den alten ein. Die Strecke läuft dabei weiter, bis sie ganz verdeckt ist. Alle anderen Wechsel (Lobby, Verlassen, Verbindung) bleiben ein harter Schnitt. Mit „weniger Bewegung“ fliegt nichts, und der Wechsel ist ebenfalls ein Schnitt. Code: `apps/client/src/ui/GliderSwoosh.vue` und `NetApp.vue`.
+  - **Überblendung mit den Gleitern:** Wenn ein Rennen startet und wenn nach dem Rennen das Ergebnis kommt, rauschen Stiletto und Shuriken schräg über den ganzen Bildschirm aneinander vorbei (etwa 0,9 s). Während sie sich kreuzen, blendet der neue Bildschirm über den alten ein. Die Strecke läuft dabei weiter, bis sie ganz verdeckt ist. Alle anderen Wechsel (Lobby, Verlassen, Verbindung) bleiben ein harter Schnitt. Mit „weniger Bewegung“ fliegt nichts, und der Wechsel ist ebenfalls ein Schnitt. Code: `apps/client/src/ui/GliderSwoosh.vue` und `NetApp.vue`.
 - Hoher Kontrast für Texte, damit die Lobby auch in heller Umgebung lesbar ist.
 
 ### 8.6 Sound
@@ -750,21 +750,21 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 
 - **Ton dort, wo der Gleiter ist:** Jedes Handy spielt die Gleiter, die gerade auf seinem Bildschirm fahren, mit ihrem Antrieb, Rutschen, Kreuzung, Abflug, Zusammenstoß, Runde und Ziel. Fährt ein Gleiter zum nächsten Handy, wandert sein Ton mit: Über 24 mm an der Bildschirmkante blenden die beiden Handys mit gleicher Leistung über (12 mm vor und 12 mm hinter der Kante). Alle Handys rechnen alle Gleiter (7.4), darum braucht das keine Nachrichten. Ein Abflug klingt auf dem Handy, wo der Gleiter die Spur verlässt, und auf dem, wo er aufschlägt. Startampel und FINISH spielen alle Handys. Die Vibration beim Rutschen und beim Abflug bleibt beim eigenen Handy. Ein Gerät ohne eigenen Ausschnitt spielt keine Gleiter. Im Solo-Modus auf einem Gerät ist nur der eigene Gleiter zu hören.
 - **Antrieb:** Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Die Stimme gehört zum Gleiter, den die Person in der Lobby wählt. Beim Wählen spielt das Handy kurz den Antrieb des Gleiters an.
-- **Eine eigene Stimme pro Gleiter** (8.8), passend zu Form und Gewicht (8.9). Je schwerer, desto tiefer: bis Gewicht 100 ist der Grundton 188 Hz minus Gewicht, darüber fällt er um 1,3 Hz pro Punkt (Dreizack 42 Hz, Hammer 51 Hz). Dazu hat jeder Gleiter einen eigenen Charakter:
+- **Eine eigene Stimme pro Gleiter** (8.8), passend zu Form und Gewicht (8.9). Je schwerer, desto tiefer: bis Gewicht 100 ist der Grundton 188 Hz minus Gewicht, darüber fällt er um 1,3 Hz pro Punkt (Neptune 42 Hz, Hammerhead 51 Hz). Dazu hat jeder Gleiter einen eigenen Charakter:
 
   | Gleiter | Klang |
   |---|---|
-  | Nadel | hoch und sauber wie eine kleine Düse |
-  | Zwilling | zwei Motoren, die gegeneinander schweben (starke Schwebung), leichtes Wummern |
-  | Sichel | weich und breit, wummert leicht |
-  | Komet | warm, mit viel Luftrauschen |
-  | Dreizack | am tiefsten, grollt und wummert |
-  | Stern | klingt wie eine Glocke (Maßstab) |
-  | Feder | zu kleiner Gang: dreht früh hoch und kreischt, oben flattert die Tonhöhe |
-  | Hammer | schwer, langsames tiefes Wummern |
-  | Zange | rattert wie loses Blech |
-  | Sense | schneidendes Pfeifen |
-  | Vierling | sirrt wie die Rotoren einer Renn-Drohne |
+  | Stiletto | hoch und sauber wie eine kleine Düse |
+  | Pollux | zwei Motoren, die gegeneinander schweben (starke Schwebung), leichtes Wummern |
+  | Nightjar | weich und breit, wummert leicht |
+  | Redeye | warm, mit viel Luftrauschen |
+  | Neptune | am tiefsten, grollt und wummert |
+  | Shuriken | klingt wie eine Glocke (Maßstab) |
+  | Mosquito | zu kleiner Gang: dreht früh hoch und kreischt, oben flattert die Tonhöhe |
+  | Hammerhead | schwer, langsames tiefes Wummern |
+  | Antares | rattert wie loses Blech |
+  | Shortcut | schneidendes Pfeifen |
+  | Dragonfly | sirrt wie die Rotoren einer Renn-Drohne |
 
   Dafür hat der Antrieb drei zusätzliche Schichten, die nur die Gleiter bekommen, die sie brauchen: **Wummern** (ein Sägezahn eine Oktave unter dem Grundton, gesättigt, damit ein Handylautsprecher ihn als grollende Impulse spielt, mit einem langsamen, tiefen Puls), **zu kleiner Gang** (die Drehzahl steigt schon bei wenig Tempo, eine verzerrte Kopie des Grundklangs wird mit der Drehzahl lauter, nahe der Höchstgeschwindigkeit flattert die Tonhöhe mit 13 Hz wie an einem Begrenzer) und **Rattern** (Rauschen, das der Puls als Rechteck ganz an- und ausschaltet). Ein hackender Puls (Rechteck oder Sägezahn) bleibt auch bei Tempo tief, ein weicher Puls wird mit dem Tempo flacher.
 - **Handy-Lautsprecher** spielen unter etwa 300 Hz kaum etwas. Die Tonhöhe ist darum vor allem über die Obertöne und das Pfeifen zu hören.
@@ -799,29 +799,45 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 - **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt.
-- **Abstand zur Spurlinie (Dezember 2026):** Die Linie hat dieselbe Farbe wie der Gleiter, darum muss sich die Form von ihr lösen. Der Schatten liegt über der Straße und unter der Lichtspur und blendet die Linie rund um den Gleiter aus. Die Linie ist 0,9 mm breit (fremde Spuren 0,45 mm) und wird auf einer verkleinerten Strecke mit dem Faktor schmaler, wie die Gleiter. Jeder Rumpf ist mindestens 1,5-mal so breit wie die eigene Linie (ein Test prüft das). Nadel und Feder haben dafür einen breiteren Rumpf und hellere Flossen bekommen. Vorher hoben sich nur 41 bis 57 % ihres Umrisses ab, jetzt 98 %. Im Logo behalten beide die schlanke Form.
+- **Abstand zur Spurlinie (Dezember 2026):** Die Linie hat dieselbe Farbe wie der Gleiter, darum muss sich die Form von ihr lösen. Der Schatten liegt über der Straße und unter der Lichtspur und blendet die Linie rund um den Gleiter aus. Die Linie ist 0,9 mm breit (fremde Spuren 0,45 mm) und wird auf einer verkleinerten Strecke mit dem Faktor schmaler, wie die Gleiter. Jeder Rumpf ist mindestens 1,5-mal so breit wie die eigene Linie (ein Test prüft das). Stiletto und Mosquito haben dafür einen breiteren Rumpf und hellere Flossen bekommen. Vorher hoben sich nur 41 bis 57 % ihres Umrisses ab, jetzt 98 %. Im Logo behalten beide die schlanke Form.
 - **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
-- **Wahl in der Lobby:** Ein Tipp auf die Karte mit dem eigenen Gleiter („Gleiter wechseln“) öffnet das Menü „Gleiter wählen“ (seit Dezember 2026, Entwurf F aus zwei Runden mit sechs Vorschlägen). Oben steht eine Kachel mit dem gewählten Gleiter: zuerst der Name groß, darunter die Rolle in der Farbe ihrer Gruppe, dann der Gleiter groß in der Spielerfarbe auf seiner Lichtspur und darunter seine Werte (8.9). Darunter stehen alle elf Gleiter als kleine Tasten, in Gruppen nach ihrer stärksten Eigenschaft: **Beschleunigung** (Feder, Vierling, Sense), **Tempo** (Nadel, Hammer, Komet), **Grip** (Zange, Sichel), **Schild** (Dreizack, Zwilling) und **Ausgewogen** (Stern). Jede Gruppe hat eine eigene Farbe (Gelb, Rot, Türkis, Violett, Weiß) als Punkt vor ihrem Namen und als Strich oben auf jeder Taste. Die Gleiter auf den Tasten sind grau, nur der gewählte hat die Spielerfarbe. So sieht die Auswahl nicht einfarbig aus. Die Gruppen sind eine feste Liste und ändern sich nicht, wenn sich Werte ändern. Das Menü passt ohne Scrollen auf Handys ab 320 × 568 und auf das iPad. Liegt ein Handy quer, stehen Kachel und Tasten nebeneinander. Antippen wählt. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste. Das Gerät merkt sich die Wahl für den nächsten Raum.
+- **Wahl in der Lobby:** Ein Tipp auf die Karte mit dem eigenen Gleiter („Gleiter wechseln“) öffnet das Menü „Gleiter wählen“ (seit Dezember 2026, Entwurf F aus zwei Runden mit sechs Vorschlägen). Oben steht eine Kachel mit dem gewählten Gleiter: zuerst der Name groß, darunter die Rolle in der Farbe ihrer Gruppe, dann der Gleiter groß in der Spielerfarbe auf seiner Lichtspur und darunter seine Werte (8.9). Darunter stehen alle elf Gleiter als kleine Tasten, in Gruppen nach ihrer stärksten Eigenschaft: **Beschleunigung** (Mosquito, Dragonfly, Shortcut), **Tempo** (Stiletto, Hammerhead, Redeye), **Grip** (Antares, Nightjar), **Schild** (Neptune, Pollux) und **Ausgewogen** (Shuriken). Jede Gruppe hat eine eigene Farbe (Gelb, Rot, Türkis, Violett, Weiß) als Punkt vor ihrem Namen und als Strich oben auf jeder Taste. Die Gleiter auf den Tasten sind grau, nur der gewählte hat die Spielerfarbe. So sieht die Auswahl nicht einfarbig aus. Die Gruppen sind eine feste Liste und ändern sich nicht, wenn sich Werte ändern. Das Menü passt ohne Scrollen auf Handys ab 320 × 568 und auf das iPad. Liegt ein Handy quer, stehen Kachel und Tasten nebeneinander. Antippen wählt. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste. Das Gerät merkt sich die Wahl für den nächsten Raum.
 
 **Die elf Formen** (Draufsicht, Nase in Fahrtrichtung):
 
 | Nr. | Name | Form | Licht |
 |---|---|---|---|
-| 1 | **Nadel** | Langer, spitzer Dorn mit zwei gepfeilten Deltaflossen hinten. | Ein Scheinwerfer an der Spitze, langer Antriebsstreifen auf dem Rücken. |
-| 2 | **Zwilling** | Zwei schlanke Rümpfe, dazwischen eine eigene Cockpit-Kapsel an zwei dünnen Stegen. | Zwei Scheinwerfer, zwei Antriebe, zwei Lichtspuren. |
-| 3 | **Sichel** | Halbmond mit den Spitzen nach hinten, Cockpit vorne. | Zwei Antriebe an den Spitzen, die zwei weit auseinanderliegende Lichtspuren ziehen. |
-| 4 | **Komet** | Runder Kopf mit großer Kuppel, spitzer Schweif mit zwei kleinen Leitwerken. | Zwei Scheinwerfer, ein Antrieb am Schweif. |
-| 5 | **Dreizack** | Drei Zinken nach vorne, breites Heck. | Drei Scheinwerfer an den Zinken, zwei Antriebe. |
-| 6 | **Stern** | Lang gestreckter, vierzackiger Stern mit dunklen Facetten. | Scheinwerfer an der Spitze, kleine Positionslichter an den Seitenspitzen. |
-| 7 | **Feder** | Die Schwester der Nadel: noch schlanker, lange Federflossen wie bei einem Dartpfeil, kleine Entenflügel vorne. | Wie die Nadel. |
-| 8 | **Hammer** | Schlanker Rumpf mit breitem Querbalken vorne. | Zwei Scheinwerfer ganz außen am Balken, ein großer Antrieb. |
-| 9 | **Zange** | Ovaler Rumpf, vorne zwei Zangen mit nach innen gebogenen Spitzen und einer breiten Lücke dazwischen. | Scheinwerfer an den Zangenspitzen. |
-| 10 | **Sense** | Asymmetrisch: schmaler Rumpf auf einer Seite, eine geschwungene Klinge auf der anderen. | Ein Scheinwerfer, zwei Antriebe (Rumpf und Klingenspitze). |
-| 11 | **Vierling** | Schmaler Mittelrumpf, an schrägen Streben vier spitze Schwebe-Gondeln. Wirkt wie eine Renn-Drohne. | Scheinwerfer an den vorderen, Antriebe an den hinteren Gondeln. |
+| 1 | **Stiletto** | Langer, spitzer Dorn mit zwei gepfeilten Deltaflossen hinten. | Ein Scheinwerfer an der Spitze, langer Antriebsstreifen auf dem Rücken. |
+| 2 | **Pollux** | Zwei schlanke Rümpfe, dazwischen eine eigene Cockpit-Kapsel an zwei dünnen Stegen. | Zwei Scheinwerfer, zwei Antriebe, zwei Lichtspuren. |
+| 3 | **Nightjar** | Halbmond mit den Spitzen nach hinten, Cockpit vorne. | Zwei Antriebe an den Spitzen, die zwei weit auseinanderliegende Lichtspuren ziehen. |
+| 4 | **Redeye** | Runder Kopf mit großer Kuppel, spitzer Schweif mit zwei kleinen Leitwerken. | Zwei Scheinwerfer, ein Antrieb am Schweif. |
+| 5 | **Neptune** | Drei Zinken nach vorne, breites Heck. | Drei Scheinwerfer an den Zinken, zwei Antriebe. |
+| 6 | **Shuriken** | Lang gestreckter, vierzackiger Stern mit dunklen Facetten. | Scheinwerfer an der Spitze, kleine Positionslichter an den Seitenspitzen. |
+| 7 | **Mosquito** | Der kleine Bruder des Stiletto: noch schlanker, lange Federflossen wie bei einem Dartpfeil, kleine Entenflügel vorne. | Wie beim Stiletto. |
+| 8 | **Hammerhead** | Schlanker Rumpf mit breitem Querbalken vorne. | Zwei Scheinwerfer ganz außen am Balken, ein großer Antrieb. |
+| 9 | **Antares** | Ovaler Rumpf, vorne zwei Zangen mit nach innen gebogenen Spitzen und einer breiten Lücke dazwischen. | Scheinwerfer an den Zangenspitzen. |
+| 10 | **Shortcut** | Asymmetrisch: schmaler Rumpf auf einer Seite, eine geschwungene Klinge auf der anderen. | Ein Scheinwerfer, zwei Antriebe (Rumpf und Klingenspitze). |
+| 11 | **Dragonfly** | Schmaler Mittelrumpf, an schrägen Streben vier spitze Schwebe-Gondeln. Wirkt wie eine Renn-Drohne. | Scheinwerfer an den vorderen, Antriebe an den hinteren Gondeln. |
 
 Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/client/src/game/vehicles.ts) festgelegt (Einheit 0,1 mm) und im Spiel gezeichnet. Der Server prüft nur die Nummer (`VEHICLE_COUNT`) und schickt jedem Gerät den Gleiter jeder Person. Im Debug-Modus lassen sich alle Formen ansehen, z. B. mit `?debug=6&gleiter=7,8,9,10,11,1`.
 
-**Wie die Auswahl entstanden ist:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite heißt jetzt Feder. Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
+**Wie die Auswahl entstanden ist** (mit den Namen von damals)**:** Die erste Skizze hatte sechs Formen. Davon gefielen nur Nadel und Zwilling, Pfeil, Rochen, Ring und Keil sind rausgeflogen. In der zweiten Runde gab es von der Nadel und vom Zwilling je zwei Varianten und acht neue Formen. Beide Nadeln sind geblieben, die zweite wurde zur Feder (heute Mosquito). Vom Zwilling blieb die Variante mit Cockpit-Kapsel und Stegen. Alle acht neuen Formen sind dabei.
+
+**Namen:** Seit dem 21. Dezember 2026 haben die Gleiter englische Namen, ausgewählt aus fünf Namensreihen. Vorher hießen sie nach ihrer Form.
+
+| Heute | Bedeutung | Früher |
+|---|---|---|
+| Stiletto | Nadeldünner Dolch | Nadel |
+| Pollux | Einer der beiden Zwillingssterne | Zwilling |
+| Nightjar | Nachtschwalbe, ein Vogel mit langen, spitzen Flügeln | Sichel |
+| Redeye | Nachtflug (red-eye flight) | Komet |
+| Neptune | Meeresgott mit dem Dreizack | Dreizack |
+| Shuriken | Wurfstern | Stern |
+| Mosquito | Stechmücke: winzig, spitz, laut | Feder |
+| Hammerhead | Hammerhai | Hammer |
+| Antares | Hauptstern im Sternbild Skorpion | Zange |
+| Shortcut | Abkürzung, mit dem Schnitt (cut) im Wort | Sense |
+| Dragonfly | Libelle, vier Flügel | Vierling |
 
 ### 8.9 Eigenschaften der Gleiter
 
@@ -831,7 +847,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 Jeder Gleiter hat vier Werte:
 
-- **Gewicht** (Stern = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: bis Gewicht 100 Grundton ≈ 188 Hz − Gewicht, darüber 88 Hz − 1,3 × (Gewicht − 100). Die Stimmen aus 8.6 liegen so (höchstens 2 Hz daneben).
+- **Gewicht** (Shuriken = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: bis Gewicht 100 Grundton ≈ 188 Hz − Gewicht, darüber 88 Hz − 1,3 × (Gewicht − 100). Die Stimmen aus 8.6 liegen so (höchstens 2 Hz daneben).
 - **Höchstgeschwindigkeit** (`maxSpeed`), 316 bis 372 mm/s. Wirkt vor allem auf langen Strecken mit vielen Geräten.
 - **Grip** (Haftgrenze `grip`), 1236 bis 1364 mm/s². Wirkt vor allem auf kleinen, engen Strecken.
 - **Body:** Schildpunkte, 1 bis 5.
@@ -847,28 +863,28 @@ Jeder Gleiter hat vier Werte:
 
 | Nr. | Name | Rolle | Gewicht | Beschleunigung (mm/s²) | Höchstgeschw. (mm/s) | Grip (mm/s²) | Body |
 |---|---|---|---|---|---|---|---|
-| 1 | Nadel | Sprinter | 82 | 1098 | 372 | 1236 | 2 |
-| 2 | Zwilling | Robuster Allrounder | 115 | 783 | 348 | 1316 | 4 |
-| 3 | Sichel | Kurvenläufer | 120 | 750 | 332 | 1348 | 4 |
-| 4 | Komet | Langstreckler | 104 | 865 | 356 | 1284 | 4 |
-| 5 | Dreizack | Panzer | 135 | 667 | 364 | 1332 | 5 |
-| 6 | Stern | Maßstab | 100 | 900 | 340 | 1300 | 3 |
-| 7 | Feder | Glaskanone | 75 | 1200 | 340 | 1252 | 1 |
-| 8 | Hammer | Brecher | 128 | 703 | 372 | 1316 | 4 |
-| 9 | Zange | Klammer | 110 | 818 | 316 | 1364 | 2 |
-| 10 | Sense | Klinge | 92 | 978 | 332 | 1316 | 1 |
-| 11 | Vierling | Drohne | 86 | 1047 | 324 | 1316 | 2 |
+| 1 | Stiletto | Sprinter | 82 | 1098 | 372 | 1236 | 2 |
+| 2 | Pollux | Robuster Allrounder | 115 | 783 | 348 | 1316 | 4 |
+| 3 | Nightjar | Kurvenläufer | 120 | 750 | 332 | 1348 | 4 |
+| 4 | Redeye | Langstreckler | 104 | 865 | 356 | 1284 | 4 |
+| 5 | Neptune | Panzer | 135 | 667 | 364 | 1332 | 5 |
+| 6 | Shuriken | Maßstab | 100 | 900 | 340 | 1300 | 3 |
+| 7 | Mosquito | Glaskanone | 75 | 1200 | 340 | 1252 | 1 |
+| 8 | Hammerhead | Brecher | 128 | 703 | 372 | 1316 | 4 |
+| 9 | Antares | Klammer | 110 | 818 | 316 | 1364 | 2 |
+| 10 | Shortcut | Klinge | 92 | 978 | 332 | 1316 | 1 |
+| 11 | Dragonfly | Drohne | 86 | 1047 | 324 | 1316 | 2 |
 
-Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
+Der Shuriken fährt genau wie heute (`DEFAULT_PARAMS`).
 
-**Nachgerechnet:** Jeder Gleiter ist mit der Simulation aus `packages/shared` 5 Runden auf 15 Strecken gefahren (2 Handys bis 4 iPads, mit Acht, Brücke und Steilkurven), mit vier Fahrertypen: Profi (am Limit, ohne Abflug), sauber (mit Abstand zur Haftgrenze), wild (etwa 2 Abflüge pro Rennen) und sehr wild (3 bis 5). Profis sind mit Nadel und Hammer am schnellsten, wilde Fahrer mit Zange und Sichel. In einer Mischung aus 65 % sauberen und 35 % wilden Fahrern liegt jeder Gleiter innerhalb von ±0,6 % vom Schnitt. Kein Gleiter ist überall vorne.
+**Nachgerechnet:** Jeder Gleiter ist mit der Simulation aus `packages/shared` 5 Runden auf 15 Strecken gefahren (2 Handys bis 4 iPads, mit Acht, Brücke und Steilkurven), mit vier Fahrertypen: Profi (am Limit, ohne Abflug), sauber (mit Abstand zur Haftgrenze), wild (etwa 2 Abflüge pro Rennen) und sehr wild (3 bis 5). Profis sind mit Stiletto und Hammerhead am schnellsten, wilde Fahrer mit Antares und Nightjar. In einer Mischung aus 65 % sauberen und 35 % wilden Fahrern liegt jeder Gleiter innerhalb von ±0,6 % vom Schnitt. Kein Gleiter ist überall vorne.
 
 **Zusammenspiel:**
 
 - **Fahrhilfe** (4.2) bleibt wie sie ist: +25 mm/s² pro Abflug, höchstens +100. Das sind bei allen Gleitern 7 bis 8 % mehr Grip. Auch ein angeschlagener Gleiter bekommt sie.
 - **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
 - **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
-- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Ist der Schalter „Eigenschaften“ aus, zeigt die Kachel statt der Werte „Eigenschaften aus: Alle Gleiter fahren gleich.“, und Rolle und Gruppennamen fehlen. Im Menü des Hosts gibt es die Zeile „Gleiter“ mit dem Schalter „Eigenschaften“ (am Anfang an). Aus heißt: Alle fahren wie der Stern, ohne Schild.
+- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Ist der Schalter „Eigenschaften“ aus, zeigt die Kachel statt der Werte „Eigenschaften aus: Alle Gleiter fahren gleich.“, und Rolle und Gruppennamen fehlen. Im Menü des Hosts gibt es die Zeile „Gleiter“ mit dem Schalter „Eigenschaften“ (am Anfang an). Aus heißt: Alle fahren wie der Shuriken, ohne Schild.
 - **Rennen:** Unten im Tacho (8.4) steht ein Schild-Symbol pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Umriss. Ein angeschlagener Gleiter zeigt die Umrisse in Bernstein, darunter „Angeschlagen · Reparatur 1/2“, und auf dem Tacho den Bereich der verlorenen Höchstgeschwindigkeit. Er raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 

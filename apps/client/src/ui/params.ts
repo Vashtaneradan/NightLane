@@ -89,7 +89,7 @@ export const GLIDER_KEYS = ['weight', 'maxSpeed', 'grip', 'shield'] as const;
 
 /** Sliders for the glider properties in the debug panel. */
 export const GLIDER_INFO: Record<(typeof GLIDER_KEYS)[number], { label: string; min: number; max: number; step: number }> = {
-  weight: { label: 'Gewicht (Stern 100)', min: 50, max: 200, step: 1 },
+  weight: { label: 'Gewicht (Shuriken 100)', min: 50, max: 200, step: 1 },
   maxSpeed: { label: 'Höchstgeschw. (mm/s)', min: 200, max: 500, step: 2 },
   grip: { label: 'Haftgrenze (mm/s²)', min: 800, max: 2000, step: 4 },
   shield: { label: 'Schild (Punkte)', min: 0, max: 6, step: 1 },

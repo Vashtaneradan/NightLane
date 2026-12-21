@@ -44,8 +44,8 @@ export const LANE_LINE_MM = { own: 0.9, other: 0.45 } as const;
 
 export const VEHICLES: readonly Vehicle[] = [
   {
-    id: 'nadel',
-    name: 'Nadel',
+    id: 'stiletto',
+    name: 'Stiletto',
     body: 'M54 0C36 -3 8 -7 -16 -8L-43 -8Q-49 -8 -49 -4.8L-49 4.8Q-49 8 -43 8L-16 8C8 7 36 3 54 0Z',
     wing: 'M-6 -7L-36 -24.5Q-38 -26 -41 -26L-47.5 -26Q-48.6 -26 -48 -24.5L-41 -7ZM-6 7L-36 24.5Q-38 26 -41 26L-47.5 26Q-48.6 26 -48 24.5L-41 7Z',
     wingShade: 0.2,
@@ -56,8 +56,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 51, y: 0 }],
   },
   {
-    id: 'zwilling',
-    name: 'Zwilling',
+    id: 'pollux',
+    name: 'Pollux',
     body: 'M52 -19C44 -24.5 28 -24.5 10 -24.5L-44 -24.5Q-49 -24.5 -49 -20.5L-49 -17.5Q-49 -13.5 -44 -13.5L10 -13.5C28 -13.5 44 -13.5 52 -19ZM52 19C44 24.5 28 24.5 10 24.5L-44 24.5Q-49 24.5 -49 20.5L-49 17.5Q-49 13.5 -44 13.5L10 13.5C28 13.5 44 13.5 52 19ZM26 0C18 -6.4 2 -7 -22 -6L-26 -4Q-28 0 -26 4L-22 6C2 7 18 6.4 26 0Z',
     wing: 'M9 -15H11.5Q12.5 -15 12.5 -14V14Q12.5 15 11.5 15H9Q8 15 8 14V-14Q8 -15 9 -15ZM-19 -15H-16.5Q-15.5 -15 -15.5 -14V14Q-15.5 15 -16.5 15H-19Q-20 15 -20 14V-14Q-20 -15 -19 -15Z',
     panel: '',
@@ -67,8 +67,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 49, y: -19 }, { x: 49, y: 19 }],
   },
   {
-    id: 'sichel',
-    name: 'Sichel',
+    id: 'nightjar',
+    name: 'Nightjar',
     body: 'M46 0C42 -16 18 -26 -50 -26.5C-30 -20 -12 -11 -3 0C-12 11 -30 20 -50 26.5C18 26 42 16 46 0Z',
     wing: '',
     panel: 'M-50 -26.5C-30 -20 -12 -11 -3 0C-12 11 -30 20 -50 26.5C-28 22.5 -6 12 5 0C-6 -12 -28 -22.5 -50 -26.5Z',
@@ -78,8 +78,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 43, y: -5 }, { x: 43, y: 5 }],
   },
   {
-    id: 'komet',
-    name: 'Komet',
+    id: 'redeye',
+    name: 'Redeye',
     body: 'M47 0C47 -12.5 37 -22.5 24 -22.5C11 -22.5 2 -17 -12 -10.5L-45 -3.6Q-50 -3 -50 0Q-50 3 -45 3.6L-12 10.5C2 17 11 22.5 24 22.5C37 22.5 47 12.5 47 0Z',
     wing: 'M-24 -7.5L-40 -15.5Q-42 -16.4 -44.5 -16L-47 -15.4Q-48 -15 -47 -14L-38 -4.6ZM-24 7.5L-40 15.5Q-42 16.4 -44.5 16L-47 15.4Q-48 15 -47 14L-38 4.6Z',
     panel: '',
@@ -89,8 +89,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 44, y: -8.5 }, { x: 44, y: 8.5 }],
   },
   {
-    id: 'dreizack',
-    name: 'Dreizack',
+    id: 'neptune',
+    name: 'Neptune',
     body: 'M52 0L32 -4.6L6 -5.2Q2 -5.2 2 -9L2 -11Q2 -15.4 6 -15.4L30 -16.5L42 -21L28 -26L0 -26L-44 -15.5Q-50 -14 -50 -9L-50 9Q-50 14 -44 15.5L0 26L28 26L42 21L30 16.5L6 15.4Q2 15.4 2 11L2 9Q2 5.2 6 5.2L32 4.6Z',
     wing: '',
     panel: 'M-30 -18.8L-44 -15.5Q-50 -14 -50 -9L-50 9Q-50 14 -44 15.5L-30 18.8Z',
@@ -100,8 +100,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 49, y: 0 }, { x: 39, y: -20.4 }, { x: 39, y: 20.4 }],
   },
   {
-    id: 'stern',
-    name: 'Stern',
+    id: 'shuriken',
+    name: 'Shuriken',
     body: 'M52 0Q8 -4.5 -6 -26Q-12 -6 -50 0Q-12 6 -6 26Q8 4.5 52 0Z',
     wing: '',
     panel: 'M52 0Q8 4.5 -6 26L-6 0ZM-50 0Q-12 -6 -6 -26L-6 0Z',
@@ -111,8 +111,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 49, y: 0 }, { x: -6, y: -24.5 }, { x: -6, y: 24.5 }],
   },
   {
-    id: 'feder',
-    name: 'Feder',
+    id: 'mosquito',
+    name: 'Mosquito',
     body: 'M56 0C38 -2.6 12 -6.4 -12 -7L-45 -6.4Q-51 -6.4 -51 -3.4L-51 3.4Q-51 6.4 -45 6.4L-12 7C12 6.4 38 2.6 56 0Z',
     wing: 'M-14 -6L-29 -22.5Q-30.5 -24 -33 -24L-50 -24Q-52 -24 -51 -22.5L-43 -6ZM-14 6L-29 22.5Q-30.5 24 -33 24L-50 24Q-52 24 -51 22.5L-43 6ZM27 -3.4L15 -14Q13.8 -15 12 -15L9 -15Q8 -15 8.4 -14L13 -5ZM27 3.4L15 14Q13.8 15 12 15L9 15Q8 15 8.4 14L13 5Z',
     wingShade: 0.2,
@@ -123,8 +123,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 53, y: 0 }],
   },
   {
-    id: 'hammer',
-    name: 'Hammer',
+    id: 'hammerhead',
+    name: 'Hammerhead',
     body: 'M48 0C48 -10 45 -19 39 -25.5L31 -25.5C29 -19 27 -13 21 -7.5L-38 -7L-46 -5.5Q-50 -4.5 -50 0Q-50 4.5 -46 5.5L-38 7L21 7.5C27 13 29 19 31 25.5L39 25.5C45 19 48 10 48 0Z',
     wing: '',
     panel: 'M31 -25.5C29 -19 27 -13 21 -7.5L21 7.5C27 13 29 19 31 25.5L34 25.5C32 19 30 13 26 7.5L26 -7.5C30 -13 32 -19 34 -25.5Z',
@@ -134,8 +134,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 40, y: -21.5 }, { x: 40, y: 21.5 }],
   },
   {
-    id: 'zange',
-    name: 'Zange',
+    id: 'antares',
+    name: 'Antares',
     body: 'M20 0C20 7.5 4.8 13.5 -14 13.5C-32.8 13.5 -48 7.5 -48 0C-48 -7.5 -32.8 -13.5 -14 -13.5C4.8 -13.5 20 -7.5 20 0ZM2 -11C10 -20 26 -21.5 40 -19C46 -17.8 49.5 -14.5 49 -10.5C48.6 -8.6 46.8 -8.4 45.5 -9.6C42 -12.6 36 -13.4 28 -12.6L12 -10ZM2 11C10 20 26 21.5 40 19C46 17.8 49.5 14.5 49 10.5C48.6 8.6 46.8 8.4 45.5 9.6C42 12.6 36 13.4 28 12.6L12 10Z',
     wing: '',
     panel: '',
@@ -145,8 +145,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 47.5, y: -11.5 }, { x: 47.5, y: 11.5 }],
   },
   {
-    id: 'sense',
-    name: 'Sense',
+    id: 'shortcut',
+    name: 'Shortcut',
     body: 'M52 13C42 8 12 7.5 -40 8Q-49 8 -49 13Q-49 19 -40 19L12 19C32 19 42 18 52 13ZM30 9C14 -7 -12 -18 -50 -21C-38 -14 -26 -3 -20 9Z',
     wing: '',
     panel: 'M-50 -21C-38 -14 -26 -3 -20 9L-12 9C-20 -3 -34 -15 -50 -21Z',
@@ -156,8 +156,8 @@ export const VEHICLES: readonly Vehicle[] = [
     lights: [{ x: 49, y: 13 }],
   },
   {
-    id: 'vierling',
-    name: 'Vierling',
+    id: 'dragonfly',
+    name: 'Dragonfly',
     body: 'M50 0C42 -4 30 -6.8 14 -7.2L-38 -6.5Q-46 -6.5 -46 0Q-46 6.5 -38 6.5L14 7.2C30 6.8 42 4 50 0ZM44 -19C34.9 -25.2 23.2 -24.5 18 -22.1Q15.4 -19 18 -15.9C23.2 -13.5 34.9 -12.8 44 -19ZM44 19C34.9 12.8 23.2 13.5 18 15.9Q15.4 19 18 22.1C23.2 24.5 34.9 25.2 44 19ZM-20 -19C-29.4 -25.7 -41.6 -24.9 -47 -22.4Q-49.8 -19 -47 -15.6C-41.6 -13.1 -29.4 -12.3 -20 -19ZM-20 19C-29.4 12.3 -41.6 13.1 -47 15.6Q-49.8 19 -47 22.4C-41.6 24.9 -29.4 25.7 -20 19Z',
     wing: 'M8 -6L17 -6L32 -15.5L22 -15.5ZM-12 -6L-3 -6L-24 -15.5L-34 -15.5ZM8 6L17 6L32 15.5L22 15.5ZM-12 6L-3 6L-24 15.5L-34 15.5Z',
     panel: '',
@@ -199,11 +199,11 @@ export interface GliderGroup {
  * are a fixed list and do not move when somebody tunes a value.
  */
 export const GLIDER_GROUPS: readonly GliderGroup[] = [
-  { label: 'Beschleunigung', color: '#ffd84d', ids: ['feder', 'vierling', 'sense'] },
-  { label: 'Tempo', color: '#ff7b72', ids: ['nadel', 'hammer', 'komet'] },
-  { label: 'Grip', color: '#4fe0e6', ids: ['zange', 'sichel'] },
-  { label: 'Schild', color: '#b69cff', ids: ['dreizack', 'zwilling'] },
-  { label: 'Ausgewogen', color: '#dfe7f7', ids: ['stern'] },
+  { label: 'Beschleunigung', color: '#ffd84d', ids: ['mosquito', 'dragonfly', 'shortcut'] },
+  { label: 'Tempo', color: '#ff7b72', ids: ['stiletto', 'hammerhead', 'redeye'] },
+  { label: 'Grip', color: '#4fe0e6', ids: ['antares', 'nightjar'] },
+  { label: 'Schild', color: '#b69cff', ids: ['neptune', 'pollux'] },
+  { label: 'Ausgewogen', color: '#dfe7f7', ids: ['shuriken'] },
 ];
 
 /** Glider number i, counted from 0. Numbers wrap around. */

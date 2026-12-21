@@ -43,7 +43,7 @@ describe('vehicles', () => {
   });
 
   it('starts with the six default gliders', () => {
-    expect(VEHICLES.slice(0, 6).map((v) => v.name)).toEqual(['Nadel', 'Zwilling', 'Sichel', 'Komet', 'Dreizack', 'Stern']);
+    expect(VEHICLES.slice(0, 6).map((v) => v.name)).toEqual(['Stiletto', 'Pollux', 'Nightjar', 'Redeye', 'Neptune', 'Shuriken']);
   });
 
   it('gives every glider the same footprint of about 10 × 5 mm', () => {
