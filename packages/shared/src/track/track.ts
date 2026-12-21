@@ -52,6 +52,20 @@ export interface TrackDef {
    * no car can hit another one there.
    */
   readonly crossing?: TrackCrossing;
+  /**
+   * Zoom of the track (KONZEPT.md, section 7.6): 1 = full size. A smaller
+   * track (for example 0.7) fits on narrow devices. All lengths of the track
+   * are in world mm. The simulation multiplies its speeds, forces and car
+   * sizes by this factor, so a race on a small track feels the same.
+   * Default 1.
+   */
+  readonly scale?: number;
+}
+
+/** Zoom of a track, 1 when it has none. */
+export function trackScale(track: TrackDef): number {
+  const s = track.scale;
+  return typeof s === 'number' && Number.isFinite(s) && s > 0 ? s : 1;
 }
 
 export interface TrackCrossing {
