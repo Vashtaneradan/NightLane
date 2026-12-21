@@ -64,6 +64,15 @@ describe('choice of tracks (KONZEPT.md, section 7.7)', () => {
     expect(trackChoices('free', SQUARE, 4, { cross: false, bridge: true }).every((t) => !t.crossing || t.crossing.bridge)).toBe(true);
   });
 
+  it('has a crossing and a bridge when both are switched on', () => {
+    for (const [, tiles] of LAYOUTS) {
+      const eights = trackChoices('free', tiles, tiles.length, BOTH).filter((t) => t.crossing);
+      if (eights.length === 0) continue;
+      expect(eights.some((t) => t.crossing!.bridge)).toBe(true);
+      expect(eights.some((t) => !t.crossing!.bridge)).toBe(true);
+    }
+  });
+
   it('has tracks at a large zoom that are no ovals on four phones as a square', () => {
     const large = trackChoices('free', SQUARE, 4, BOTH).filter((t) => trackScale(t) >= 0.7 && !isOval(t));
     expect(large.length).toBeGreaterThanOrEqual(3);

@@ -618,7 +618,7 @@ Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets daz
 
 ### 7.7 Freie Kurse und Auswahl (seit Dezember 2026)
 
-Die Runden aus 7.6 haben nur rechte Winkel und brauchen zwischen zwei Rasterlinien eine ganze Kehre. Auf schmalen Anordnungen blieben deshalb fast nur Ovale übrig: Bei vier Handys im Quadrat waren alle sechs Vorschläge Ovale. Zwei Bausteine lösen das.
+Die Runden aus 7.6 haben nur rechte Winkel und brauchen zwischen zwei Rasterlinien eine ganze Kehre. Auf schmalen Anordnungen blieben deshalb fast nur Ovale übrig: Bei vier Handys im Quadrat waren alle Vorschläge Ovale. Zwei Bausteine lösen das.
 
 **Freie Kurse** (`circuitTracks` in `circuitTrack.ts`): Strecken mit Geraden in jeder Richtung und Kurven mit jedem Winkel. So passen Dellen, Schikanen, Diagonalen und Achten schon bei größerem Faktor.
 
@@ -627,7 +627,7 @@ Die Runden aus 7.6 haben nur rechte Winkel und brauchen zwischen zwei Rasterlini
 3. **Gleich lange Spuren:** Eine Runde behält immer zwei Geraden in genau entgegengesetzter Richtung mit 180° Drehung dazwischen, dort liegen die beiden Spurkreuzungen (4.4). Eine Acht hat die Gesamtdrehung 0°.
 4. **Prüfen:** dieselbe Prüfung wie in 7.6 (Straße auf den Bildschirmen, Abstand, mindestens 40 mm pro Gerät, Start auf einem Gerät). Das X einer Acht liegt ganz auf einem Gerät, Kreuzungswinkel mindestens etwa 57°.
 
-**Auswahl verschiedener Strecken** (`pickVaried` in `variety.ts`): Die Umrisse und Serpentinen (7.1, 7.2), die Runden (7.6) und die freien Kurse kommen in einen Topf. Die Form einer Strecke ist ihre Richtung entlang der Runde. Größe, Lage, Drehung und Startpunkt zählen nicht, zwei verschieden große Ovale haben also fast dieselbe Form. Zuerst kommt eine Acht (wenn eingeschaltet und möglich), bei der Linie die erste feste Form. Danach kommt immer die Strecke mit der besten Mischung aus Wert (Länge mal Faktor², mehr für viele Kurven) und Unterschied zu allen Strecken davor. Sieht jede übrige Strecke fast aus wie eine aus der Liste, ist die Liste zu Ende. Es gibt höchstens 12 Strecken, davon höchstens vier Achten, abwechselnd als Kreuzung und als Brücke. Der Host blättert in der Lobby durch die Liste.
+**Auswahl verschiedener Strecken** (`pickVaried` in `variety.ts`): Die Umrisse und Serpentinen (7.1, 7.2), die Runden (7.6) und die freien Kurse kommen in einen Topf. Die Form einer Strecke ist ihre Richtung entlang der Runde. Größe, Lage, Drehung und Startpunkt zählen nicht, zwei verschieden große Ovale haben also fast dieselbe Form. Zuerst kommt eine Acht (wenn eingeschaltet und möglich), bei der Linie die erste feste Form. Danach kommt immer die Strecke mit der besten Mischung aus Wert (Länge mal Faktor², mehr für viele Kurven) und Unterschied zu allen Strecken davor. Sieht jede übrige Strecke fast aus wie eine aus der Liste, ist die Liste zu Ende. Es gibt höchstens 12 Strecken, davon höchstens vier Achten, abwechselnd als Kreuzung und als Brücke. Gibt es nur eine Acht, steht sie am Ende noch einmal in der anderen Art. Der Host blättert in der Lobby durch die Liste.
 
 Stand: Zwei bis sechs Handys im Rechteck geben meist 12 Strecken, höchstens zwei davon sind Ovale. Sehr schmale Formen (L oder T aus Handys) geben 3 bis 7, weil auf jedem Arm nur Platz für hin und zurück ist.
 

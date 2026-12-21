@@ -141,11 +141,16 @@ export function pickVaried(tracks: readonly TrackDef[], first: TrackDef | undefi
       }
     }
   }
-  // With only one figure eight, its other kind is the last track.
-  if (bridges + crosses === 1 && out.length < most) {
+  // With only one figure eight, its other kind is the last track. In a full
+  // list it takes the place of the last loop. So both kinds are in the list
+  // when the host switches both on.
+  if (bridges + crosses === 1) {
     const eight = out.find((t) => t.crossing);
     const other = eight && twin(eight, tracks);
-    if (other) out.push(other);
+    if (other) {
+      if (out.length >= most) out.splice(out[out.length - 1] === eight ? out.length - 2 : out.length - 1, 1);
+      out.push(other);
+    }
   }
   return out;
 }
