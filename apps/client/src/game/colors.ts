@@ -9,6 +9,20 @@ export function playerColor(i: number): string {
   return PLAYER_COLORS[i % PLAYER_COLORS.length] as string;
 }
 
+/** Player color with transparency, for a glow or a light background. */
+export function playerColorAlpha(i: number, alpha: number): string {
+  const n = Number.parseInt(playerColor(i).slice(1), 16);
+  return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
+}
+
+/** Player color mixed into a background color ('#rrggbb'), without transparency. */
+export function playerColorOn(i: number, amount: number, background: string): string {
+  const n = Number.parseInt(playerColor(i).slice(1), 16);
+  const b = Number.parseInt(background.slice(1), 16);
+  const mix = [16, 8, 0].map((shift) => Math.round(((n >> shift) & 255) * amount + ((b >> shift) & 255) * (1 - amount)));
+  return `rgb(${mix.join(', ')})`;
+}
+
 /** Names of the player colors, for the race view ("Du bist Blau"). */
 export const PLAYER_COLOR_NAMES = ['Blau', 'Orange', 'Grün', 'Gelb', 'Rot', 'Rosa'] as const;
 
