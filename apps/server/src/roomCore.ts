@@ -26,6 +26,7 @@ import {
   levelResult,
   layoutFor,
   MAX_LINKS,
+  lobbyTracks,
   planTrack,
   TAP_WINDOW_MS,
   MAX_DEVICES,
@@ -50,6 +51,7 @@ import {
   type ServerMessage,
   type Template,
   type TileRect,
+  type TrackDef,
   type TrackElements,
   DEFAULT_ELEMENTS,
   type TrackPlan,
@@ -87,7 +89,7 @@ export interface RoomData {
   players: Player[];
   joinCounter: number;
   raceCounter: number;
-  /** Track that the host chose, as index in the tracks that fit (planTrack). */
+  /** Track that the host chose, as index in the tracks that fit (lobbyTracks). */
   trackVariant?: number;
   /** Track elements that the host switched on. Default: all. */
   elements?: TrackElements;
@@ -255,7 +257,7 @@ export class RoomCore {
             const value = msg.elements[key];
             if (typeof value === 'boolean') next[key] = value;
           }
-          this.data.elements = next;
+          this.switchElements(next);
         }
         this.changed();
         break;
@@ -501,6 +503,25 @@ export class RoomCore {
     const out = { ...DEFAULT_ELEMENTS };
     for (const key of Object.keys(out) as (keyof TrackElements)[]) if (typeof saved[key] === 'boolean') out[key] = saved[key];
     return out;
+  }
+
+  /**
+   * Switch the track elements. They change the list of tracks and its order
+   * (KONZEPT.md, section 7.8), but the lobby still shows the same track. When
+   * the host switches a figure eight on, it shows the first track with it.
+   */
+  private switchElements(next: TrackElements): void {
+    const lineup = this.lineup();
+    const shown = this.plan(lineup);
+    const before = this.elements();
+    this.data.elements = next;
+    if (!shown.ok) return;
+    const { free, tiles } = this.arrangement(lineup);
+    const tracks = lobbyTracks(free ? 'free' : 'line', tiles, lineup.length, next);
+    const isNew = (t: TrackDef): boolean => t.crossing !== undefined && (t.crossing.bridge ? next.bridge && !before.bridge : next.cross && !before.cross);
+    let index = tracks.findIndex(isNew);
+    if (index < 0) index = tracks.findIndex((t) => sameTrack(t, shown.track));
+    this.data.trackVariant = index < 0 ? Math.min(shown.variant, Math.max(0, tracks.length - 1)) : index;
   }
 
   private layout(lineup: Player[]): TileRect[] {
@@ -778,6 +799,15 @@ export class RoomCore {
   private broadcast(msg: ServerMessage): void {
     for (const c of this.conns) if (c.playerId) c.send(msg);
   }
+}
+
+/** Two tracks with the same shape. A crossing and a bridge are not the same. The track elements on the curves do not count. */
+function sameTrack(a: TrackDef, b: TrackDef): boolean {
+  return (
+    a.crossing?.bridge === b.crossing?.bridge &&
+    a.segments.length === b.segments.length &&
+    a.segments.every((s, i) => s.length === b.segments[i]?.length && s.curvature === b.segments[i]?.curvature)
+  );
 }
 
 function cleanName(name: unknown): string {

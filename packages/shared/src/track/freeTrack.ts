@@ -18,6 +18,7 @@ import {
   type TrackPlan,
 } from './lineTrack.ts';
 import { DEFAULT_ELEMENTS, withElements, type TrackElements } from './elements.ts';
+import { trackDifficulty, type Difficulty } from './difficulty.ts';
 import { circuitTracks } from './circuitTrack.ts';
 import { layoutKey } from './course.ts';
 import { loopSearch, loopTrackProblem } from './loopTrack.ts';
@@ -188,9 +189,26 @@ export function freeTrack(tiles: readonly TileRect[], laneCount: number, variant
   return { ok: true, track: all[v] as TrackDef, variant: v, variants: all.length };
 }
 
+/** Order of the tracks in the lobby. */
+const DIFFICULTY_ORDER: Readonly<Record<Difficulty, number>> = { easy: 0, medium: 1, hard: 2 };
+
+/**
+ * The tracks that the host goes through in the lobby: all tracks of
+ * trackChoices with the switched-on track elements, first the easy ones, then
+ * the medium ones, then the hard ones (KONZEPT.md, section 7.8). Tracks with
+ * the same difficulty keep the order of trackChoices.
+ */
+export function lobbyTracks(template: Template, tiles: readonly TileRect[], laneCount: number, elements: TrackElements = DEFAULT_ELEMENTS): TrackDef[] {
+  return trackChoices(template, tiles, laneCount, { cross: elements.cross, bridge: elements.bridge })
+    .map((t) => withElements(t, elements))
+    .map((track) => ({ track, order: DIFFICULTY_ORDER[trackDifficulty(track)] }))
+    .sort((a, b) => a.order - b.order)
+    .map((c) => c.track);
+}
+
 /**
  * Track for a template: the variant counts modulo the number of tracks that
- * fit (trackChoices). The switched-on track elements are on it.
+ * fit (lobbyTracks). The switched-on track elements are on it.
  */
 export function planTrack(
   template: Template,
@@ -199,9 +217,11 @@ export function planTrack(
   variant = 0,
   elements: TrackElements = DEFAULT_ELEMENTS,
 ): TrackPlan {
-  const eights = { cross: elements.cross, bridge: elements.bridge };
-  const plan = chooseTrack(template, tiles, laneCount, variant, eights);
-  return plan.ok ? { ...plan, track: withElements(plan.track, elements) } : plan;
+  const all = lobbyTracks(template, tiles, laneCount, elements);
+  // Without a track, chooseTrack has the reason.
+  if (all.length === 0) return chooseTrack(template, tiles, laneCount, 0, { cross: elements.cross, bridge: elements.bridge });
+  const v = ((variant % all.length) + all.length) % all.length;
+  return { ok: true, track: all[v] as TrackDef, variant: v, variants: all.length };
 }
 
 /** Largest number of boxes that get serpentines. */
