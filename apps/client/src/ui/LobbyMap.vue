@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { boundsOf, TrackGeometry, type LobbyPlan, type PlayerInfo } from '@nightlane/shared';
+import { boundsOf, trackDifficulty, TrackGeometry, type Difficulty, type LobbyPlan, type PlayerInfo } from '@nightlane/shared';
 import { playerColor } from '../game/colors.ts';
 import { labelSpot } from '../game/lobbyMap.ts';
 import GliderIcon from './GliderIcon.vue';
@@ -8,7 +8,8 @@ import GliderIcon from './GliderIcon.vue';
 /**
  * Map of the lobby (KONZEPT.md, section 8.5): the devices as they lie on the
  * table, seen from the host, with the track and with the glider and the name of
- * each player next to the road.
+ * each player next to the road. The difficulty of the track is on the lower
+ * frame of the map.
  */
 const props = defineProps<{
   plan: LobbyPlan;
@@ -76,11 +77,16 @@ const track = computed(() => {
   return { line, road: path(line), width: def.width, start: s0 ? { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI } : null, banked, over };
 });
 
+const DIFFICULTY_NAMES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const difficulty = computed(() => (props.plan.track ? trackDifficulty(props.plan.track) : null));
+
 /** Size of a label with the glider, and of a label with only the name, in px. */
 const GLIDER_LABEL = { w: 48, h: 44 };
 const NAME_HEIGHT = 22;
 /** Space for the labels above a line of narrow devices, in px. */
 const ABOVE = 46;
+/** Space for the lower half of the difficulty label, below the devices, in px. */
+const BELOW = 10;
 
 /** One line of devices: none lies above another one. */
 const oneLine = computed(() => {
@@ -94,10 +100,11 @@ const oneLine = computed(() => {
  * devices only have the name.
  */
 const view = computed(() => {
-  const { w, h } = area.value;
+  const w = area.value.w;
+  const h = area.value.h - BELOW;
   const b = box.value;
   // Too low for a map, for example a phone across in the connect mode.
-  if (w <= 0 || h < 60 || props.plan.tiles.length === 0) return null;
+  if (w <= 0 || h < 50 || props.plan.tiles.length === 0) return null;
   const small = (scale: number): boolean => props.plan.tiles.some((t) => t.w * scale < 62 || t.h * scale < 62);
   let scale = Math.min(w / b.w, h / b.h);
   let labels: 'inside' | 'above' | 'name' = 'inside';
@@ -105,12 +112,15 @@ const view = computed(() => {
     labels = oneLine.value && h > 2 * ABOVE ? 'above' : 'name';
     if (labels === 'above') scale = Math.min(w / b.w, (h - ABOVE) / b.h);
   }
+  // The difficulty is at the lower right corner of the lowest device, the right one of two.
+  const corner = props.plan.tiles.reduce((a, t) => (t.y < a.y - 1 || (t.y < a.y + 1 && t.x > a.x) ? t : a));
   const road = (track.value?.line ?? []).map((p) => ({ x: (p.x - b.x) * scale, y: (-p.y - b.y) * scale }));
   return {
     scale,
     labels,
     width: b.w * scale,
     height: b.h * scale,
+    corner: { x: (corner.x + corner.w - b.x) * scale, y: (-corner.y - b.y) * scale },
     names: tiles.value.map((t) => {
       const px = { x: (t.x - b.x) * scale, y: (-(t.y + t.h) - b.y) * scale, w: t.w * scale, h: t.h * scale };
       const base = { tile: t.tile, player: t.player, color: t.color, loose: t.loose, max: labels === 'name' ? px.w : px.w - 4 };
@@ -172,6 +182,7 @@ const view = computed(() => {
         <GliderIcon v-if="n.player && view.labels !== 'name'" :vehicle="n.player.vehicle" :color="n.color" />
         <span>{{ n.player?.name ?? '' }}</span>
       </div>
+      <div v-if="difficulty" class="difficulty" :class="difficulty" title="Schwierigkeit der Strecke" :style="{ left: `${view.corner.x}px`, top: `${view.corner.y}px` }">{{ DIFFICULTY_NAMES[difficulty] }}</div>
     </div>
   </div>
 </template>
@@ -189,10 +200,12 @@ const view = computed(() => {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
+  /* The label below the devices counts for the height. */
+  margin-top: -5px;
 }
 .fit.above {
-  /* The labels above the devices count for the height. */
-  margin-top: 23px;
+  /* The labels above the devices count too. */
+  margin-top: 18px;
 }
 svg {
   display: block;
@@ -289,5 +302,27 @@ path,
 .fit.name .who {
   padding: 3px 4px;
   font-size: 12px;
+}
+.difficulty {
+  /* In the middle of the frame line, next to the round corner. */
+  position: absolute;
+  transform: translate(calc(-100% - 8px), -50%);
+  padding: 2px 8px;
+  border: 1.5px solid currentColor;
+  border-radius: 999px;
+  background: #0a1020;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  pointer-events: none;
+}
+.difficulty.easy {
+  color: #5fe08a;
+}
+.difficulty.medium {
+  color: #ffc53d;
+}
+.difficulty.hard {
+  color: #ff7a6e;
 }
 </style>

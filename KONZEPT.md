@@ -633,6 +633,17 @@ Stand: Zwei bis sechs Handys im Rechteck geben meist 12 Strecken, höchstens zwe
 
 **Rechenzeit:** etwa 200 bis 300 ms für eine neue Anordnung (Node). Der Aufwand der Suche ist begrenzt, gezählt in Rechenschritten und nicht in Zeit. Alles ist deterministisch (der Startwert kommt aus der Anordnung). `trackChoices` merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
 
+### 7.8 Schwierigkeit: Easy, Medium, Hard (seit Dezember 2026)
+
+Jede Strecke bekommt eine Stufe, die auf der Karte der Lobby steht (8.5). `difficultyScore` in `difficulty.ts` rechnet sie aus der Strecke aus:
+
+- **Tempo wegnehmen:** Für jede Kurve die höchste Geschwindigkeit, mit der man ganz durchkommt (Radius, Winkel, Steilkurve), und die Geschwindigkeit, mit der man bei Vollgas ankommt. Was dazwischen liegt, muss man wegnehmen. Das zählt am meisten.
+- **Kurven:** die Summe aller Kurvenwinkel einer Runde.
+- **Richtungswechsel:** jeder Wechsel zwischen links und rechts mit weniger als 50 mm Gerade dazwischen, zum Beispiel in einer Schikane.
+- **Kreuzung:** eine Acht mit Kreuzung zählt mehr als dieselbe mit Brücke, weil man dort zusammenstoßen kann. Die zwei Spurkreuzungen (4.4) hat jede Runde, sie zählen nicht.
+
+Der Faktor einer verkleinerten Strecke ändert nichts, sie fährt sich ja gleich (7.6). Die Gewichte kommen aus Testfahrten in der Simulation über 134 verschiedene Strecken aus 15 Anordnungen: Ein Fahrer, der die Strecke kennt, aber das Gas etwas zu früh oder zu spät loslässt (Fehler um 50 und 100 ms), fährt 60 Runden. Der Wert entspricht etwa seinen Abflügen pro Runde (Korrelation 0,87). Unter 0,45 ist eine Strecke „Easy“, ab 0,75 „Hard“. Die Grenzen sind fest, eine Anordnung mit wenig Platz kann also auch nur leichte Strecken haben. Die Grenzen sind noch nicht mit echten Rennen abgestimmt.
+
 ---
 
 ## 8. Optik und Sound
@@ -727,7 +738,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 ```
 
 - **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
-- **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
+- **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Unten rechts auf dem Rahmen des untersten Geräts steht, wie schwer die Strecke ist: „Easy“ (grün), „Medium“ (gelb) oder „Hard“ (rot), siehe 7.8. Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
 - **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host mit den Pfeilen links und rechts der Karte durch die Strecken, die passen, vor und zurück. Punkte darunter zeigen, die wievielte es ist. Passt nur eine Strecke, gibt es keine Pfeile.
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
@@ -956,7 +967,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
-| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
+| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 12 deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
@@ -966,6 +977,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
 - Generator für freie Formen und freie Kurse auf echten Geräten testen (7.6, 7.7): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
 - Pause bei Verbindungsabbruch (`pause` / `resume`).
+- Grenzen von Easy, Medium und Hard mit echten Rennen abstimmen (7.8).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
