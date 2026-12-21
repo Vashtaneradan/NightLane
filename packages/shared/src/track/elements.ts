@@ -1,5 +1,5 @@
 import { length } from './lineTrack.ts';
-import type { GripZone, Segment, TrackDef } from './track.ts';
+import { trackScale, type GripZone, type Segment, type TrackDef } from './track.ts';
 
 /**
  * Track elements that the host can switch on and off in the lobby
@@ -22,7 +22,7 @@ export const ELEMENT_NAMES: Readonly<Record<keyof TrackElements, string>> = {
   bridge: 'Brücke',
 };
 
-/** A track longer than this gets two banked curves, in mm. */
+/** A track longer than this gets two banked curves, in mm at zoom 1. */
 const TWO_BANKED_MM = 1200;
 
 /** A curve: consecutive arcs that turn the same way. */
@@ -35,11 +35,14 @@ interface Curve {
   runUp: number;
 }
 
-/** Arcs that turn the same way with a shorter straight between them are one curve (for example a U-turn), in mm. */
+/**
+ * Arcs that turn the same way with a shorter straight between them are one
+ * curve (for example a U-turn), in mm at zoom 1.
+ */
 const CURVE_GAP_MM = 40;
 
 /** Curves of a track, in the order of the track. */
-function curves(segments: readonly Segment[]): Curve[] {
+function curves(segments: readonly Segment[], gap: number): Curve[] {
   const out: Curve[] = [];
   let runUp = 0;
   for (let i = 0; i < segments.length; i++) {
@@ -49,7 +52,7 @@ function curves(segments: readonly Segment[]): Curve[] {
       continue;
     }
     const prev = out[out.length - 1];
-    const sameCurve = prev && runUp < CURVE_GAP_MM && (segments[prev.last] as Segment).curvature * seg.curvature > 0;
+    const sameCurve = prev && runUp < gap && (segments[prev.last] as Segment).curvature * seg.curvature > 0;
     const turn = Math.abs(seg.length * seg.curvature);
     if (sameCurve) {
       prev.last = i;
@@ -76,11 +79,12 @@ function curves(segments: readonly Segment[]): Curve[] {
  */
 export function withElements(track: TrackDef, elements: TrackElements): TrackDef {
   if (!elements.banked) return track;
-  const all = curves(track.segments);
+  const zoom = trackScale(track);
+  const all = curves(track.segments, CURVE_GAP_MM * zoom);
   if (all.length === 0) return track;
   const grip: GripZone[] = [];
   const byTurn = [...all].sort((a, b) => b.turn - a.turn || b.runUp - a.runUp || a.first - b.first);
-  const count = length(track) > TWO_BANKED_MM && all.length > 3 ? 2 : 1;
+  const count = length(track) > TWO_BANKED_MM * zoom && all.length > 3 ? 2 : 1;
   for (const c of byTurn.slice(0, count)) {
     for (let i = c.first; i <= c.last; i++) if ((track.segments[i] as Segment).curvature !== 0) grip.push({ seg: i, kind: 'banked' });
   }

@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit eigenen Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen)
+> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit eigenen Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen, Lautstärke der Geräte per Mikrofon angleichen)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -600,6 +600,24 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | eingebaut |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | offen |
 
+### 7.6 Freie Formen und Verkleinern (seit Dezember 2026)
+
+Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets dazwischen. Der Generator `loopTracks` (`packages/shared/src/track/loopTrack.ts`) baut dafür Strecken ohne festes Muster:
+
+1. **Fläche:** Auf jedem Bildschirm ein Band mit Abstand zum Rand (halbe Straßenbreite plus 6 mm), dazu über jeder gemeinsamen Kante ein Steg über die Gehäuseränder. Eine Kante trägt zwei Straßen (hin und zurück), wenn sie mindestens eine Kehre (zweimal der kleinste Radius) lang ist, sonst eine. Jede Gruppe von Geräten braucht zwei Straßen über ihre Kanten. Sonst gibt es keine Strecke, und die Lobby nennt die Geräte.
+2. **Raster:** Linien an den Kanten der Bänder und Stege und dazwischen, mindestens eine Kehre auseinander. Jede Kante zwischen zwei Geräten bekommt zuerst ihre Linien.
+3. **Suche:** Eine zufällige lokale Suche (Schwellenwert-Verfahren) wählt Zellen des Rasters. Der Rand der gewählten Zellen ist immer eine einfache geschlossene Runde. Die Bewertung zählt die Länge in der Fläche und zieht Stücke außerhalb, Geräte ohne Strecke und Ecken ab.
+4. **Runden:** Jede Ecke wird ein Viertelkreis mit dem größten Radius, der passt (bis 40 mm), mindestens mit dem kleinsten Radius.
+5. **Prüfen:** Die ganze Straße liegt auf den Bildschirmen oder über den Gehäuserändern an gemeinsamen Kanten. Zwei Teile der Straße halten Abstand (Straßenbreite plus 6 mm). Jedes Gerät hat mindestens 40 mm Strecke.
+6. **Start und Spurtausch:** Start auf einer Geraden ganz auf einem Gerät, zwei Spurkreuzungen mit 180° dazwischen, damit alle Spuren gleich lang sind.
+7. **Acht:** Hat die Runde eine Taille (zwei gegenüberliegende Kanten ohne etwas dazwischen), wird ein Teil gespiegelt. Die zwei Diagonalen (45° oder 60°) kreuzen sich auf einem Gerät, als Kreuzung oder als Brücke.
+
+**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner. Die Lobby zeigt den Faktor neben der Länge.
+
+**Auswahl:** Bei freier Anordnung stehen die Umrisse aus 7.1 (`freeTracks`) und die Runden des Generators in einer Liste: Achten zuerst, dann nach Wert (Länge mal Faktor²). Bei der Linie kommen zuerst die festen Formen, dann die Runden. Damit geht auch eine Linie mit einem quer liegenden Handy. „Andere Strecke“ blättert durch bis zu 16 Strecken.
+
+**Rechenzeit:** 10 bis 300 ms für eine Anordnung (Node). Der Generator ist deterministisch (der Startwert kommt aus der Anordnung) und merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
+
 ---
 
 ## 8. Optik und Sound
@@ -661,7 +679,7 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 - **Eigene Farbe** (seit M1-Test): Ein dünner leuchtender Rahmen in Spielerfarbe am Bildschirmrand, über dem Tacho ein Farbpunkt mit dem eigenen Namen. Im Countdown leuchtet der Rahmen stärker und pulsiert, unter der Zahl steht „Du bist Blau“ (bzw. Orange, Grün, Gelb, Rot, Rosa). Die Zahl steht über oder unter dem HUD, wo mehr Platz ist. Die eigene Spur leuchtet in der Spielerfarbe.
 - **Im Ziel** steht im HUD statt der Runde, nie mitten auf dem Bildschirm, damit die Strecke für die anderen frei bleibt. Die letzte Rundenzeit bleibt stehen.
 
-**Dynamische Lage:** Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist. Die Strecke zählt bis zum Rand des Gehwegs (halbe Straßenbreite plus 3 mm), dazu 4 px Abstand, 10 px zum Bildschirmrand und die Safe Area (Notch, Home-Leiste). Es gibt drei Formen, in dieser Reihenfolge:
+**Dynamische Lage:** Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist. Die Strecke zählt bis zum Rand des Gehwegs (halbe Straßenbreite plus 3 mm, auf einer verkleinerten Strecke weniger), dazu 4 px Abstand, 10 px zum Bildschirmrand und die Safe Area (Notch, Home-Leiste). Es gibt drei Formen, in dieser Reihenfolge:
 
 1. **Breit** (276 × 182 px): Tacho links, Platz, Runde und Zeit rechts daneben.
 2. **Schmal** (146 × 228 px): Tacho oben, darunter Platz und Zeit, dann die Runde. Passt zum Beispiel in die Innenfläche einer Kurve.
@@ -669,7 +687,7 @@ Möglichst wenig, damit die Strecke im Mittelpunkt bleibt. Jedes Handy zeigt nur
 
 Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten oben links liegt. Berührt die Fläche den oberen Rand oder einen seitlichen Rand, bleibt das HUD an diesem Rand, sonst steht es in der Mitte der Fläche. Das Spiel rechnet die Lage neu, wenn sich Größe oder Drehung des Bildschirms ändern, nicht in jedem Bild. Im Code: `placeHud` in [`apps/client/src/game/hud.ts`](apps/client/src/game/hud.ts), ein Raster aus 6-px-Zellen mit Summentabelle.
 
-**km/h:** Die Gleiter sind im Maßstab **1:450** gebaut. Ein Gleiter von etwa 10 mm ist dann ein Fahrzeug von etwa 4,5 m, eine Spur von 6 bis 10 mm ist 2,7 bis 4,5 m breit. km/h = mm/s × 450 × 3,6 / 1000 = **mm/s × 1,62**. Der Stern (340 mm/s) fährt so höchstens 551 km/h, die Gleiter liegen zwischen 512 km/h (Zange) und 603 km/h (Nadel, Hammer). Angeschlagen sind es 10 % weniger. Die Zahl ist Show für die Nachtstadt, die Simulation rechnet weiter in mm/s.
+**km/h:** Die Gleiter sind im Maßstab **1:450** gebaut. Ein Gleiter von etwa 10 mm ist dann ein Fahrzeug von etwa 4,5 m, eine Spur von 6 bis 10 mm ist 2,7 bis 4,5 m breit. km/h = mm/s × 450 × 3,6 / 1000 = **mm/s × 1,62**. Der Stern (340 mm/s) fährt so höchstens 551 km/h, die Gleiter liegen zwischen 512 km/h (Zange) und 603 km/h (Nadel, Hammer). Angeschlagen sind es 10 % weniger. Auf einer verkleinerten Strecke (7.6) sind Gleiter und Tempo um denselben Faktor kleiner, die km/h bleiben gleich: km/h = mm/s ÷ Zoom × 1,62. Die Zahl ist Show für die Nachtstadt, die Simulation rechnet weiter in mm/s.
 
 ### 8.5 Menüs und Lobby (Vue)
 
@@ -723,6 +741,7 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 - **Runde:** zwei Glockentöne, bei neuer Bestzeit vier, vor der letzten Runde ein eigener Ton.
 - **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Ein Gleiter im Ziel blendet seinen Antrieb in 1,5 s weich aus, damit man nur noch die Gleiter hört, die fahren. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord.
 - **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
+- **Lautstärke angleichen:** Taste in der Lobby, ein Gerät misst mit dem Mikrofon, jedes Gerät zeigt „lauter“ oder „leiser“ (8.10).
 - **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby neben „Verlassen“ (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
 - **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter (auch Wummern, zu kleiner Gang, Rattern und die Form des Pulses) und „Werte kopieren“. Unter „Gleiter vergleichen“ spielt jede Taste den Antrieb eines Gleiters, kurz im Stand, mit Vollgas und beim Loslassen, „Alle nacheinander“ spielt alle elf. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Im Countdown heulen die Bots auf. Mit Fahrer „Ich“ heult der eigene Gleiter auf, solange man GAS hält. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
 - **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
@@ -816,6 +835,35 @@ Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
 - **Rennen:** Unten im Tacho (8.4) steht ein Schild-Symbol pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Umriss. Ein angeschlagener Gleiter zeigt die Umrisse in Bernstein, darunter „Angeschlagen · Reparatur 1/2“, und auf dem Tacho den Bereich der verlorenen Höchstgeschwindigkeit. Er raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 
+### 8.10 Lautstärke angleichen
+
+**Stand: erste Version, eingebaut (Dezember 2026).** Jedes Gerät spielt die Gleiter, die gerade auf seinem Bildschirm fahren (8.6). Ist ein Handy viel lauter als das daneben, springt der Ton von Gerät zu Gerät. Darum gibt es in der Lobby die Taste **„Lautstärke angleichen“** (Symbol mit drei Balken und einer gestrichelten Linie, neben dem Lautsprecher-Symbol). Eine Web-App kann die Lautstärke des Geräts nicht lesen und nicht stellen. Darum misst ein Gerät mit dem Mikrofon, und jedes Gerät zeigt an, ob es lauter oder leiser gestellt werden muss.
+
+**Ablauf:**
+
+1. Alle Geräte liegen an ihrem Platz. Eine Person nimmt ein Gerät in die Hand, öffnet „Lautstärke angleichen“, hält es etwa 40 cm über die Mitte der Geräte (Bildschirm nach oben) und tippt auf „Messen“. Das Gerät fragt nach dem Mikrofon.
+2. Der Server plant die Töne: erst 2 s Ruhe (das Mikrofon misst das Rauschen im Raum), dann spielt jedes andere Gerät in der Reihenfolge der Linie 1 s lang den Testton, alle 1,5 s ein Gerät. Die Zeiten sind Serverzeit, jedes Gerät rechnet sie mit dem Uhrenabgleich (3.2) in seine Zeit um. Auf allen Geräten geht die Ansicht auf: wer misst, wer gerade spielt, „Bitte leise sein“.
+3. Das messende Gerät rechnet den Pegel jedes Tons aus und schickt ihn an den Server. Der Server rechnet das Ziel aus und schickt jedem Gerät, was es tun soll.
+4. Jedes Gerät zeigt groß „Lauter stellen“ oder „Leiser stellen“ mit „etwa N× die Taste drücken“ (3 dB pro Druck, nur ein Richtwert), „Passt“ (höchstens 2 dB vom Ziel) oder „Nicht gehört“ (Ton aus, Lautstärke auf null, Stummschalter am iPhone). Darunter eine Liste aller Geräte mit einem Balken: in der Mitte das Ziel, links zu leise, rechts zu laut, grün der Bereich „passt“.
+5. Nach dem Einstellen: „Neu messen“.
+
+**Das messende Gerät selbst:** Ein Gerät kann seinen eigenen Lautsprecher nicht sinnvoll messen. Nach der ersten Messung steht es darum auf „hat gemessen“. Legt man es hin und tippt auf einem anderen Gerät auf **„Mit diesem Gerät ergänzen“**, misst dieses Gerät alle anderen, auch das erste. Die Geräte, die beide Messungen gehört haben, ergeben den Unterschied der zwei Mikrofone (Median der Unterschiede, so stört ein einzelner Ausreißer nicht). Damit kommt das erste Gerät auf dieselbe Skala. Bei **zwei Geräten** gibt es kein Gerät, das beide gehört haben: Dann gelten beide Mikrofone als gleich, und die Ansicht sagt, dass das ungenauer ist. Zwei Handys desselben Modells passen gut, verschiedene Modelle können einige dB auseinanderliegen. „Neu messen“ beginnt eine neue Runde, „Ergänzen“ geht nur mit einem Gerät, das in dieser Runde noch nicht gemessen hat.
+
+**Ziel:** der Durchschnitt der gehörten Geräte (in dB), aber mindestens gut hörbar und höchstens nicht zu laut:
+
+- mindestens 20 dB über dem Rauschen im Raum und mindestens −65 dB am Mikrofon (in einem ruhigen Raum etwa 55 bis 65 dB SPL),
+- höchstens −45 dB am Mikrofon (etwa 75 bis 85 dB SPL).
+
+Die Werte in dB am Mikrofon sind eine erste Schätzung: Ein Handy-Mikrofon zeigt 94 dB SPL als etwa −26 bis −38 dB, das schwankt je nach Modell. Darum stehen Ziel und Rauschen klein unter der Liste, für den Test auf echten Geräten. **„Geht nicht lauter“:** Ein Gerät, das lauter soll, aber schon auf voll steht, kann das melden. Dann ist sein Pegel das höchste Ziel, und die anderen werden leiser. „Doch nicht auf voll“ nimmt das zurück.
+
+**Testton:** rosa Rauschen von 300 Hz bis 5 kHz, wie beim Einmessen der Lautsprecher eines AV-Receivers. Rauschen hängt nicht an einer einzelnen Frequenz, eine Resonanz eines Lautsprechers oder des Raums ändert das Ergebnis darum wenig. Es läuft wie alle Töne über die Gesamtlautstärke und den Kompressor (8.6), mit −20 dB in seinem Band, so laut wie ein Gleiter mit Gas bei 60 bis 90 % Tempo (−17 bis −27 dB). Alle Geräte spielen dasselbe digitale Signal, also misst der Vergleich nur die Lautstärke des Geräts und seinen Lautsprecher. Ist der Ton im Spiel aus (Lautsprecher-Symbol), spielt auch der Testton nicht.
+
+**Messung:** Mikrofon ohne Echounterdrückung, Rauschunterdrückung und automatische Verstärkung, gefiltert auf dasselbe Band. Etwa alle 20 ms die mittlere Leistung. Pro Ton zählt der Median der Leistung von 0,25 s nach dem Anfang bis 0,15 s vor dem Ende (Spielraum für Uhren und Verzögerung der Lautsprecher), so stört ein kurzes Husten nicht. Davon wird das Rauschen abgezogen. Ein Ton unter 6 dB über dem Rauschen gilt als nicht gehört.
+
+**iPhone und iPad:** Safari spielt Web Audio leiser, solange das Mikrofon an ist, und manchmal auch danach ([WebKit-Fehler 236219](https://bugs.webkit.org/show_bug.cgi?id=236219)). Darum spielt das messende Gerät in seiner Messung keinen Ton, das Mikrofon geht direkt nach der Messung aus, und die Audio-Sitzung (`navigator.audioSession`) wird für die Messung auf „play-and-record“ und danach zurück gestellt. Klingt ein iPhone nach dem Messen leiser, die Seite neu laden. Das Mikrofon braucht HTTPS (im WLAN-Test `pnpm dev:https`).
+
+**Im Code:** Rechnung (Zusammenführen, Ziel, Rat pro Gerät) in [`packages/shared/src/net/level.ts`](packages/shared/src/net/level.ts), mit Tests. Der Server (`roomCore.ts`) plant die Töne, nimmt die Ergebnisse an und schickt sie in der Lobby-Nachricht (`level`). Testton und Mikrofon in `apps/client/src/audio/level.ts`, die Ansicht in `apps/client/src/ui/LevelView.vue`. Nachrichten: `levelStart` (mit `add` zum Ergänzen), `levelResult`, `levelCancel`, `levelMax`. Kommt nach dem letzten Ton 8 s kein Ergebnis, kann eine neue Messung beginnen. Geht das messende Gerät weg oder startet das Rennen, bricht die Messung ab.
+
 ---
 
 ## 9. Besonderheiten bei iOS und Android
@@ -826,6 +874,7 @@ Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
 | **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** (Manifest mit `display: fullscreen` bzw. `standalone`). **Stand:** Auf Touch-Geräten geht das Spiel beim ersten Tipp ins Vollbild (Browser erlauben es nur nach einem Tipp). Wer es verlässt, bleibt draußen. Start, Lobby und Ergebnis haben eine Vollbild-Taste neben der Ton-Taste. Android, iPad und Rechner nutzen die Fullscreen API (mit `webkit`-Präfix), beenden geht über den Browser oder dieselbe Taste. Auf dem iPhone zeigt die Taste den Weg „Teilen“ → „Zum Home-Bildschirm“. Als Web-App vom Home-Bildschirm gibt es keine Taste. |
 | **Display anlassen** | **Wake Lock API**, seit M1 von der Lobby bis zum Ergebnis. Nach dem Wechsel in den Hintergrund und bei jedem Tippen wird sie neu angefordert. Sie gibt es nur mit HTTPS (oder localhost): Für den Test im WLAN gibt es `pnpm dev:https` mit selbst signiertem Zertifikat. Als Ausweichlösung später ein **stummes Video in Schleife**. |
 | **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung: jedes erste Tippen und jede erste Taste auf der Seite schaltet den Ton frei. Im Hintergrund pausiert der Ton. Auf dem iPhone ist Web Audio stumm, wenn der Stummschalter an ist. |
+| **Mikrofon** | Nur für „Lautstärke angleichen“ (8.10) und nur auf dem Gerät, das misst. `getUserMedia` braucht HTTPS. Auf iPhone und iPad spielt Safari leiser, solange das Mikrofon an ist: Das messende Gerät spielt darum selbst keinen Ton, und das Mikrofon geht direkt nach der Messung aus. |
 | **Gesten** | `touch-action: none`, **kein Zoomen und kein Scrollen** (Viewport-Meta, `overscroll-behavior: none`, `user-select: none`), Kontextmenü bei langem Drücken unterdrücken. |
 | **Haptik** | Nur Android (`navigator.vibrate`). iOS: keine Vibration API, dort nur Ton und Bild. |
 | **Verbindung** | Bricht ein Gerät weg, **pausiert das Rennen** für alle. **Wiederverbinden über ein Token in localStorage**: Das Gerät bekommt seinen Platz, seine Farbe und seine Position in der Anordnung zurück. |
@@ -856,21 +905,21 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
-| Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
+| Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
 **Offen** (ohne Reihenfolge):
 
 - Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
-- Mehr Strecken für freie Anordnungen, zum Beispiel Serpentinen in einem Teil des Umrisses (heute oft nur eine Strecke).
+- Generator für freie Formen auf echten Geräten testen (7.6): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
 - Pause bei Verbindungsabbruch (`pause` / `resume`).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
-- Acht auch in freien Anordnungen ohne großes gemeinsames Rechteck.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
 - Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind eine erste Version.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
+- Lautstärke angleichen auf echten Geräten testen (8.10): Grenzen für das Ziel (−65 und −45 dB am Mikrofon), 3 dB pro Tastendruck, iPhone nach dem Mikrofon, zwei verschiedene Modelle mit zwei Geräten.
 
 ---
 
@@ -885,6 +934,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |
 | **Kreuzungen machen das Rennen zu chaotisch** | Host kann Elemente abschalten, höchstens zwei Kreuzungen, Feintuning der Kreuzungsfläche im Prototyp. |
 | **Verschiedene Display-Größen und Ränder** | Rechnen in mm, Strecke mit Abstand zu abgerundeten Ecken und Notch. |
+| **Rechenzeit des Generators im Server** | Bis zu 300 ms für eine neue Anordnung. Die letzten Ergebnisse bleiben im Speicher. Wenn das zu viel ist: weniger Suchläufe oder im Client vorrechnen und im Server nur prüfen. |
 
 ---
 

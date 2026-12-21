@@ -8,6 +8,7 @@ import type { GliderStats } from '../sim/gliders.ts';
 import type { PhysicsParams } from '../sim/params.ts';
 import type { WorldState } from '../sim/world.ts';
 import type { TrackDef } from '../track/track.ts';
+import type { LevelReading, LobbyLevel } from './level.ts';
 
 /** Ticks that the server waits for late inputs: 12 ticks = 100 ms (KONZEPT.md, section 3.4). */
 export const TOLERANCE_TICKS = 12;
@@ -164,6 +165,19 @@ export type ClientMessage =
   | { t: 'name'; name: string }
   /** New glider of this player, in the lobby. */
   | { t: 'vehicle'; vehicle: number }
+  /**
+   * Volume matching (KONZEPT.md, section 8.10): this device measures with
+   * its microphone, the others play a tone. add: fill in the devices that
+   * the round has not measured yet (this device measured the round before
+   * not), else a new round.
+   */
+  | { t: 'levelStart'; add?: boolean | undefined }
+  /** The measuring device sends the levels of a pass. */
+  | { t: 'levelResult'; pass: number; noise: number; levels: LevelReading[] }
+  /** The measuring device stops a pass, for example without a microphone. */
+  | { t: 'levelCancel'; pass: number; reason?: string | undefined }
+  /** This device plays as loud as it can (on), or not (off). */
+  | { t: 'levelMax'; on: boolean }
   | { t: 'start' }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }
@@ -187,6 +201,8 @@ export type ServerMessage =
       players: PlayerInfo[];
       /** Can the host start, and if not, why. With the track for the preview. */
       plan: LobbyPlan;
+      /** Volume matching of the devices, after the first measurement (KONZEPT.md, section 8.10). */
+      level?: LobbyLevel | undefined;
     }
   | ({ t: 'race' } & RaceSetup)
   | ({ t: 'input' } & InputChange)

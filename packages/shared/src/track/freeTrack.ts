@@ -2,6 +2,7 @@ import { cellsOf, seamsOf, type Box, type Seam, type Template, type TileRect } f
 import {
   boxTracks,
   lineTrack,
+  lineTracks,
   crossingLength,
   crossings,
   EDGE_MARGIN_MM,
@@ -17,7 +18,8 @@ import {
   type TrackPlan,
 } from './lineTrack.ts';
 import { DEFAULT_ELEMENTS, withElements, type TrackElements } from './elements.ts';
-import { arc, straight, type TrackDef } from './track.ts';
+import { loopTrackProblem, loopTracks } from './loopTrack.ts';
+import { arc, straight, trackScale, type TrackDef } from './track.ts';
 
 /**
  * Shortest common edge of two tiles that a road can cross, in mm
@@ -104,6 +106,80 @@ export function freeTracks(tiles: readonly TileRect[], laneCount: number, eights
 /** Name of the tracks on a free layout. */
 const FREE_NAME = 'Freie Anordnung';
 
+/** Most tracks to choose from on one layout ("Andere Strecke"). */
+const MAX_CHOICES = 16;
+
+/** Key of a track for "nearly the same track": zoom, kind and length. */
+function choiceKey(t: TrackDef): string {
+  return `${trackScale(t)}-${t.crossing ? (t.crossing.bridge ? 'b' : 'x') : 'o'}-${Math.round(length(t) / 20)}`;
+}
+
+/**
+ * Value of a track for the order of the list: long, but a smaller track must be
+ * much longer (it has more room for curves) to come before a larger one.
+ */
+function choiceValue(t: TrackDef): number {
+  const zoom = trackScale(t);
+  return length(t) * zoom * zoom;
+}
+
+/**
+ * All tracks for a template on a layout, in the order of "Andere Strecke"
+ * (KONZEPT.md, section 7.6). The line has its fixed shapes first, then the
+ * loops of the track generator (loopTrack.ts). On a free layout the outline
+ * tracks of freeTracks and the loops are in one list: figure eights first,
+ * then the most valuable tracks.
+ */
+export function trackChoices(template: Template, tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
+  if (tiles.length === 0) return [];
+  if (template === 'line') {
+    const fixed = lineTracks(tiles, laneCount, eights);
+    const seen = new Set(fixed.map(choiceKey));
+    const loops = loopTracks(tiles, laneCount, eights, 'Eine Linie').filter((t) => !seen.has(choiceKey(t)));
+    return [...fixed, ...loops].slice(0, MAX_CHOICES);
+  }
+  const seen = new Set<string>();
+  const all = [...freeTracks(tiles, laneCount, eights), ...loopTracks(tiles, laneCount, eights, FREE_NAME)].filter((t) => {
+    const key = choiceKey(t);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  return all
+    .sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || choiceValue(b) - choiceValue(a))
+    .slice(0, MAX_CHOICES);
+}
+
+/** Why no track fits on a free layout, for the lobby. */
+function noFreeTrack(tiles: readonly TileRect[], laneCount: number): TrackPlan {
+  const problem = loopTrackProblem(tiles, laneCount);
+  if (problem?.kind === 'small') {
+    return { ok: false, reason: `Für ${laneCount} Spieler ist ein Gerät zu klein, auch mit verkleinerter Strecke.`, tiles: [problem.tile] };
+  }
+  if (problem?.kind === 'edge') {
+    const reason = problem.touch
+      ? `Die Strecke muss über die Kanten hin und zurück, aber die Geräte berühren sich zu wenig (längste Kante ${problem.touch.mm.toFixed(0)} mm). Leg sie mit mehr Kante aneinander.`
+      : 'Die Geräte berühren sich nicht. Leg sie Kante an Kante.';
+    return { ok: false, reason, tiles: problem.tiles };
+  }
+  return {
+    ok: false,
+    reason: `Für ${laneCount} Spieler passt auf diese Anordnung keine Strecke. Leg die Geräte anders hin, zum Beispiel mit mehr Kante aneinander.`,
+  };
+}
+
+/**
+ * One track of trackChoices: the variant counts modulo the number of tracks.
+ * Without a track: the reason for the lobby.
+ */
+export function chooseTrack(template: Template, tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
+  if (tiles.length === 0) return { ok: false, reason: 'Kein Gerät in der Vorlage.' };
+  const all = trackChoices(template, tiles, laneCount, eights);
+  if (all.length === 0) return template === 'line' ? lineTrack(tiles, laneCount, 0, eights) : noFreeTrack(tiles, laneCount);
+  const v = ((variant % all.length) + all.length) % all.length;
+  return { ok: true, track: all[v] as TrackDef, variant: v, variants: all.length };
+}
+
 /** One track of freeTracks: the variant counts modulo the number of tracks. */
 export function freeTrack(tiles: readonly TileRect[], laneCount: number, variant = 0, eights: EightKinds = NO_EIGHTS): TrackPlan {
   const all = freeTracks(tiles, laneCount, eights);
@@ -120,7 +196,7 @@ export function freeTrack(tiles: readonly TileRect[], laneCount: number, variant
 
 /**
  * Track for a template: the variant counts modulo the number of tracks that
- * fit. The switched-on track elements are on it.
+ * fit (trackChoices). The switched-on track elements are on it.
  */
 export function planTrack(
   template: Template,
@@ -130,7 +206,7 @@ export function planTrack(
   elements: TrackElements = DEFAULT_ELEMENTS,
 ): TrackPlan {
   const eights = { cross: elements.cross, bridge: elements.bridge };
-  const plan = template === 'line' ? lineTrack(tiles, laneCount, variant, eights) : freeTrack(tiles, laneCount, variant, eights);
+  const plan = chooseTrack(template, tiles, laneCount, variant, eights);
   return plan.ok ? { ...plan, track: withElements(plan.track, elements) } : plan;
 }
 

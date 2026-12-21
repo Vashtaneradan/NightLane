@@ -1,4 +1,4 @@
-import { crashTicks, curvatureAt, distance, segmentIndexAt, TICK_RATE, type CarState, type Lane, type SimContext, type TrackGeometry } from '@nightlane/shared';
+import { crashTicks, curvatureAt, distance, segmentIndexAt, TICK_RATE, trackScale, type CarState, type Lane, type SimContext, type TrackGeometry } from '@nightlane/shared';
 import type { CarVisual } from './renderer.ts';
 
 /** Speed of the flight after a crash decays with this rate (1/s). Display only. */
@@ -7,7 +7,7 @@ const SPARK_TIME = 0.35;
 const RESPAWN_BLINK = 0.45;
 /** Distance between two points of the light trail along the lane, in mm. */
 const TRAIL_STEP = 2.5;
-/** Distance from the car center to the rear, in mm. */
+/** Distance from the car center to the rear, in mm at zoom 1 (KONZEPT.md, section 7.6). */
 const CAR_REAR = 4.5;
 
 /**
@@ -19,11 +19,15 @@ export class CarPresenter {
   private sparked: boolean[] = [];
   /** Lane distance of the last light trail point of each car. */
   private trailDist: number[] = [];
+  /** Distance from the car center to the rear on this track, in mm. */
+  private readonly rear: number;
 
   constructor(
     private readonly ctx: SimContext,
     private readonly geo: TrackGeometry,
-  ) {}
+  ) {
+    this.rear = CAR_REAR * trackScale(geo.track);
+  }
 
   reset(): void {
     this.sparked = this.ctx.lanes.map(() => false);
@@ -87,7 +91,7 @@ export class CarPresenter {
     }
     const fade = Math.min(1, Math.max(0, (remaining - RESPAWN_BLINK) / 0.3));
     // During the flight one trail point per frame is sufficient.
-    const rear = { x: pose.x - CAR_REAR * Math.cos(pose.heading), y: pose.y - CAR_REAR * Math.sin(pose.heading) };
+    const rear = { x: pose.x - this.rear * Math.cos(pose.heading), y: pose.y - this.rear * Math.sin(pose.heading) };
     return { pose, alpha: fade, slip: 0.6, gas: false, braking: false, trail: fade > 0.5, trailPoints: [rear], sparks };
   }
 
@@ -114,8 +118,8 @@ export class CarPresenter {
     let from = Number.isNaN(last) || d < last || d - last > 80 ? d - TRAIL_STEP : last;
     from = Math.floor(from / TRAIL_STEP) * TRAIL_STEP;
     for (let x = from + TRAIL_STEP; x <= d; x += TRAIL_STEP) {
-      const p = this.geo.lanePose(lane, x - CAR_REAR);
-      points.push({ x: p.x, y: p.y, under: this.under(lane, x - CAR_REAR) });
+      const p = this.geo.lanePose(lane, x - this.rear);
+      points.push({ x: p.x, y: p.y, under: this.under(lane, x - this.rear) });
       this.trailDist[i] = x;
     }
     return points;

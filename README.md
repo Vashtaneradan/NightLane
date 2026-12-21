@@ -62,6 +62,8 @@ Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2), keine Pause bei Ve
 
 Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jeder Gleiter klingt auf dem Handy, auf dem er gerade fährt, und sein Ton wandert mit ihm zum nächsten Handy. Jeder Gleiter hat einen eigenen Antrieb (bei der Wahl in der Lobby kurz zum Anhören), dazu kommen Rutschen, Abflug, Zusammenstoß, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Wer im Countdown Gas gibt, lässt seinen Gleiter an der Startampel aufheulen. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol (Startseite und Ergebnis oben rechts, Lobby neben „Verlassen“) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
 
+**Lautstärke angleichen** (Lobby, Symbol mit drei Balken neben dem Lautsprecher): Ein Gerät hält man etwa 40 cm über die Mitte und tippt auf „Messen“. Die anderen Geräte spielen nacheinander einen kurzen Testton, das Mikrofon misst sie, und jedes Gerät zeigt „lauter“, „leiser“ oder „passt“. Das messende Gerät selbst misst danach ein zweites Gerät mit „Mit diesem Gerät ergänzen“. Das Mikrofon braucht HTTPS (`pnpm dev:https`). Details in KONZEPT.md, Abschnitt 8.10.
+
 `?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der elf Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
 
 Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web Audio, wann was klingt, und hat Tests (`pnpm test`).

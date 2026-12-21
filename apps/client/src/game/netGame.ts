@@ -13,6 +13,8 @@ import {
   type SimContext,
   type SimEvent,
   type WorldState,
+  topSpeed,
+  trackScale,
 } from '@nightlane/shared';
 import { sound } from '../audio/engine.ts';
 import { presenceAt, RaceSound } from '../audio/raceSound.ts';
@@ -80,7 +82,7 @@ const MAX_CORRECTION_MM = 60;
 const SLIP_WARN = 0.5;
 /**
  * The HUD stays off the road and its sidewalk with the lamps: half the road
- * width plus this value in mm (KONZEPT.md, section 8.4).
+ * width plus this value in mm, times the zoom of the track (KONZEPT.md, section 8.4).
  */
 const HUD_ROAD_MARGIN_MM = 3;
 /** Additional distance between the sidewalk and the HUD, in CSS px. */
@@ -223,7 +225,7 @@ export class NetGame {
       height,
       insets: this.safeInsets(),
       road: this.renderer.toScreen(this.roadPoints),
-      radius: (this.geo.track.width / 2 + HUD_ROAD_MARGIN_MM) * px + HUD_ROAD_GAP_PX,
+      radius: (this.geo.track.width / 2 + HUD_ROAD_MARGIN_MM * trackScale(this.geo.track)) * px + HUD_ROAD_GAP_PX,
     });
   }
 
@@ -395,7 +397,7 @@ export class NetGame {
       this.sim.state.cars.map((car, i) => ({
         car,
         lane: this.ctx.lanes[car.lane] as Lane,
-        maxSpeed: this.ctx.params.maxSpeed,
+        maxSpeed: topSpeed(this.ctx),
         presence: this.presence((visuals[i] as CarVisual).pose),
         // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6).
         rev: exact < 0 && this.inputGas[i] === true,
@@ -449,7 +451,7 @@ export class NetGame {
   }
 
   private handleEvents(events: SimEvent[]): void {
-    this.sound.events(events, (e) => this.eventPresence(e), this.sim.state.cars, this.ctx.params.maxSpeed);
+    this.sound.events(events, (e) => this.eventPresence(e), this.sim.state.cars, topSpeed(this.ctx));
     for (const e of events) {
       if (e.type === 'crash') {
         this.presenter.crashed(e.car);
@@ -490,6 +492,8 @@ export class NetGame {
     const me = this.session.state.lobby?.players.find((p) => p.id === this.setup.cars[this.car]);
     const colorIndex = me?.color ?? 0;
     const cars = this.sim.state.cars;
+    // On a smaller track the gliders are smaller and slower by the zoom. The km/h stay the same (KONZEPT.md, section 7.6).
+    const zoom = trackScale(this.ctx.track);
     const places = racePlaces(
       cars.map((c) => ({ laps: c.laps, lapStartTick: c.lapStartTick, distance: distance(this.ctx, c) })),
       this.setup.laps,
@@ -506,9 +510,9 @@ export class NetGame {
       lapTime: car ? (car.laps >= this.setup.laps ? car.lastLapTicks : Math.max(0, this.sim.tick - car.lapStartTick)) / TICK_RATE : 0,
       place: places[this.car] ?? 0,
       placeCount: cars.length,
-      kmh: car ? kmh(car.v) : 0,
-      kmhTop: car ? kmh(carMaxSpeed(this.ctx, this.car, { ...car, damaged: false })) : 0,
-      kmhLimit: car ? kmh(carMaxSpeed(this.ctx, this.car, car)) : 0,
+      kmh: car ? kmh(car.v / zoom) : 0,
+      kmhTop: car ? kmh(carMaxSpeed(this.ctx, this.car, { ...car, damaged: false }) / zoom) : 0,
+      kmhLimit: car ? kmh(carMaxSpeed(this.ctx, this.car, car) / zoom) : 0,
       crashes: car?.crashes ?? 0,
       slip: car?.slip ?? 0,
       shield: car?.shield ?? 0,

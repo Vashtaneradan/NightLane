@@ -138,6 +138,11 @@ export class Session {
     return this.clock.serverTime(performance.now());
   }
 
+  /** Local time (performance.now) of a server time, in ms. */
+  localTime(server: number): number {
+    return server - this.clock.offset;
+  }
+
   /** The race view gets the race messages, also those that came before it started. */
   listenRace(listener: ((msg: RaceMessage) => void) | null): void {
     this.raceListener = listener;

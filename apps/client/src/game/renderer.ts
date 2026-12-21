@@ -1,6 +1,6 @@
 import { Application, BlurFilter, Container, Graphics, GraphicsPath, Text } from 'pixi.js';
 import type { Bounds, Lane, Pose, TileRect, TrackCrossing, TrackGeometry } from '@nightlane/shared';
-import { seamsOf } from '@nightlane/shared';
+import { seamsOf, trackScale } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
@@ -149,6 +149,11 @@ export class Renderer {
   private readonly rnd = mulberry32(99);
   private readonly bounds: Bounds;
   private scale = 1;
+  /**
+   * Zoom of the track (KONZEPT.md, section 7.6). The gliders and the details
+   * of the road are smaller by the same factor on a smaller track.
+   */
+  private readonly zoom: number;
   private camera: { x: number; y: number } | null = null;
   private tileView: TileView | null = null;
   private readonly labelLayer = new Container();
@@ -168,6 +173,7 @@ export class Renderer {
       b.maxY = Math.max(b.maxY, t.y + t.h + 4);
     }
     this.bounds = b;
+    this.zoom = trackScale(geo.track);
     // The glow does not need full resolution.
     this.blur.resolution = 0.5;
   }
@@ -315,7 +321,7 @@ export class Renderer {
     const center = this.geo.sampleOffsetLine(0, 2);
     const flat = (pts: Pose[]): number[] => pts.flatMap((p) => [p.x, p.y]);
 
-    g.poly(flat(center), true).stroke({ width: this.geo.track.width + 6, color: CITY.sidewalk, join: 'round' });
+    g.poly(flat(center), true).stroke({ width: this.geo.track.width + 6 * this.zoom, color: CITY.sidewalk, join: 'round' });
     g.poly(flat(center), true).stroke({ width: this.geo.track.width, color: CITY.road, join: 'round' });
 
     // Edges as thin bright lines.
@@ -360,7 +366,7 @@ export class Renderer {
 
     // Start and finish line as a small checker pattern across the road.
     const start = this.geo.segStartPose[0] as Pose;
-    const sq = 2.5;
+    const sq = 2.5 * this.zoom;
     const nx = -Math.sin(start.heading);
     const ny = Math.cos(start.heading);
     const tx = Math.cos(start.heading);
@@ -389,7 +395,7 @@ export class Renderer {
    */
   private drawCrossing(g: Graphics, crossing: TrackCrossing): void {
     const half = this.geo.track.width / 2;
-    const span = half / Math.max(0.3, crossing.sin) + 8;
+    const span = half / Math.max(0.3, crossing.sin) + 8 * this.zoom;
     const part = (i: number, offset: number): number[] => {
       const seg = this.geo.track.segments[i];
       if (!seg) return [];
@@ -409,13 +415,14 @@ export class Renderer {
     const seg = this.geo.track.segments[crossing.b];
     if (seg) {
       const mid = this.geo.centerPose(crossing.b, seg.length / 2);
-      this.deck = { x: mid.x, y: mid.y, dx: Math.cos(mid.heading), dy: Math.sin(mid.heading), half: half + 3, span };
+      this.deck = { x: mid.x, y: mid.y, dx: Math.cos(mid.heading), dy: Math.sin(mid.heading), half: half + 3 * this.zoom, span };
     }
-    const shadow = part(crossing.b, 0).map((v, k) => v + (k % 2 === 0 ? 1.6 : -1.6));
-    g.poly(shadow, false).stroke({ width: half * 2 + 6, color: 0x000000, alpha: 0.45 });
-    g.poly(part(crossing.b, 0), false).stroke({ width: half * 2 + 4, color: CITY.sidewalk });
+    const z = this.zoom;
+    const shadow = part(crossing.b, 0).map((v, k) => v + (k % 2 === 0 ? 1.6 * z : -1.6 * z));
+    g.poly(shadow, false).stroke({ width: half * 2 + 6 * z, color: 0x000000, alpha: 0.45 });
+    g.poly(part(crossing.b, 0), false).stroke({ width: half * 2 + 4 * z, color: CITY.sidewalk });
     g.poly(part(crossing.b, 0), false).stroke({ width: half * 2, color: CITY.road });
-    for (const off of [-half - 1.6, half + 1.6]) g.poly(part(crossing.b, off), false).stroke({ width: 0.8, color: CITY.edge, alpha: 0.9 });
+    for (const off of [-half - 1.6 * z, half + 1.6 * z]) g.poly(part(crossing.b, off), false).stroke({ width: 0.8, color: CITY.edge, alpha: 0.9 });
     this.lanes.forEach((lane, i) => {
       const color = hex(playerColor(this.options.colors?.[i] ?? i));
       const own = this.options.own === i;
@@ -448,13 +455,13 @@ export class Renderer {
           const o = outer * (half * (band + 0.5)) / 4;
           g.poly(flat(along(zone.seg, o, 2)), false).stroke({ width: half / 4 + 0.2, color: 0xffc46b, alpha: 0.04 + band * 0.05 });
         }
-        const curb = along(zone.seg, outer * (half - 0.9), 3);
+        const curb = along(zone.seg, outer * (half - 0.9 * this.zoom), 3 * this.zoom);
         for (let k = 0; k + 1 < curb.length; k++) {
           const a = curb[k] as Pose;
           const b = curb[k + 1] as Pose;
           g.moveTo(a.x, a.y)
             .lineTo(b.x, b.y)
-            .stroke({ width: 1.6, color: k % 2 === 0 ? 0xe5484d : 0xf2f2f2, alpha: 0.75 });
+            .stroke({ width: 1.6 * this.zoom, color: k % 2 === 0 ? 0xe5484d : 0xf2f2f2, alpha: 0.75 });
         }
       }
     }
@@ -486,12 +493,13 @@ export class Renderer {
   private drawLamps(): Graphics {
     const g = new Graphics();
     const half = this.geo.track.width / 2;
-    const left = this.geo.sampleOffsetLine(half + 2.5, 55);
-    const right = this.geo.sampleOffsetLine(-half - 2.5, 55);
+    const z = this.zoom;
+    const left = this.geo.sampleOffsetLine(half + 2.5 * z, 55 * z);
+    const right = this.geo.sampleOffsetLine(-half - 2.5 * z, 55 * z);
     const all = [...left.filter((_, i) => i % 2 === 0), ...right.filter((_, i) => i % 2 === 1)];
     for (const p of all) {
-      for (let r = 14; r > 1; r -= 1) g.circle(p.x, p.y, r).fill({ color: CITY.lamp, alpha: 0.007 });
-      g.circle(p.x, p.y, 0.9).fill({ color: CITY.lamp, alpha: 0.9 });
+      for (let r = 14; r > 1; r -= 1) g.circle(p.x, p.y, r * z).fill({ color: CITY.lamp, alpha: 0.007 });
+      g.circle(p.x, p.y, 0.9 * z).fill({ color: CITY.lamp, alpha: 0.9 });
     }
     return g;
   }
@@ -500,14 +508,14 @@ export class Renderer {
   private createCurveDots(layer: Container): void {
     const half = this.geo.track.width / 2;
     this.geo.track.segments.forEach((seg, i) => {
-      if (Math.abs(seg.curvature) < 1 / 75) return;
-      const outer = seg.curvature > 0 ? -(half + 1.5) : half + 1.5;
-      const n = Math.floor(seg.length / 6);
+      if (Math.abs(seg.curvature) * this.zoom < 1 / 75) return;
+      const outer = seg.curvature > 0 ? -(half + 1.5 * this.zoom) : half + 1.5 * this.zoom;
+      const n = Math.floor(seg.length / (6 * this.zoom));
       for (let k = 1; k < n; k++) {
         const c = this.geo.centerPose(i, (seg.length * k) / n);
         const x = c.x - outer * Math.sin(c.heading);
         const y = c.y + outer * Math.cos(c.heading);
-        const g = new Graphics().circle(0, 0, 0.6).fill(0xffffff);
+        const g = new Graphics().circle(0, 0, 0.6 * this.zoom).fill(0xffffff);
         g.position.set(x, y);
         g.alpha = 0.15;
         layer.addChild(g);
@@ -549,6 +557,7 @@ export class Renderer {
     const halo = new Container();
     halo.addChild(new Graphics().circle(0, 0, 6).fill({ color, alpha: 0.18 }), glow);
     this.glowLayer.addChild(beam, halo);
+    for (const c of [body, beam, halo]) c.scale.set(this.zoom);
 
     return { color, body, tail, beam, halo, trail: [], trailOpen: false };
   }
@@ -564,7 +573,7 @@ export class Renderer {
   private updateLabels(visuals: readonly CarVisual[]): void {
     // Text height: most of one lane, so the texts of two lanes do not touch.
     const laneWidth = this.geo.track.width / Math.max(1, this.lanes.length);
-    const height = Math.min(4.5, Math.max(2.5, laneWidth * 0.55));
+    const height = Math.min(4.5 * this.zoom, Math.max(2.5 * this.zoom, laneWidth * 0.55));
     const fontSize = 48;
     visuals.forEach((v, i) => {
       const text = this.labelTexts[i] ?? null;
@@ -592,7 +601,7 @@ export class Renderer {
       const upsideDown = Math.cos(onScreen) < 0;
       label.rotation = upsideDown ? h + Math.PI : h;
       label.anchor.set(upsideDown ? 1 : 0, 0.5);
-      const ahead = 8;
+      const ahead = 8 * this.zoom;
       label.position.set(v.pose.x + ahead * Math.cos(h), v.pose.y + ahead * Math.sin(h));
     });
   }
@@ -609,7 +618,7 @@ export class Renderer {
       // Under a bridge the glider goes below the bridge layer, and its light is off.
       const layer = v.under ? this.underLayer : this.carLayer;
       if (car.body.parent !== layer) layer.addChild(car.body);
-      const covered = v.under === true && v.pose !== null && this.underDeck(v.pose.x, v.pose.y, 8);
+      const covered = v.under === true && v.pose !== null && this.underDeck(v.pose.x, v.pose.y, 8 * this.zoom);
       car.body.visible = visible;
       car.beam.visible = visible && !covered;
       car.halo.visible = visible && !covered;
@@ -617,7 +626,7 @@ export class Renderer {
       if (v.pose && visible) {
         // Shake when the car slips (KONZEPT.md, section 8.3). Display only.
         const shake = v.slip * v.slip;
-        const side = shake * 1.4 * Math.sin(time * 57 + i);
+        const side = shake * 1.4 * this.zoom * Math.sin(time * 57 + i);
         const turn = shake * 0.22 * Math.sin(time * 39 + i * 2);
         const x = v.pose.x - side * Math.sin(v.pose.heading);
         const y = v.pose.y + side * Math.cos(v.pose.heading);
@@ -640,11 +649,11 @@ export class Renderer {
 
       if (visible && v.trail) {
         for (const p of v.trailPoints) {
-          if (p.under && this.underDeck(p.x, p.y, 3)) {
+          if (p.under && this.underDeck(p.x, p.y, 3 * this.zoom)) {
             car.trailOpen = false;
             continue;
           }
-          const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 : 0;
+          const fray = v.slip > 0.2 ? (this.rnd() - 0.5) * v.slip * 3 * this.zoom : 0;
           car.trail.push({ x: p.x + fray, y: p.y - fray, t: time, gas: v.gas, gap: !car.trailOpen });
           car.trailOpen = true;
         }
@@ -677,7 +686,8 @@ export class Renderer {
   /** In real size the camera follows car 1, a little ahead of it. */
   private follow(pose: Pose | null, dt: number): void {
     if (!pose) return;
-    const target = { x: pose.x + 25 * Math.cos(pose.heading), y: pose.y + 25 * Math.sin(pose.heading) };
+    const ahead = 25 * this.zoom;
+    const target = { x: pose.x + ahead * Math.cos(pose.heading), y: pose.y + ahead * Math.sin(pose.heading) };
     if (!this.camera) this.camera = target;
     const k = Math.min(1, dt * 3);
     this.camera.x += (target.x - this.camera.x) * k;
@@ -704,8 +714,8 @@ export class Renderer {
       if (fade > 0) {
         const strength = mid.gas ? 1 : 0.6;
         for (const [g, width, alpha] of [
-          [this.trailLayer, 0.6 + 1.4 * fade, fade * 0.9 * strength],
-          [this.glowTrail, 3 + 2 * fade, fade * 0.5 * strength],
+          [this.trailLayer, (0.6 + 1.4 * fade) * this.zoom, fade * 0.9 * strength],
+          [this.glowTrail, (3 + 2 * fade) * this.zoom, fade * 0.5 * strength],
         ] as const) {
           g.moveTo(first.x, first.y);
           for (let i = k; i < end; i++) {
@@ -726,9 +736,9 @@ export class Renderer {
       const dx = d.x - x;
       const dy = d.y - y;
       const ahead = dx * fx + dy * fy;
-      if (ahead < 3 || ahead > 42) continue;
+      if (ahead < 3 * this.zoom || ahead > 42 * this.zoom) continue;
       const side = Math.abs(-dx * fy + dy * fx);
-      if (side > 4 + ahead * 0.3) continue;
+      if (side > 4 * this.zoom + ahead * 0.3) continue;
       d.glow = 1;
     }
   }
@@ -744,19 +754,19 @@ export class Renderer {
   private spawnSparks(x: number, y: number): void {
     for (let i = 0; i < 14; i++) {
       const angle = this.rnd() * Math.PI * 2;
-      const speed = 30 + this.rnd() * 110;
+      const speed = (30 + this.rnd() * 110) * this.zoom;
       this.sparks.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 0.25 + this.rnd() * 0.3, age: 0 });
     }
   }
 
   private emitSmoke(i: number, x: number, y: number, heading: number, dt: number): void {
     let due = (this.smokeDue[i] ?? 0) + SMOKE_RATE * dt;
-    const rx = x - ENGINE_REAR * Math.cos(heading);
-    const ry = y - ENGINE_REAR * Math.sin(heading);
+    const rx = x - ENGINE_REAR * this.zoom * Math.cos(heading);
+    const ry = y - ENGINE_REAR * this.zoom * Math.sin(heading);
     while (due >= 1) {
       due -= 1;
       const angle = this.rnd() * Math.PI * 2;
-      const speed = 2 + this.rnd() * 5;
+      const speed = (2 + this.rnd() * 5) * this.zoom;
       this.smoke.push({ x: rx, y: ry, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: SMOKE_LIFE * (0.7 + this.rnd() * 0.6), age: 0 });
     }
     this.smokeDue[i] = due;
@@ -774,7 +784,7 @@ export class Renderer {
       s.x += s.vx * dt;
       s.y += s.vy * dt;
       const k = s.age / s.life;
-      this.smokeLayer.circle(s.x, s.y, 0.8 + 2.6 * k).fill({ color: CITY.smoke, alpha: 0.32 * (1 - k) });
+      this.smokeLayer.circle(s.x, s.y, (0.8 + 2.6 * k) * this.zoom).fill({ color: CITY.smoke, alpha: 0.32 * (1 - k) });
     }
   }
 
@@ -792,7 +802,7 @@ export class Renderer {
       s.vx *= 1 - dt * 4;
       s.vy *= 1 - dt * 4;
       const fade = 1 - s.age / s.life;
-      this.fxLayer.circle(s.x, s.y, 0.35 + 0.4 * fade).fill({ color: CITY.spark, alpha: fade });
+      this.fxLayer.circle(s.x, s.y, (0.35 + 0.4 * fade) * this.zoom).fill({ color: CITY.spark, alpha: fade });
     }
   }
 }

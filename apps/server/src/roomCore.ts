@@ -16,8 +16,14 @@ import {
   FINISH_GRACE_MS,
   gliderStats,
   HASH_INTERVAL_TICKS,
+  isLevelDb,
   isVehicle,
   freeLayout,
+  LEVEL_LEAD_MS,
+  LEVEL_RESULT_WAIT_MS,
+  LEVEL_SLOT_MS,
+  LEVEL_TONE_MS,
+  levelResult,
   layoutFor,
   MAX_LINKS,
   planTrack,
@@ -30,6 +36,11 @@ import {
   type ClientMessage,
   type DeviceSetup,
   type EdgeLink,
+  type LevelPass,
+  type LevelReading,
+  type LevelSlot,
+  type LevelStatus,
+  type LobbyLevel,
   type LobbyLink,
   type Phase,
   type PlayerInfo,
@@ -87,6 +98,23 @@ export interface RoomData {
   /** Edge links between the devices, by player id, the oldest first. */
   links?: StoredLink[];
   linkCounter?: number;
+  /** Volume matching of the devices (KONZEPT.md, section 8.10). */
+  level?: LevelData;
+}
+
+/** The last pass of the volume matching and the results of its round. */
+interface LevelData {
+  pass: number;
+  status: LevelStatus;
+  mic: string;
+  slots: LevelSlot[];
+  /** Server time at the end of the last tone, in ms. */
+  endAt: number;
+  reason: string;
+  /** Passes of the round with a result, the first first. */
+  passes: LevelPass[];
+  /** Devices that cannot play louder. */
+  maxed: string[];
 }
 
 /** A tap on a screen edge, by player id. x and y in CSS pixels of the viewport. */
@@ -164,6 +192,8 @@ export class RoomCore {
     // The same player can have a newer connection (reload).
     if ([...this.conns].some((c) => c.playerId === p.id)) return;
     p.connected = false;
+    const level = this.data.level;
+    if (level?.status === 'measuring' && level.mic === p.id) this.levelFail(`${p.name} misst nicht mehr (Verbindung weg).`);
     if (this.race) {
       const car = this.race.setup.cars.indexOf(p.id);
       // A car without a device rolls out (pause and resume follow in M2).
@@ -239,6 +269,28 @@ export class RoomCore {
           this.changed();
         }
         break;
+      case 'levelStart':
+        this.levelStart(conn, p, msg.add === true);
+        break;
+      case 'levelResult':
+        this.levelResult(p, msg);
+        break;
+      case 'levelCancel': {
+        const level = this.data.level;
+        if (level?.status === 'measuring' && level.mic === p.id && msg.pass === level.pass) {
+          this.levelFail(cleanText(msg.reason, 160) || 'Abgebrochen.');
+          this.changed();
+        }
+        break;
+      }
+      case 'levelMax': {
+        const level = this.data.level;
+        if (!level || typeof msg.on !== 'boolean') break;
+        const others = level.maxed.filter((id) => id !== p.id);
+        level.maxed = msg.on ? [...others, p.id] : others;
+        this.changed();
+        break;
+      }
       case 'start':
         if (!p.host) conn.send({ t: 'error', message: 'Nur der Host kann starten.' });
         else this.startRace(conn);
@@ -473,6 +525,10 @@ export class RoomCore {
         return { ...plan, reason: `${plan.reason} Am niedrigsten ist ${low.name}. ${tip}` };
       }
     }
+    if (!plan.ok && plan.tiles && plan.tiles.length > 0) {
+      const names = plan.tiles.map((tile) => lineup[tile]?.name ?? '?').join(', ');
+      return { ...plan, reason: `${plan.reason} Betrifft: ${names}.` };
+    }
     // Keep the index in range, so the next step goes to the next track.
     if (plan.ok) this.data.trackVariant = plan.variant;
     return plan;
@@ -495,6 +551,89 @@ export class RoomCore {
 
   private player(id: string | null): Player | undefined {
     return id ? this.data.players.find((p) => p.id === id) : undefined;
+  }
+
+  // ------------------------------------------------------- volume matching
+
+  /**
+   * Start a pass of the volume matching (KONZEPT.md, section 8.10): this
+   * device measures, the other devices of the line play their tone one after
+   * the other. With add, the pass adds to the round, if the round has a
+   * result and this device did not measure in it yet. Else a new round
+   * starts.
+   */
+  private levelStart(conn: Conn, p: Player, add: boolean): void {
+    if (this.race || this.phase !== 'lobby') return;
+    const now = this.env.now();
+    const level = this.data.level;
+    if (level?.status === 'measuring' && now <= level.endAt + LEVEL_RESULT_WAIT_MS) {
+      conn.send({ t: 'error', message: 'Es wird schon gemessen.' });
+      return;
+    }
+    const others = this.lineup().filter((q) => q !== p);
+    if (others.length === 0) {
+      conn.send({ t: 'error', message: 'Zum Angleichen braucht es mindestens zwei Geräte.' });
+      return;
+    }
+    const first = now + LEVEL_LEAD_MS;
+    const keep = add && level !== undefined && level.passes.length > 0 && !level.passes.some((x) => x.mic === p.id);
+    this.data.level = {
+      pass: (level?.pass ?? 0) + 1,
+      status: 'measuring',
+      mic: p.id,
+      slots: others.map((q, i) => ({ player: q.id, at: first + i * LEVEL_SLOT_MS })),
+      endAt: first + (others.length - 1) * LEVEL_SLOT_MS + LEVEL_TONE_MS,
+      reason: '',
+      passes: keep ? level.passes : [],
+      maxed: level?.maxed ?? [],
+    };
+    this.changed();
+  }
+
+  /** The levels of a pass from the device that measured. */
+  private levelResult(p: Player, msg: Extract<ClientMessage, { t: 'levelResult' }>): void {
+    const level = this.data.level;
+    if (level?.status !== 'measuring' || level.mic !== p.id || msg.pass !== level.pass) return;
+    if (!isLevelDb(msg.noise) || msg.noise === null || !Array.isArray(msg.levels)) return;
+    const inPass = new Set(level.slots.map((s) => s.player));
+    const levels: LevelReading[] = [];
+    for (const r of (msg.levels as unknown[]).slice(0, MAX_DEVICES)) {
+      if (typeof r !== 'object' || r === null) continue;
+      const { player, db } = r as { player?: unknown; db?: unknown };
+      if (typeof player !== 'string' || !inPass.has(player) || !isLevelDb(db) || levels.some((x) => x.player === player)) continue;
+      levels.push({ player, db });
+    }
+    level.passes = [...level.passes, { mic: p.id, noise: msg.noise, levels }];
+    level.status = 'done';
+    this.changed();
+  }
+
+  private levelFail(reason: string): void {
+    const level = this.data.level;
+    if (!level) return;
+    level.status = 'failed';
+    level.reason = reason;
+  }
+
+  /** Volume matching for the lobby message, with the result for the devices of the line. */
+  private lobbyLevel(lineup: Player[]): LobbyLevel | undefined {
+    const level = this.data.level;
+    if (!level) return undefined;
+    // No timer runs in the lobby: a pass without a result fails at the next change.
+    if (level.status === 'measuring' && this.env.now() > level.endAt + LEVEL_RESULT_WAIT_MS) this.levelFail('Vom messenden Gerät kam kein Ergebnis.');
+    return {
+      pass: level.pass,
+      status: level.status,
+      mic: level.mic,
+      slots: level.slots,
+      reason: level.reason,
+      mics: level.passes.map((x) => x.mic),
+      ...levelResult(
+        level.passes,
+        lineup.map((q) => q.id),
+        level.maxed,
+      ),
+    };
   }
 
   // ------------------------------------------------------------------- race
@@ -530,6 +669,7 @@ export class RoomCore {
     };
     this.phase = 'race';
     this.lastResult = null;
+    if (this.data.level?.status === 'measuring') this.levelFail('Das Rennen hat begonnen.');
     this.broadcast({ t: 'race', ...setup });
     this.changed();
   }
@@ -630,6 +770,7 @@ export class RoomCore {
         variant: plan.ok ? plan.variant : 0,
         variants: plan.ok ? plan.variants : 0,
       },
+      level: this.lobbyLevel(lineup),
     });
     this.env.persist(this.data);
   }
@@ -640,11 +781,16 @@ export class RoomCore {
 }
 
 function cleanName(name: unknown): string {
-  if (typeof name !== 'string') return '';
-  return name
+  return cleanText(name, MAX_NAME_LENGTH);
+}
+
+/** Text from a client without control characters, at most max characters. */
+function cleanText(text: unknown, max: number): string {
+  if (typeof text !== 'string') return '';
+  return text
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim()
-    .slice(0, MAX_NAME_LENGTH);
+    .slice(0, max);
 }
 
 /** A tap position in the viewport, a bit outside is the edge. */
