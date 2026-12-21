@@ -622,16 +622,29 @@ Die Runden aus 7.6 haben nur rechte Winkel und brauchen zwischen zwei Rasterlini
 
 **Freie Kurse** (`circuitTracks` in `circuitTrack.ts`): Strecken mit Geraden in jeder Richtung und Kurven mit jedem Winkel. So passen Dellen, Schikanen, Diagonalen und Achten schon bei größerem Faktor.
 
-1. **Anfang:** die Ecken einer Runde aus 7.6. Für eine Acht tauschen zwei gegenüberliegende Kanten ihre Partner, so kreuzen sie sich.
+1. **Anfang:** die Ecken einer Runde aus 7.6, ein Rechteck um alle Geräte (gut für Ringe) oder ein Baum aus Geräten (`outline.ts`). Beim Baum verbindet eine zufällige Auswahl von Kanten alle Geräte, und die Straße geht einmal außen herum: über jede gewählte Kante hin und zurück, mit einer Kehre an jedem Ende. So entstehen auf denselben Geräten zum Beispiel ein C, ein S oder ein T. Der Baum braucht kein Raster und passt darum auch über kurze Kanten. Für eine Acht tauschen zwei gegenüberliegende Kanten ihre Partner, so kreuzen sie sich.
 2. **Suche:** Die Ecken wandern zufällig, Ecken kommen dazu oder fallen weg (Schwellenwert-Verfahren). Gut sind eine lange Straße und viele Kurven in beide Richtungen. Die Regeln kosten im Lauf der Suche immer mehr: Straße außerhalb der Fläche, zwei Teile der Straße zu nah beieinander, zu enge Kurven, Geräte ohne Strecke. Auch Straße im Spalt zwischen zwei Geräten kostet, damit die Strecke eine Kante quer schneidet und nicht an ihr entlangläuft. Jede Suche bevorzugt andere Werte, so entstehen andere Formen. Eine Suche, die nach einem Fünftel der Schritte noch weit von den Regeln weg ist, hört auf.
 3. **Gleich lange Spuren:** Eine Runde behält immer zwei Geraden in genau entgegengesetzter Richtung mit 180° Drehung dazwischen, dort liegen die beiden Spurkreuzungen (4.4). Eine Acht hat die Gesamtdrehung 0°.
 4. **Prüfen:** dieselbe Prüfung wie in 7.6 (Straße auf den Bildschirmen, Abstand, mindestens 40 mm pro Gerät, Start auf einem Gerät). Das X einer Acht liegt ganz auf einem Gerät, Kreuzungswinkel mindestens etwa 57°.
+5. **Verteilung:** Es gibt mehrere Arten von Suchen (Faktor, Runde oder Acht, Anfang). Findet eine Art auf dieser Anordnung oft neue Formen, kommt sie öfter dran. Die Suche endet bei 24 neuen Formen oder nach einer festen Menge an Arbeit.
 
-**Auswahl verschiedener Strecken** (`pickVaried` in `variety.ts`): Die Umrisse und Serpentinen (7.1, 7.2), die Runden (7.6) und die freien Kurse kommen in einen Topf. Die Form einer Strecke ist ihre Richtung entlang der Runde. Größe, Lage, Drehung und Startpunkt zählen nicht, zwei verschieden große Ovale haben also fast dieselbe Form. Zuerst kommt eine Acht (wenn eingeschaltet und möglich), bei der Linie die erste feste Form. Danach kommt immer die Strecke mit der besten Mischung aus Wert (Länge mal Faktor², mehr für viele Kurven) und Unterschied zu allen Strecken davor. Sieht jede übrige Strecke fast aus wie eine aus der Liste, ist die Liste zu Ende. Es gibt höchstens 12 Strecken, davon höchstens vier Achten, abwechselnd als Kreuzung und als Brücke. Gibt es nur eine Acht, steht sie am Ende noch einmal in der anderen Art. Der Host blättert in der Lobby durch die Liste, dort ist sie nach Schwierigkeit sortiert (7.8).
+**Auswahl verschiedener Strecken** (`pickVaried` in `variety.ts`): Die Umrisse und Serpentinen (7.1, 7.2), die Runden (7.6) und die freien Kurse kommen in einen Topf. Die Form einer Strecke ist ihre Richtung entlang der Runde. Größe, Lage, Drehung und Startpunkt zählen nicht, zwei verschieden große Ovale haben also fast dieselbe Form. Zuerst kommt eine Acht (wenn eingeschaltet und möglich), bei der Linie die erste feste Form. Danach kommt immer die Strecke mit der besten Mischung aus Wert (Länge mal Faktor⁴, mehr für viele Kurven, eine breite Straße zählt also viel) und Unterschied zu allen Strecken davor. Haben mehr als die Hälfte der Strecken dieselbe Schwierigkeit (7.8), kommen die anderen Stufen zuerst. Höchstens ein Drittel sind Achten, abwechselnd als Kreuzung und als Brücke. Gibt es nur eine Acht, steht sie am Ende noch einmal in der anderen Art. Der Host blättert in der Lobby durch die Liste, dort ist sie nach Schwierigkeit sortiert (7.8).
 
-Stand: Zwei bis sechs Handys im Rechteck geben meist 12 Strecken, höchstens zwei davon sind Ovale. Sehr schmale Formen (L oder T aus Handys) geben 3 bis 7, weil auf jedem Arm nur Platz für hin und zurück ist.
+**Wie viele Strecken** (`mostTracks`): Die Liste soll zu jeder Anordnung genug Auswahl geben, aber der Host soll sie vor einem Rennen noch durchblättern können. Die Obergrenze hängt deshalb von der Zahl der Geräte ab:
 
-**Rechenzeit:** etwa 200 bis 300 ms für eine neue Anordnung (Node). Der Aufwand der Suche ist begrenzt, gezählt in Rechenschritten und nicht in Zeit. Alles ist deterministisch (der Startwert kommt aus der Anordnung). `trackChoices` merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
+| Geräte | Höchstens | Kompakt gelegt (Reihe, Rechteck) | Schmal gelegt (T, L, Ring, U, schmaler Streifen) |
+|---|---|---|---|
+| 2 | 8 | 8 | 5 bis 6 |
+| 3 | 10 | 10 | 5 |
+| 4 | 12 | 12 | 5 bis 6 |
+| 5 | 12 | 12 | 5 bis 11 |
+| 6 | 12 | 12 | 6 bis 8 |
+
+Die Zahlen gelten für typische Anordnungen aus Handys. Ein Gerät allein hat höchstens 6 Strecken. Mit viel mehr Rechenzeit gäbe es auf kompakten Anordnungen 20 bis 40 verschiedene Formen, die Grenze ist also eine Entscheidung für die Bedienung. Auf schmalen Anordnungen begrenzt der Platz: Auf jedem Arm passt nur eine Straße hin und zurück.
+
+Die Liste ist auch zu Ende, wenn jede übrige Strecke fast aussieht wie eine aus der Liste. „Fast gleich“ heißt: Die Richtungen der beiden Strecken unterscheiden sich im Mittel um weniger als 0,45 (rund 26°). Hat die Liste noch keine fünf Strecken, reicht ein Unterschied von 0,3.
+
+**Rechenzeit:** etwa 300 bis 500 ms für eine neue Anordnung (Node). Der Aufwand der Suche ist begrenzt, gezählt in Rechenschritten und nicht in Zeit. Alles ist deterministisch (der Startwert kommt aus der Anordnung). `trackChoices` merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
 
 ### 7.8 Schwierigkeit: Easy, Medium, Hard (seit Dezember 2026)
 
@@ -971,7 +984,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 12 deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
 **Offen** (ohne Reihenfolge):

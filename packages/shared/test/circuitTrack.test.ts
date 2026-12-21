@@ -7,6 +7,7 @@ import {
   step,
   straight,
   trackChoices,
+  trackDifficulty,
   trackScale,
   type TileRect,
   type TrackDef,
@@ -14,7 +15,7 @@ import {
 import { circuitTracks } from '../src/track/circuitTrack.ts';
 import { angleOf } from '../src/track/course.ts';
 import { loopSearch } from '../src/track/loopTrack.ts';
-import { MIN_SHAPE_DISTANCE, pickVaried, shapeDistance, shapeOf } from '../src/track/variety.ts';
+import { MIN_NARROW_DISTANCE, MIN_SHAPE_DISTANCE, mostTracks, pickVaried, shapeDistance, shapeOf } from '../src/track/variety.ts';
 import { across, at, caseH, caseW, checkTrack, PHONE, TABLET, type Device } from './trackRules.ts';
 
 const P = PHONE;
@@ -32,6 +33,31 @@ const LAYOUTS: [string, TileRect[]][] = [
   ['six phones, three and three', grid(P, 3, 2)],
   ['a tablet and two phones', [at(0, TABLET, 0, 0), at(1, P, caseW(TABLET), 0), at(2, P, caseW(TABLET), caseH(P))]],
 ];
+/** Layouts with short edges or long arms, with the least number of tracks. */
+const NARROW: [string, number, TileRect[]][] = [
+  ['two phones upright, one over the other', 4, grid(P, 1, 2)],
+  ['four phones as a T', 3, [at(0, L, 0, caseH(P)), at(1, L, caseW(L), caseH(P)), at(2, P, 1.5 * caseW(L) - caseW(P) / 2, 0), at(3, L, 2 * caseW(L), caseH(P))]],
+  ['four phones as a ring', 5, [at(0, P, 0, 0), at(1, L, caseW(P), 0), at(2, P, caseW(L), caseW(P)), at(3, L, 0, caseH(P))]],
+  [
+    'five phones as a cross',
+    5,
+    [at(0, P, caseW(P), 0), at(1, P, 0, caseH(P) - 30), at(2, P, caseW(P), caseH(P)), at(3, P, 2 * caseW(P), caseH(P) - 30), at(4, P, caseW(P), 2 * caseH(P))],
+  ],
+  ['six phones, three rows of two', 5, grid(P, 2, 3)],
+  ['six phones across, two rows of three', 5, grid(L, 3, 2)],
+  [
+    'six phones as a ring',
+    3,
+    [
+      at(0, L, 0, 0),
+      at(1, L, caseW(L), 0),
+      at(2, P, 2 * caseW(L) - caseW(P), caseW(P)),
+      at(3, L, caseW(L), caseW(P) + caseH(P)),
+      at(4, L, 0, caseW(P) + caseH(P)),
+      at(5, P, 0, caseW(P)),
+    ],
+  ],
+];
 const BOTH = { cross: true, bridge: true };
 
 /** A loop that only turns left: a circle, an oval or a rectangle with round corners. */
@@ -41,7 +67,7 @@ describe('choice of tracks (KONZEPT.md, section 7.7)', () => {
   for (const [name, tiles] of LAYOUTS) {
     it(`has many different tracks for ${name}, and each keeps the rules`, () => {
       const tracks = trackChoices('free', tiles, tiles.length, BOTH);
-      expect(tracks.length).toBeGreaterThanOrEqual(8);
+      expect(tracks.length).toBe(mostTracks(tiles.length));
       for (const track of tracks) checkTrack(track, tiles, tiles.length);
       expect(new Set(tracks.map((t) => t.id)).size).toBe(tracks.length);
       // At most one oval in the first six, and at most two at all.
@@ -57,6 +83,26 @@ describe('choice of tracks (KONZEPT.md, section 7.7)', () => {
       });
     });
   }
+
+  for (const [name, least, tiles] of NARROW) {
+    it(`has at least ${least} tracks for ${name}, and each keeps the rules`, () => {
+      const tracks = trackChoices('free', tiles, tiles.length, BOTH);
+      expect(tracks.length).toBeGreaterThanOrEqual(least);
+      expect(tracks.length).toBeLessThanOrEqual(mostTracks(tiles.length));
+      for (const track of tracks) checkTrack(track, tiles, tiles.length);
+    });
+  }
+
+  it('has up to 8 tracks for two devices, 10 for three, and 12 for more', () => {
+    expect([2, 3, 4, 5, 6].map(mostTracks)).toEqual([8, 10, 12, 12, 12]);
+  });
+
+  it('does not have only hard tracks', () => {
+    for (const [name, tiles] of LAYOUTS) {
+      const hard = trackChoices('free', tiles, tiles.length, BOTH).filter((t) => trackDifficulty(t) === 'hard').length;
+      expect(hard, name).toBeLessThanOrEqual(0.75 * mostTracks(tiles.length));
+    }
+  });
 
   it('starts with a figure eight on four phones as a square, when it is switched on', () => {
     expect(trackChoices('free', SQUARE, 4, BOTH)[0]!.crossing).toBeDefined();
@@ -123,6 +169,11 @@ describe('difference of two shapes', () => {
     const width = 4 * 30 * (Math.sqrt(3) / 2);
     return track(id, [straight(150), left, straight(30), left, straight((150 - width) * place), ...dent, straight((150 - width) * (1 - place)), left, straight(30), left]);
   };
+  /** An L: one full turn to the right between the left turns. */
+  const hook = (id: string): TrackDef => {
+    const left = arc(30, 90, 'left');
+    return track(id, [straight(200), left, straight(20), left, straight(90), arc(30, 90, 'right'), straight(90), left, straight(20), left, straight(200), left]);
+  };
   const distance = (a: TrackDef, b: TrackDef): number => shapeDistance(shapeOf(a), shapeOf(b));
 
   it('does not depend on the size and the start', () => {
@@ -133,9 +184,12 @@ describe('difference of two shapes', () => {
     expect(distance(a, moved)).toBeLessThan(0.1);
   });
 
-  it('is small between two ovals and large between an oval and a loop with a dent', () => {
-    expect(distance(oval('a', 100, 30, 30), oval('b', 130, 40, 34))).toBeLessThan(MIN_SHAPE_DISTANCE);
-    expect(distance(oval('a', 150, 30, 30), bean('b', 0.5))).toBeGreaterThan(MIN_SHAPE_DISTANCE);
+  it('grows from two ovals over one small dent to a loop with an arm', () => {
+    const oval150 = oval('a', 150, 30, 30);
+    expect(distance(oval('a', 100, 30, 30), oval('b', 130, 40, 34))).toBeLessThan(MIN_NARROW_DISTANCE);
+    expect(distance(oval150, bean('b', 0.5))).toBeGreaterThan(MIN_NARROW_DISTANCE);
+    expect(distance(oval150, bean('b', 0.5))).toBeLessThan(MIN_SHAPE_DISTANCE);
+    expect(distance(oval150, hook('c'))).toBeGreaterThan(MIN_SHAPE_DISTANCE);
   });
 
   it('chooses one track of each shape, and starts with the given one', () => {

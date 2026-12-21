@@ -5,6 +5,7 @@ import {
   loopTrackProblem,
   loopTracks,
   planTrack,
+  trackChoices,
   step,
   TEST_TRACK,
   type SimEvent,
@@ -37,9 +38,10 @@ describe('track generator (KONZEPT.md, section 7.6)', () => {
   }
 
   it('has more than one shape to choose from', () => {
-    const tiles = LAYOUTS[3]![1];
-    const shapes = new Set(loopTracks(tiles, 3).map((t) => t.segments.map((s) => Math.sign(s.curvature)).join('')));
-    expect(shapes.size).toBeGreaterThan(1);
+    // The L of three phones is so narrow that a loop with right angles has only one shape. The free circuits add more.
+    const shapesOf = (tracks: TrackDef[]) => new Set(tracks.map((t) => t.segments.map((s) => Math.sign(s.curvature)).join(''))).size;
+    expect(shapesOf(loopTracks(LAYOUTS[4]![1], 3))).toBeGreaterThan(5);
+    expect(shapesOf(trackChoices('free', LAYOUTS[3]![1], 3))).toBeGreaterThan(2);
   });
 
   it('makes figure eights where the shape has a waist', () => {

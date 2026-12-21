@@ -38,7 +38,7 @@ export { roadFor, TRACK_SCALES, type LoopProblem, type Road } from './area.ts';
 export const MAX_LOOP_TRACKS = 12;
 
 /** Searches with other grid lines for each zoom step. */
-const RESTARTS = 12;
+const RESTARTS = 20;
 
 /** Zoom steps after the first one that fits: smaller tracks give other shapes. */
 const EXTRA_SCALES = 3;
@@ -80,7 +80,7 @@ interface Need {
   count: number;
 }
 
-function candidateLines(area: Area, road: Road): { xs: Line[]; ys: Line[]; xNeeds: Need[]; yNeeds: Need[] } {
+function candidateLines(area: Area, road: Road, both: boolean): { xs: Line[]; ys: Line[]; xNeeds: Need[]; yNeeds: Need[] } {
   const xs: Line[] = [];
   const ys: Line[] = [];
   const xNeeds: Need[] = [];
@@ -93,13 +93,18 @@ function candidateLines(area: Area, road: Road): { xs: Line[]; ys: Line[]; xNeed
     yNeeds.push(need(b.minY, b.maxY));
   }
   // Bridges: lines along the edge where the road can cross it. Their ends are the most wanted lines.
-  for (const { box, acrossX } of area.bridges) {
+  // On two devices together there is room for lines that each of them alone is too narrow for.
+  for (const { a, b, box, acrossX } of area.bridges) {
+    const p = area.bands[a] as Box;
+    const q = area.bands[b] as Box;
     if (acrossX) {
       addLines(ys, box.minY, box.maxY, road, 3.4);
       yNeeds.push(need(box.minY, box.maxY));
+      if (both) addLines(xs, Math.min(p.minX, q.minX), Math.max(p.maxX, q.maxX), road, 2);
     } else {
       addLines(xs, box.minX, box.maxX, road, 3.4);
       xNeeds.push(need(box.minX, box.maxX));
+      if (both) addLines(ys, Math.min(p.minY, q.minY), Math.max(p.maxY, q.maxY), road, 2);
     }
   }
   return { xs: merged(xs), ys: merged(ys), xNeeds, yNeeds };
@@ -357,12 +362,13 @@ class Search {
    * random part of the threshold is taken. The threshold falls to 0.
    * Returns the best areas that fit, the best first.
    */
-  run(w: Weights, rand: () => number): Uint8Array[] {
+  run(w: Weights, rand: () => number, full: boolean): Uint8Array[] {
     const { cols, rows } = this;
     if (cols < 1 || rows < 1) return [];
-    this.cells.fill(0);
+    // From one cell, or from all cells: devices as a ring have a hole that a small area cannot grow over.
+    this.cells.fill(full ? 1 : 0);
     this.cells[Math.floor(rand() * cols) * rows + Math.floor(rand() * rows)] = 1;
-    this.size = 1;
+    this.size = full ? cols * rows : 1;
     this.steps = this.trace();
     this.swap();
     let current = this.score(this.steps, false, w);
@@ -671,7 +677,8 @@ interface Found {
 function tracksAt(tiles: readonly TileRect[], road: Road, seed: number, name: string): Found[] | LoopProblem {
   const area = areaFor(tiles, road);
   if ('kind' in area) return area;
-  const lines = candidateLines(area, road);
+  const single = candidateLines(area, road, false);
+  const double = candidateLines(area, road, true);
   const rand = random(seed);
   const shapes = new Set<string>();
   const out: Found[] = [];
@@ -679,6 +686,7 @@ function tracksAt(tiles: readonly TileRect[], road: Road, seed: number, name: st
   for (let restart = 0; restart < RESTARTS; restart++) {
     // A third of the searches takes the edges of the boxes first (simpler shapes), the others mix all lines.
     const jitter = restart % 3 === 0 ? 0.4 : 1.6;
+    const lines = restart % 2 === 0 ? single : double;
     const xs = pickLines(lines.xs, lines.xNeeds, road.pitch, jitter, rand);
     const ys = pickLines(lines.ys, lines.yNeeds, road.pitch, jitter, rand);
     if (xs.length < 2 || ys.length < 2) continue;
@@ -689,7 +697,7 @@ function tracksAt(tiles: readonly TileRect[], road: Road, seed: number, name: st
       heat: road.pitch,
       iterations: Math.min(4000, 300 + 50 * cells),
     };
-    for (const cells of search.run(weights, rand)) {
+    for (const cells of search.run(weights, rand, restart % 4 === 3)) {
       const poly = search.polygon(cells);
       if (!poly) continue;
       const key = poly.x.map((x, k) => `${Math.round(x)},${Math.round(poly.y[k] as number)}`).join(' ');
