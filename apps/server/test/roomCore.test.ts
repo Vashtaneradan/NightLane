@@ -4,6 +4,9 @@ import {
   createWorld,
   DEFAULT_BEZEL_MM,
   GLIDER_STATS,
+  LEVEL_LEAD_MS,
+  LEVEL_RESULT_WAIT_MS,
+  LEVEL_SLOT_MS,
   RollbackSim,
   TICK_RATE,
   type ServerMessage,
@@ -426,5 +429,138 @@ describe('connect mode', () => {
     const race = b.last('race')!;
     // b lies upside down, its right edge touches the right edge of a.
     expect(race.tiles.map((t) => t.rotation)).toEqual([0, 2]);
+  });
+});
+
+describe('volume matching', () => {
+  it('lets each other device play its tone one after the other while one device measures', () => {
+    const { room, join, now } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    const start = now();
+    room.message(b, { t: 'levelStart' });
+    const level = c.last('lobby')!.level!;
+    expect(level.status).toBe('measuring');
+    expect(level.mic).toBe(b.playerId);
+    expect(level.slots).toEqual([
+      { player: a.playerId, at: start + LEVEL_LEAD_MS },
+      { player: c.playerId, at: start + LEVEL_LEAD_MS + LEVEL_SLOT_MS },
+    ]);
+    // A second start during the pass is refused.
+    room.message(a, { t: 'levelStart' });
+    expect(a.last('error')?.message).toMatch(/schon gemessen/);
+  });
+
+  it('tells each device to go up or down, and fills in the measuring device with a second pass', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    const [ia, ib, ic] = [a.playerId!, b.playerId!, c.playerId!];
+    room.message(a, { t: 'levelStart' });
+    const pass1 = a.last('lobby')!.level!.pass;
+    // Only the measuring device can send the result, only for the devices of the pass.
+    room.message(b, { t: 'levelResult', pass: pass1, noise: -80, levels: [{ player: ic, db: -40 }] });
+    expect(a.last('lobby')!.level!.status).toBe('measuring');
+    room.message(a, {
+      t: 'levelResult',
+      pass: pass1,
+      noise: -80,
+      levels: [
+        { player: ib, db: -50 },
+        { player: ic, db: -44 },
+        { player: ia, db: -10 },
+      ],
+    });
+    let level = b.last('lobby')!.level!;
+    expect(level.status).toBe('done');
+    expect(level.mics).toEqual([ia]);
+    expect(level.devices.map((d) => [d.player, d.advice])).toEqual([
+      [ia, 'missing'],
+      [ib, 'up'],
+      [ic, 'down'],
+    ]);
+    // B holds up next and measures A. Its microphone hears 6 dB more.
+    room.message(b, { t: 'levelStart', add: true });
+    const pass2 = b.last('lobby')!.level!.pass;
+    room.message(b, {
+      t: 'levelResult',
+      pass: pass2,
+      noise: -74,
+      levels: [
+        { player: ia, db: -41 },
+        { player: ic, db: -38 },
+      ],
+    });
+    level = c.last('lobby')!.level!;
+    expect(level.mics).toEqual([ia, ib]);
+    // A: -41 + (-44 - -38) = -47. The mean of -47, -50 and -44 is -47.
+    expect(level.devices.find((d) => d.player === ia)).toMatchObject({ db: -47, advice: 'ok' });
+    expect(level.target).toBe(-47);
+  });
+
+  it('starts a new round when the device measured in the round before', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'levelStart' });
+    room.message(a, { t: 'levelResult', pass: 1, noise: -80, levels: [{ player: b.playerId!, db: -50 }] });
+    room.message(a, { t: 'levelStart', add: true });
+    room.message(a, { t: 'levelResult', pass: 2, noise: -80, levels: [{ player: b.playerId!, db: -45 }] });
+    const level = a.last('lobby')!.level!;
+    expect(level.mics).toEqual([a.playerId]);
+    expect(level.devices.find((d) => d.player === b.playerId)?.db).toBe(-45);
+  });
+
+  it('lowers the target to a device that cannot play louder', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    room.message(a, { t: 'levelStart' });
+    room.message(a, {
+      t: 'levelResult',
+      pass: 1,
+      noise: -80,
+      levels: [
+        { player: b.playerId!, db: -52 },
+        { player: c.playerId!, db: -44 },
+      ],
+    });
+    room.message(b, { t: 'levelMax', on: true });
+    const level = c.last('lobby')!.level!;
+    expect(level.target).toBe(-52);
+    expect(level.devices.find((d) => d.player === b.playerId)).toMatchObject({ advice: 'ok', max: true });
+    expect(level.devices.find((d) => d.player === c.playerId)?.advice).toBe('down');
+  });
+
+  it('fails a pass when the measuring device leaves, cancels, or sends no result', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    room.message(a, { t: 'levelStart' });
+    room.close(a);
+    expect(b.last('lobby')!.level).toMatchObject({ status: 'failed' });
+
+    room.message(b, { t: 'levelStart' });
+    const pass = b.last('lobby')!.level!.pass;
+    room.message(b, { t: 'levelCancel', pass, reason: 'B hat abgebrochen.\u0007' });
+    expect(c.last('lobby')!.level).toMatchObject({ status: 'failed', reason: 'B hat abgebrochen.' });
+
+    room.message(c, { t: 'levelStart' });
+    advance(LEVEL_LEAD_MS + LEVEL_SLOT_MS + LEVEL_RESULT_WAIT_MS);
+    // Without a result, the next start replaces the pass.
+    room.message(b, { t: 'levelStart' });
+    expect(b.last('lobby')!.level).toMatchObject({ status: 'measuring', mic: b.playerId });
+  });
+
+  it('needs a second device and works only in the lobby', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    room.message(a, { t: 'levelStart' });
+    expect(a.last('error')?.message).toMatch(/mindestens zwei/);
+    expect(a.last('lobby')!.level).toBeUndefined();
   });
 });

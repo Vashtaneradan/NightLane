@@ -1,5 +1,6 @@
 import { DriveVoice, gliderVoice, SlipVoice, type DriveInput, type GliderVoice } from './drive.ts';
 import { createNoise, EFFECT_BUS, playEffect, type EffectName, type EffectOptions } from './effects.ts';
+import { playLevelTone } from './level.ts';
 import type { CarSoundOutput, RaceSoundOutput } from './raceSound.ts';
 import { clamp01, loadSoundSettings, saveSoundSettings, type SoundSettings } from './settings.ts';
 
@@ -216,6 +217,21 @@ export class SoundEngine {
   }
 
   private stopPreview: (() => void) | null = null;
+
+  /**
+   * Test tone of the volume matching (KONZEPT.md, section 8.10) in delayMs,
+   * through the master volume like all sounds of the game. Returns a
+   * function that stops it, or null when the sound is off or not unlocked.
+   */
+  levelTone(delayMs: number): (() => void) | null {
+    const g = this.graph;
+    if (!g || !this.current.enabled) return null;
+    if (g.ctx.state !== 'running') void g.ctx.resume().catch(() => undefined);
+    // The speaker plays a bit after the context time: start earlier by that.
+    const reported = g.ctx.outputLatency || g.ctx.baseLatency || 0;
+    const latency = Number.isFinite(reported) ? Math.min(0.3, Math.max(0, reported)) : 0;
+    return playLevelTone(g.ctx, g.master, g.ctx.currentTime + Math.max(0.02, delayMs / 1000 - latency));
+  }
 
   /**
    * Output for the race sound. gliders gives the glider of each car, for its
