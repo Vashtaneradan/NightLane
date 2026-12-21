@@ -7,9 +7,15 @@ import {
   LEVEL_LEAD_MS,
   LEVEL_RESULT_WAIT_MS,
   LEVEL_SLOT_MS,
+  PAUSE_LEAD_TICKS,
+  PAUSE_LIMIT_MS,
+  raceStands,
+  raceTick,
   RollbackSim,
+  SILENCE_MS,
   TICK_RATE,
   trackDifficulty,
+  type RaceTiming,
   type ServerMessage,
 } from '@nightlane/shared';
 import { RoomCore, type Conn, type RoomData } from '../src/roomCore.ts';
@@ -368,16 +374,52 @@ describe('race', () => {
     expect(lateB.every((m) => m.tick >= 0)).toBe(true);
   });
 
-  it('ends the race with a result when all devices are gone', () => {
+  it('gives more time in the countdown until each player drove a race to the end', () => {
+    const { room, join, advance, now } = setup();
+    const a = join('A');
+    const b = new FakeConn();
+    room.open(b);
+    room.message(b, { t: 'join', name: 'B', firstRace: true });
+    room.message(a, { t: 'start' });
+    expect(a.last('race')!.startAt - now()).toBe(5000);
+    for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+      advance(50);
+      for (const c of [a, b]) room.message(c, { t: 'input', seq: ms, tick: Number.NaN, gas: ms % 600 < 350 });
+      room.update();
+    }
+    expect(a.last('result')!.rows.map((r) => r.place)).toEqual([1, 2]);
+    room.message(a, { t: 'start' });
+    expect(a.last('race')!.startAt - now()).toBe(3000);
+  });
+
+  it('starts the next race right from the result, on the same or on the next track', () => {
     const { room, join, advance } = setup();
     const a = join('A');
-    const watcher = join('W');
     room.message(a, { t: 'start' });
-    advance(4000);
-    room.update();
-    room.close(a);
-    room.close(watcher);
-    expect(room.running).toBe(false);
+    advance(3000);
+    room.message(a, { t: 'input', seq: 1, tick: 0, gas: true });
+    const drive = () => {
+      for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+        advance(50);
+        room.message(a, { t: 'ping', c: 0 });
+        room.message(a, { t: 'input', seq: 2 + ms, tick: Number.NaN, gas: ms % 400 < 250 });
+        room.update();
+      }
+    };
+    drive();
+    expect(a.last('lobby')!.phase).toBe('result');
+    const first = a.last('race')!;
+    room.message(a, { t: 'start' });
+    const second = a.last('race')!;
+    expect(second.raceId).toBe(first.raceId + 1);
+    expect(second.track.id).toBe(first.track.id);
+    expect([second.from, second.stopAt]).toEqual([0, null]);
+    advance(3000);
+    drive();
+    room.message(a, { t: 'track' });
+    expect(a.last('lobby')!.phase).toBe('result');
+    room.message(a, { t: 'start' });
+    expect(a.last('race')!.track.id).not.toBe(first.track.id);
   });
 
   it('gives a device that comes back during the race the race and a snapshot', () => {
@@ -392,8 +434,263 @@ describe('race', () => {
     const again = join('B', token);
     expect(again.last('race')).toBeDefined();
     expect(again.last('state')?.state.tick).toBeGreaterThan(0);
-    // The car of the device that left rolls out: its gas is off.
+    // The device starts again with the gas off.
     expect(a.all('input').some((m) => m.car === 1 && m.gas === false)).toBe(true);
+  });
+});
+
+describe('pause', () => {
+  /** A race of players that all give a sign of life every 50 ms, except the players in quiet. */
+  function race(names: string[]) {
+    const s = setup();
+    const conns = new Map(names.map((n) => [n, s.join(n)]));
+    const conn = (n: string): FakeConn => conns.get(n)!;
+    const quiet = new Set<string>();
+    s.room.message(conn(names[0]!), { t: 'start' });
+    let seq = 0;
+    return {
+      ...s,
+      conn,
+      quiet,
+      run(ms: number, drive?: (t: number) => void) {
+        for (let t = 0; t < ms; t += 50) {
+          s.advance(50);
+          for (const [n, c] of conns) if (!quiet.has(n)) s.room.message(c, { t: 'ping', c: 0 });
+          drive?.(t);
+          s.room.update();
+        }
+      },
+      gas(n: string, tick: number, on: boolean) {
+        s.room.message(conn(n), { t: 'input', seq: ++seq, tick, gas: on });
+      },
+      drop(n: string) {
+        quiet.add(n);
+        s.room.close(conn(n));
+      },
+      back(n: string) {
+        const c = s.join('', conn(n).last('welcome')!.token);
+        conns.set(n, c);
+        quiet.delete(n);
+        return c;
+      },
+      id: (n: string) => conn(n).last('welcome')!.you,
+    };
+  }
+
+  it('stops the race for all devices when a device is gone, and goes on when it is back', () => {
+    const r = race(['A', 'B']);
+    const a = r.conn('A');
+    const setupA = a.last('race')!;
+    r.run(3000);
+    r.gas('A', 0, true);
+    r.run(500);
+    r.drop('B');
+    const pause = a.last('pause')!;
+    expect(pause.missing).toEqual([r.id('B')]);
+    expect(pause.stopAt).toBe(60 + PAUSE_LEAD_TICKS);
+    expect(pause.until).toBe(r.now() + PAUSE_LIMIT_MS);
+
+    // A device that follows only the messages of the server, with the clock of the race.
+    const ctx = createContext(setupA.track, 2, setupA.params, setupA.laps, setupA.gliders);
+    const device = new RollbackSim(ctx, createWorld(ctx));
+    let timing: RaceTiming = pause;
+    let read = 0;
+    const follow = () => {
+      for (; read < a.inbox.length; read++) {
+        const m = a.inbox[read]!;
+        if (m.t === 'input') device.apply(m);
+        else if (m.t === 'pause' || m.t === 'resume') timing = m;
+      }
+      device.advanceTo(Math.floor(raceTick(timing, r.now())));
+    };
+
+    r.run(10000, follow);
+    expect(device.tick).toBe(pause.stopAt);
+    // An input in the pause counts at the tick of the pause.
+    r.gas('A', pause.stopAt! + 7, false);
+    expect(a.last('input')!.tick).toBe(pause.stopAt);
+
+    const b = r.back('B');
+    expect(b.last('race')!.stopAt).toBe(pause.stopAt);
+    expect(b.last('pause')).toBeDefined();
+    expect(b.last('state')!.state.tick).toBe(pause.stopAt);
+    r.run(50, follow);
+    const resume = a.last('resume')!;
+    expect(b.last('resume')).toEqual(resume);
+    expect([resume.from, resume.stopAt]).toEqual([pause.stopAt, null]);
+    expect(raceStands(resume, r.now() + 2900)).toBe(true);
+    expect(raceTick(resume, r.now() + 3000)).toBeCloseTo(pause.stopAt!, 6);
+    r.gas('A', pause.stopAt!, true);
+    r.run(5000, follow);
+    expect(device.tick).toBe(pause.stopAt! + 240);
+    const hash = a.last('hash')!;
+    expect(hash.tick).toBeGreaterThan(pause.stopAt! + 120);
+    expect(device.hashAt(hash.tick)).toBe(hash.hash);
+    expect(device.state.cars[0]!.laps + device.state.cars[0]!.s).toBeGreaterThan(0);
+  });
+
+  it('goes on without a device that does not come back, and its car rolls out', () => {
+    const r = race(['A', 'B']);
+    r.run(3000);
+    r.gas('B', 0, true);
+    r.run(500);
+    r.drop('B');
+    r.run(PAUSE_LIMIT_MS - 100);
+    expect(r.conn('A').last('resume')).toBeUndefined();
+    r.run(200);
+    const stopAt = r.conn('A').last('pause')!.stopAt;
+    expect(r.conn('A').last('resume')!.from).toBe(stopAt);
+    expect(r.conn('A').last('input')).toMatchObject({ car: 1, tick: stopAt, gas: false });
+    // The race does not wait a second time for the same device.
+    r.run(5000);
+    expect(r.conn('A').all('pause')).toHaveLength(1);
+    // Back in the race later: no pause. Gone again: a new pause.
+    r.back('B');
+    r.run(1000);
+    expect(r.conn('A').all('pause')).toHaveLength(1);
+    r.drop('B');
+    expect(r.conn('A').all('pause')).toHaveLength(2);
+  });
+
+  it('counts a device without a sign of life as gone', () => {
+    const r = race(['A', 'B']);
+    r.run(4000);
+    r.quiet.add('B');
+    r.run(SILENCE_MS - 100);
+    expect(r.conn('A').last('pause')).toBeUndefined();
+    r.run(200);
+    expect(r.conn('A').last('pause')!.missing).toEqual([r.id('B')]);
+    r.quiet.delete('B');
+    r.run(500);
+    expect(r.conn('A').last('resume')).toBeDefined();
+  });
+
+  it('waits for a phone that shows another app', () => {
+    const r = race(['A', 'B']);
+    r.run(4000);
+    r.room.message(r.conn('B'), { t: 'away', on: true });
+    expect(r.conn('A').last('pause')!.missing).toEqual([r.id('B')]);
+    r.run(2000);
+    expect(r.conn('A').last('resume')).toBeUndefined();
+    r.room.message(r.conn('B'), { t: 'away', on: false });
+    r.run(50);
+    expect(r.conn('A').last('resume')).toBeDefined();
+  });
+
+  it('lets the host end the pause, and each player when the host is gone', () => {
+    const r = race(['A', 'B', 'C']);
+    r.run(4000);
+    r.drop('C');
+    r.run(1000);
+    r.room.message(r.conn('B'), { t: 'goOn' });
+    expect(r.conn('A').last('resume')).toBeUndefined();
+    r.room.message(r.conn('A'), { t: 'goOn' });
+    expect(r.conn('A').all('resume')).toHaveLength(1);
+    r.run(4000);
+    r.drop('A');
+    r.run(1000);
+    r.room.message(r.conn('B'), { t: 'goOn' });
+    expect(r.conn('B').all('resume')).toHaveLength(2);
+    // Now the race has another host.
+    expect(r.conn('B').last('lobby')!.players.find((p) => p.host)!.name).toBe('B');
+  });
+
+  it('keeps the host when the host comes back in time', () => {
+    const r = race(['A', 'B']);
+    r.run(4000);
+    r.drop('A');
+    r.run(1000);
+    r.back('A');
+    r.run(4000);
+    expect(r.conn('B').last('lobby')!.players.find((p) => p.host)!.name).toBe('A');
+  });
+
+  it('waits longer when one more device is gone', () => {
+    const r = race(['A', 'B', 'C']);
+    r.run(4000);
+    r.drop('B');
+    r.run(20000);
+    r.drop('C');
+    const pause = r.conn('A').last('pause')!;
+    expect(pause.missing).toEqual([r.id('B'), r.id('C')]);
+    expect(pause.until).toBe(r.now() + PAUSE_LIMIT_MS);
+    r.back('B');
+    r.run(50);
+    expect(r.conn('A').last('pause')).toMatchObject({ missing: [r.id('C')], until: pause.until, stopAt: pause.stopAt });
+    expect(r.conn('A').last('resume')).toBeUndefined();
+  });
+
+  it('starts the countdown again when a device is gone in a countdown', () => {
+    const r = race(['A', 'B']);
+    r.run(1000);
+    r.drop('B');
+    expect(r.conn('A').last('pause')).toMatchObject({ from: 0, stopAt: 0 });
+    r.run(5000);
+    r.back('B');
+    r.run(50);
+    expect(r.conn('A').last('resume')).toEqual({ t: 'resume', startAt: r.now() + 3000, from: 0, stopAt: null });
+    r.run(4000);
+    r.drop('B');
+    const stopAt = r.conn('A').last('pause')!.stopAt!;
+    r.run(1000);
+    r.back('B');
+    r.run(1000);
+    r.drop('B');
+    expect(r.conn('A').last('pause')).toMatchObject({ from: stopAt, stopAt });
+  });
+
+  it('waits when all devices are gone, and ends the race when nobody comes back', () => {
+    const r = race(['A', 'B']);
+    r.run(4000);
+    r.drop('A');
+    r.drop('B');
+    r.run(10000);
+    expect(r.room.running).toBe(true);
+    r.back('B');
+    r.back('A');
+    r.run(50);
+    expect(r.conn('A').last('resume')).toBeDefined();
+    r.run(4000);
+    r.drop('A');
+    r.drop('B');
+    r.run(PAUSE_LIMIT_MS + 50);
+    expect(r.room.running).toBe(false);
+    expect(r.back('A').last('result')).toBeDefined();
+  });
+
+  it('does not wait for a device that only watches', () => {
+    const r = race(['A']);
+    const watcher = r.join('W');
+    r.run(4000);
+    r.room.close(watcher);
+    r.run(1000);
+    expect(r.conn('A').last('pause')).toBeUndefined();
+  });
+
+  it('does not count the pause as time after the first finish', () => {
+    const r = race(['A', 'B', 'C']);
+    // Only A drives, with short gas pulses. The others stand on the start line.
+    let finished = 0;
+    r.run(3000);
+    const drive = (t: number) => {
+      if (t % 200 === 0) r.gas('A', Number.NaN, (t / 200) % 3 !== 2);
+    };
+    const state = () => {
+      r.room.message(r.conn('A'), { t: 'resync' });
+      return r.conn('A').last('state')!.state;
+    };
+    while (state().cars[0]!.laps < 5 && ++finished < 200) r.run(1200, drive);
+    expect(r.room.running).toBe(true);
+    r.run(5000);
+    r.drop('C');
+    r.run(20000);
+    expect(r.room.running).toBe(true);
+    r.back('C');
+    r.run(8000);
+    expect(r.room.running).toBe(true);
+    r.run(16000);
+    expect(r.room.running).toBe(false);
+    expect(r.conn('A').last('result')!.rows.map((x) => x.place)).toEqual([1, 0, 0]);
   });
 });
 

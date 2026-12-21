@@ -250,6 +250,19 @@ describe('race sound', () => {
     expect(out.names()).toEqual(['countdown', 'countdown', 'countdown', 'go']);
   });
 
+  it('plays no start tone when a pause stops the countdown, and beeps again in the next one', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    for (const left of [3, 2, null, null]) race.frame(0, own(car()), left);
+    expect(out.names()).toEqual(['countdown', 'countdown']);
+    for (const left of [3, 2, 1, 0]) race.frame(0, own(car()), left);
+    expect(out.names()).toEqual(['countdown', 'countdown', 'countdown', 'countdown', 'countdown', 'go']);
+    // A race that ends in a pause.
+    race.frame(0, own(car()), null);
+    race.frame(0, own(car()), 0);
+    expect(out.names()).toHaveLength(6);
+  });
+
   it('skips a lamp beep that comes too late after a long frame, so two beeps never come together', () => {
     const out = new FakeOutput();
     const race = new RaceSound(out, 5);

@@ -2,8 +2,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { RaceSetup } from '@nightlane/shared';
 import { NetGame, type NetHudState } from '../game/netGame.ts';
-import type { Session } from '../net/session.ts';
+import { isFirstRace, type Session } from '../net/session.ts';
 import NetHud from './NetHud.vue';
+import PauseView from './PauseView.vue';
 import { trackShot } from './trackShot.ts';
 
 const props = defineProps<{ session: Session; race: RaceSetup; you: string; stats: boolean }>();
@@ -11,6 +12,8 @@ const props = defineProps<{ session: Session; race: RaceSetup; you: string; stat
 const host = ref<HTMLDivElement | null>(null);
 const hud = shallowRef<NetHudState | null>(null);
 let game: NetGame | null = null;
+/** The first race on this device: the countdown shows how to drive. */
+const firstRace = isFirstRace();
 
 onMounted(async () => {
   trackShot.value = null;
@@ -25,6 +28,8 @@ onMounted(async () => {
 });
 
 const finishing = computed(() => props.session.state.finishing);
+/** The race stands for a pause, or this device has no connection. */
+const paused = computed(() => !finishing.value && (props.session.state.pause !== null || props.session.state.status !== 'open'));
 /** All cars in the finish, or the time after the first finish ran out. */
 const allIn = computed(() => props.session.state.result?.rows.every((r) => r.place > 0) ?? true);
 
@@ -50,7 +55,8 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="host" class="stage" />
-  <NetHud v-if="hud" :hud="hud" :stats="stats" />
+  <NetHud v-if="hud && !paused" :hud="hud" :stats="stats" :first-race="firstRace" />
+  <PauseView v-if="paused" :session="session" />
   <div v-if="finishing" class="finish">
     <div class="big">FINISH</div>
     <div class="small">{{ allIn ? 'Alle sind im Ziel' : 'Die Zeit ist um' }}</div>

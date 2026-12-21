@@ -11,6 +11,7 @@ export * from './layout/layout.ts';
 export * from './layout/freeLayout.ts';
 export * from './net/protocol.ts';
 export * from './net/clock.ts';
+export * from './net/raceClock.ts';
 export * from './net/level.ts';
 export * from './net/inputs.ts';
 export * from './net/rollback.ts';

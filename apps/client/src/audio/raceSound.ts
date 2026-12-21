@@ -83,9 +83,9 @@ export class RaceSound {
   /**
    * Call once per frame. time is a clock in seconds, cars the cars by index
    * with their volume on this device, countdown the seconds until the start
-   * (0 after the start or without start lights).
+   * (0 after the start or without start lights, null in a pause: then no start sound follows).
    */
-  frame(time: number, cars: readonly (HeardCar | null)[], countdown = 0): void {
+  frame(time: number, cars: readonly (HeardCar | null)[], countdown: number | null = 0): void {
     this.countdown(countdown);
     for (const [i, channel] of this.channels) if (!cars[i]) channel.out.setPresence(0);
     cars.forEach((heard, i) => {
@@ -197,8 +197,10 @@ export class RaceSound {
   }
 
   /** Lamp beeps at 3, 2, 1, and a higher tone at the start. */
-  private countdown(seconds: number): void {
-    if (seconds > 0) {
+  private countdown(seconds: number | null): void {
+    if (seconds === null) {
+      this.lastCount = null;
+    } else if (seconds > 0) {
       const n = Math.ceil(seconds);
       if (n !== this.lastCount) {
         this.lastCount = n;

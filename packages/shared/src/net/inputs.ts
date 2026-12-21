@@ -60,6 +60,11 @@ export class InputTimeline {
     return last ? last.tick : -Infinity;
   }
 
+  /** Remove all changes. */
+  clear(): void {
+    for (const list of this.lists) list.length = 0;
+  }
+
   /**
    * Remove changes that are no longer needed before tick. The last change
    * before tick stays, because it gives the gas at tick.

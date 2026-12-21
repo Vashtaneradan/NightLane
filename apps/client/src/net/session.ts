@@ -8,7 +8,9 @@ import {
   isVehicle,
   MAX_NAME_LENGTH,
   nearestEdge,
+  SILENCE_MS,
   type ClientMessage,
+  type RacePause,
   type RaceSetup,
   type Rotation,
   type ServerMessage,
@@ -18,8 +20,8 @@ import { detectModel, deviceMmPerPx, isIpad, isPhone } from './deviceScale.ts';
 
 export type LobbyMessage = Extract<ServerMessage, { t: 'lobby' }>;
 export type ResultMessage = Extract<ServerMessage, { t: 'result' }>;
-/** Messages that the race view handles. */
-export type RaceMessage = Extract<ServerMessage, { t: 'input' | 'hash' | 'state' }>;
+/** Messages that the race view handles. race: this device is back in the race after a reconnect. */
+export type RaceMessage = Extract<ServerMessage, { t: 'input' | 'hash' | 'state' | 'pause' | 'resume' | 'race' }>;
 
 export interface SessionState {
   code: string;
@@ -27,6 +29,8 @@ export interface SessionState {
   you: string | null;
   lobby: LobbyMessage | null;
   race: RaceSetup | null;
+  /** The race waits for devices that are gone (KONZEPT.md, section 3.7). */
+  pause: RacePause | null;
   result: ResultMessage | null;
   /**
    * The race is over, but the race view stays for a short time with a
@@ -45,6 +49,8 @@ export interface SessionState {
 const PING_BURST = 20;
 const PING_BURST_MS = 50;
 const PING_MS = 1000;
+/** A timer that is later than this, in ms: the browser stopped the page, for example behind another app. */
+const FROZEN_MS = 2500;
 /** Time of the finish text over the track, before the result shows, in ms. */
 const FINISH_SHOW_MS = 4000;
 
@@ -52,9 +58,16 @@ const NAME_KEY = 'nightlane.name';
 const VEHICLE_KEY = 'nightlane.vehicle';
 /** Correction of the scale as a factor. (The older key nightlane.mmPerPx held an absolute value and is no longer read.) */
 const SCALE_FIX_KEY = 'nightlane.scaleFix';
+/** Set when this device drove a race to its end. */
+const DROVE_KEY = 'nightlane.drove';
 
 export function savedName(): string {
   return storage.get(NAME_KEY) ?? '';
+}
+
+/** True until this device drove its first race to the end: then the race shows how to drive (KONZEPT.md, section 5, step 5). */
+export function isFirstRace(): boolean {
+  return storage.get(DROVE_KEY) === null;
 }
 
 /** Glider that this device chose last time, or undefined. */
@@ -74,6 +87,8 @@ export class Session {
   private readonly conn: Connection;
   private pingTimer: ReturnType<typeof setTimeout> | null = null;
   private pings = 0;
+  /** Local time of the first ping without an answer, or null. */
+  private unanswered: number | null = null;
   private raceQueue: RaceMessage[] = [];
   private raceListener: ((msg: RaceMessage) => void) | null = null;
   /** Orientation of the browser when the device chose its rotation, in degrees. */
@@ -93,6 +108,7 @@ export class Session {
       you: null,
       lobby: null,
       race: null,
+      pause: null,
       result: null,
       finishing: false,
       error: null,
@@ -106,8 +122,10 @@ export class Session {
       this.state.status = s;
     };
     this.conn.onOpen = () => {
-      this.send({ t: 'join', name: this.name, token: storage.get(tokenKey(code)) ?? undefined, vehicle: savedVehicle() });
+      this.send({ t: 'join', name: this.name, token: storage.get(tokenKey(code)) ?? undefined, vehicle: savedVehicle(), firstRace: isFirstRace() });
+      if (this.isAway()) this.send({ t: 'away', on: true });
       this.pings = 0;
+      this.unanswered = null;
       this.schedulePing(0);
     };
     this.conn.onMessage = (msg) => this.receive(msg);
@@ -120,6 +138,8 @@ export class Session {
       if (this.sentSize && this.state.you && !this.state.race) this.sendTile();
     });
     window.addEventListener('resize', this.onResize);
+    window.addEventListener('online', this.onOnline);
+    document.addEventListener('visibilitychange', this.onVisibility);
   }
 
   stop(): void {
@@ -127,6 +147,8 @@ export class Session {
     if (this.pingTimer) clearTimeout(this.pingTimer);
     this.endFinish();
     window.removeEventListener('resize', this.onResize);
+    window.removeEventListener('online', this.onOnline);
+    document.removeEventListener('visibilitychange', this.onVisibility);
   }
 
   send(msg: ClientMessage): void {
@@ -144,14 +166,44 @@ export class Session {
   }
 
   /** The race view gets the race messages, also those that came before it started. */
-  listenRace(listener: ((msg: RaceMessage) => void) | null): void {
+  listenRace(listener: (msg: RaceMessage) => void): void {
     this.raceListener = listener;
-    if (listener) {
-      const queued = this.raceQueue;
-      this.raceQueue = [];
-      for (const m of queued) listener(m);
-    }
+    const queued = this.raceQueue;
+    this.raceQueue = [];
+    for (const m of queued) listener(m);
+    // The graphics just loaded, and the answers of the server had to wait. Measure the clock again.
+    this.pings = 0;
+    if (this.state.status === 'open') this.schedulePing(0);
   }
+
+  /** The race view is gone. The view of the next race can listen already. */
+  unlistenRace(listener: (msg: RaceMessage) => void): void {
+    if (this.raceListener === listener) this.raceListener = null;
+  }
+
+  // ---------------------------------------------------------- background
+
+  /**
+   * A phone that shows another app or is locked does not show its part of the
+   * track. So it counts as gone, and the race waits for it. A hidden browser
+   * tab on a computer does not count: there, tests run in many tabs.
+   */
+  private isAway(): boolean {
+    return document.hidden && window.matchMedia('(pointer: coarse)').matches;
+  }
+
+  private onVisibility = (): void => {
+    if (this.isAway()) {
+      this.send({ t: 'away', on: true });
+    } else if (!document.hidden) {
+      this.send({ t: 'away', on: false });
+      this.conn.retryNow();
+    }
+  };
+
+  private onOnline = (): void => {
+    this.conn.retryNow();
+  };
 
   // --------------------------------------------------------- tile choice
 
@@ -273,6 +325,7 @@ export class Session {
       case 'pong':
         this.clock.add(msg.c, msg.s, performance.now());
         this.state.clock = { offset: this.clock.offset, rtt: this.clock.rtt, count: this.clock.count };
+        this.unanswered = null;
         break;
       case 'welcome':
         this.state.you = msg.you;
@@ -293,6 +346,7 @@ export class Session {
         if (msg.phase === 'lobby') {
           this.endFinish();
           this.state.race = null;
+          this.state.pause = null;
           this.state.result = null;
         }
         break;
@@ -301,10 +355,19 @@ export class Session {
         this.endFinish();
         this.raceQueue = [];
         this.state.result = null;
-        this.state.race = { ...msg };
+        this.state.pause = null;
+        // Back in the same race after a reconnect: the race view stays and gets the new timing.
+        if (this.state.race?.raceId === msg.raceId) {
+          this.raceMessage(msg);
+        } else {
+          this.raceListener = null;
+          this.state.race = { ...msg };
+        }
         break;
       case 'result':
         this.state.result = msg;
+        this.state.pause = null;
+        if (msg.rows.some((r) => r.player === this.state.you && r.place > 0)) storage.set(DROVE_KEY, '1');
         if (this.state.race && !this.state.finishing) {
           // First the finish text over the track, then the result.
           this.state.finishing = true;
@@ -323,19 +386,42 @@ export class Session {
           if (this.state.error === msg.message) this.state.error = null;
         }, 4000);
         break;
+      case 'pause':
+      case 'resume':
+        this.state.pause = msg.t === 'pause' ? msg : null;
+        this.raceMessage(msg);
+        break;
       case 'input':
       case 'hash':
       case 'state':
-        if (this.raceListener) this.raceListener(msg);
-        else this.raceQueue.push(msg);
+        this.raceMessage(msg);
         break;
     }
   }
 
+  private raceMessage(msg: RaceMessage): void {
+    if (this.raceListener) this.raceListener(msg);
+    else this.raceQueue.push(msg);
+  }
+
   private schedulePing(delay: number): void {
     if (this.pingTimer) clearTimeout(this.pingTimer);
+    const due = performance.now() + delay;
     this.pingTimer = setTimeout(() => {
-      this.send({ t: 'ping', c: performance.now() });
+      const now = performance.now();
+      if (now - due > FROZEN_MS) {
+        // The page stood still, so the answers can still wait in the socket. Measure the clock again.
+        this.unanswered = null;
+        this.pings = 0;
+      }
+      if (this.state.status !== 'open') this.unanswered = null;
+      if (this.unanswered !== null && now - this.unanswered > SILENCE_MS) {
+        this.unanswered = null;
+        this.conn.drop();
+        return;
+      }
+      this.unanswered ??= now;
+      this.send({ t: 'ping', c: now });
       this.pings++;
       this.schedulePing(this.pings < PING_BURST ? PING_BURST_MS : PING_MS);
     }, delay);

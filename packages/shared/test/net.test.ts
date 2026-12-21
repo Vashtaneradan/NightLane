@@ -17,6 +17,11 @@ import {
   lineTracks,
   MAX_CORNER_RADIUS_MM,
   neededHeight,
+  pauseTiming,
+  raceCountdown,
+  raceStands,
+  raceTick,
+  resumeTiming,
   ROAD_GAP_MM,
   roadWidth,
   RollbackSim,
@@ -30,6 +35,7 @@ import {
   TrackGeometry,
   type DeviceSetup,
   type InputChange,
+  type RaceTiming,
   type TrackDef,
 } from '../src/index.ts';
 
@@ -64,6 +70,64 @@ describe('clock sync', () => {
     }
     expect(Math.abs(clock.offset - trueOffset)).toBeLessThan(clock.rtt / 2);
     expect(Math.abs(clock.offset - trueOffset)).toBeLessThan(10);
+  });
+
+  it('uses one good sample, also when all samples before it were slow', () => {
+    const clock = new ClockSync();
+    // The page loads: the answers wait up to 3 s.
+    for (let i = 0; i < 20; i++) clock.add(i * 50, i * 50 + 10 + 5000, 3000);
+    expect(Math.abs(clock.offset - 5000)).toBeGreaterThan(900);
+    clock.add(3100, 3110 + 5000, 3120);
+    expect(clock.offset).toBe(5000);
+  });
+
+  it('drops the old samples when the local clock stood still', () => {
+    const clock = new ClockSync();
+    for (let t = 0; t < 40; t++) clock.add(t * 100, t * 100 + 10 + 5000, t * 100 + 20);
+    expect(clock.offset).toBe(5000);
+    // The phone was locked for 8 s, and its clock did not count them. The network is slower now.
+    clock.add(5000, 5000 + 60 + 13000, 5120);
+    expect(clock.offset).toBe(13000);
+    // A slow answer alone is not a jump.
+    clock.add(6000, 6000 + 500 + 13000, 6520);
+    expect(clock.count).toBe(2);
+  });
+});
+
+describe('race clock', () => {
+  const start: RaceTiming = { startAt: 1000, from: 0, stopAt: null };
+
+  it('stands in the countdown and runs after the start', () => {
+    expect(raceTick(start, 0)).toBe(0);
+    expect(raceStands(start, 0)).toBe(true);
+    expect(raceCountdown(start, 0)).toBe(1);
+    expect(raceTick(start, 1500)).toBe(60);
+    expect(raceStands(start, 1500)).toBe(false);
+    expect(raceCountdown(start, 1500)).toBe(0);
+  });
+
+  it('stops at the tick of the pause and goes on from it after the countdown', () => {
+    const pause = pauseTiming(start, 90);
+    expect(raceTick(pause, 1500)).toBe(60);
+    expect(raceStands(pause, 1500)).toBe(false);
+    expect(raceTick(pause, 9000)).toBe(90);
+    expect(raceStands(pause, 9000)).toBe(true);
+    expect(raceCountdown(pause, 9000)).toBe(0);
+    const on = resumeTiming(pause, 20000);
+    expect(raceTick(on, 18000)).toBe(90);
+    expect(raceStands(on, 18000)).toBe(true);
+    expect(raceCountdown(on, 18000)).toBeCloseTo(2, 9);
+    expect(raceTick(on, 20500)).toBeCloseTo(150, 9);
+    expect(raceStands(on, 20500)).toBe(false);
+  });
+
+  it('keeps the tick when a pause starts in a countdown', () => {
+    const on = resumeTiming(pauseTiming(start, 90), 20000);
+    const again = pauseTiming(on, 90);
+    expect(raceTick(again, 18000)).toBe(90);
+    expect(raceStands(again, 18000)).toBe(true);
+    expect(raceTick(again, 30000)).toBe(90);
+    expect(raceTick(pauseTiming(start, 0), 500)).toBe(0);
   });
 });
 
@@ -122,6 +186,13 @@ describe('server authority', () => {
     const server = new AuthoritySim(ctx, createWorld(ctx));
     server.accept(0, 50, true, 1, 50);
     expect(server.accept(0, 40, false, 2, 50).tick).toBe(50);
+  });
+
+  it('moves an input after the pause to the tick of the pause', () => {
+    const ctx = createContext(TEST_TRACK, 1);
+    const server = new AuthoritySim(ctx, createWorld(ctx));
+    server.advanceTo(80);
+    expect(server.accept(0, 100, true, 1, 88, 90).tick).toBe(90);
   });
 });
 
@@ -212,6 +283,41 @@ describe('rollback', () => {
     client.load(server.state, server.pendingInputs());
     expect(client.tick).toBe(320);
     expect(client.hashAt(300)).toBe(server.hash());
+  });
+
+  it('goes back to the tick of a pause and reports the events after it again', () => {
+    const ctx = createContext(TEST_TRACK, 1);
+    const run = () => {
+      const sim = new RollbackSim(ctx, createWorld(ctx));
+      sim.apply({ car: 0, tick: 0, gas: true, seq: 1, n: 1 });
+      return sim;
+    };
+    const straight = run();
+    let crash = 0;
+    while (crash === 0) if (straight.advanceTo(straight.tick + 1).some((e) => e.type === 'crash')) crash = straight.tick;
+
+    const late = run();
+    late.advanceTo(crash + 10);
+    expect(late.rewindTo(crash - 5)).toBe('ok');
+    expect(late.tick).toBe(crash - 5);
+    expect(late.advanceTo(crash + 10).map((e) => e.type)).toEqual(['crash']);
+    straight.advanceTo(crash + 10);
+    expect(late.hashAt(crash + 10)).toBe(straight.hashAt(crash + 10));
+    // Too far back: the state is no longer saved.
+    late.advanceTo(crash + 600);
+    expect(late.rewindTo(crash)).toBe('resync');
+  });
+
+  it('does not go over the tick of a pause with a snapshot', () => {
+    const ctx = createContext(TEST_TRACK, 1);
+    const server = new AuthoritySim(ctx, createWorld(ctx));
+    server.accept(0, 0, true, 1, 0);
+    server.advanceTo(100);
+    const client = new RollbackSim(ctx, createWorld(ctx));
+    client.advanceTo(900);
+    client.load(server.state, server.pendingInputs(), 100);
+    expect(client.tick).toBe(100);
+    expect(client.hashAt(100)).toBe(server.hash());
   });
 });
 
