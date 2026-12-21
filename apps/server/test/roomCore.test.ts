@@ -205,6 +205,14 @@ describe('lobby', () => {
     const second = a.last('lobby')!.plan;
     expect(second.variant).toBe(1);
     expect(second.track!.id).not.toBe(first.track!.id);
+    // Back to the first track, then from the first to the last track and on to the first again.
+    room.message(a, { t: 'track', back: true });
+    expect(a.last('lobby')!.plan.track!.id).toBe(first.track!.id);
+    room.message(a, { t: 'track', back: true });
+    expect(a.last('lobby')!.plan.variant).toBe(first.variants - 1);
+    room.message(a, { t: 'track' });
+    expect(a.last('lobby')!.plan.variant).toBe(0);
+    room.message(a, { t: 'track' });
     room.message(a, { t: 'start' });
     expect(b.last('race')!.track.id).toBe(second.track!.id);
   });

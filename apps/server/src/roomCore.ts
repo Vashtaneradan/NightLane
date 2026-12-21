@@ -265,7 +265,7 @@ export class RoomCore {
         break;
       case 'track':
         if (p.host && !this.race) {
-          this.data.trackVariant = (this.data.trackVariant ?? 0) + 1;
+          this.data.trackVariant = (this.data.trackVariant ?? 0) + (msg.back === true ? -1 : 1);
           this.changed();
         }
         break;

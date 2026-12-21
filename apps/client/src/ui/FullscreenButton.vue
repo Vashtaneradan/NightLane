@@ -4,11 +4,11 @@ import { canAddToHomeScreen, fullscreenSupported, isFullscreen, onFullscreenChan
 
 /**
  * Full screen on or off (KONZEPT.md, section 9). In the top right corner next
- * to the sound button, or with `inline` in a row of buttons (lobby). On an
- * iPhone the button shows how to add the page to the home screen. Without
- * support, and in a web app from the home screen, there is no button.
+ * to the sound button, or with `row` as a row with text in the menu of the
+ * lobby. On an iPhone the button shows how to add the page to the home screen.
+ * Without support, and in a web app from the home screen, there is no button.
  */
-defineProps<{ inline?: boolean }>();
+defineProps<{ row?: boolean }>();
 const supported = fullscreenSupported();
 const homeScreen = !supported && canAddToHomeScreen();
 const full = shallowRef(isFullscreen());
@@ -25,8 +25,7 @@ function click(): void {
 <template>
   <button
     v-if="supported || homeScreen"
-    class="full"
-    :class="{ inline }"
+    :class="row ? 'row' : 'full'"
     :aria-label="full ? 'Vollbild beenden' : 'Vollbild'"
     :title="full ? 'Vollbild beenden' : 'Vollbild'"
     @click="click"
@@ -35,6 +34,10 @@ function click(): void {
       <path v-if="full" d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />
       <path v-else d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
     </svg>
+    <template v-if="row">
+      <span class="text">Vollbild</span>
+      <span v-if="supported" class="state">{{ full ? 'an' : 'aus' }}</span>
+    </template>
   </button>
   <div v-if="hint" class="hint" @click="hint = false">
     <div class="box">
@@ -59,13 +62,6 @@ function click(): void {
   background: rgba(10, 15, 28, 0.7);
   color: var(--text);
   cursor: pointer;
-}
-.full.inline {
-  position: static;
-  flex: none;
-  width: 40px;
-  height: 40px;
-  padding: 9px;
 }
 svg {
   display: block;

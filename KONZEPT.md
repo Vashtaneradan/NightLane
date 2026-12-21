@@ -136,7 +136,7 @@ nightlane/
 | C → S | `name` | neuer Name in der Lobby |
 | C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
 | C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
-| C → S | `track` / `elements` | Host wählt die nächste Strecke und die Streckenelemente |
+| C → S | `track` / `elements` | Host wählt die nächste oder die vorige Strecke und die Streckenelemente |
 | C → S | `start` / `lobby` | Host startet das Rennen bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
@@ -304,7 +304,7 @@ Es gab zwei Vorlagen. Jedes Gerät kann **hochkant oder quer** liegen, auch gemi
 3. Jede Person legt ihr Handy hin und **tippt auf die Kachel, an der es liegt**.
 4. Danach wählt sie das **Format: hochkant oder quer**. Das Handy zeigt dazu einen großen Pfeil „Diese Seite zeigt nach oben“ (also zur Oberkante der Vorlage, vom Host aus gesehen). Zeigt der Pfeil falsch, tippt man darauf, und er dreht sich um 90°. So sind alle vier Lagen (0°, 90°, 180°, 270°) möglich, und es ist egal, wie herum das Handy liegt.
    **Zurückgestellt (M1-Test):** Der Pfeil hat im Test nicht zuverlässig funktioniert und kostete Platz in der Lobby. Er ist vorerst entfernt. Jedes Gerät liegt aufrecht, mit seiner Oberkante zur Oberkante der Vorlage. Der Pfeil kommt später wieder, zusammen mit einem Test auf echten Geräten (offener Punkt, siehe 11). Der Code für die Drehung bleibt.
-5. Zur Kontrolle zeigt jedes Handy groß seine Kachelnummer und einen Pfeil zum Nachbarn. Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
+5. Zur Kontrolle leuchtet an jedem Handy der Rand zu einem Nachbarn in dessen Farbe, mit dessen Namen (8.5). Fehler fallen so sofort auf. Eine Kachel kann man jederzeit neu wählen. **Es gibt keine gesperrte Kachel** (seit M1-Test): Wählt man eine Kachel, die schon ein anderes Gerät hat, tauschen die beiden Geräte die Plätze.
 6. Sind alle Kacheln belegt, kann der Host die Strecke erzeugen.
 
 Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant mit der Oberkante nach oben. So geht es auch ganz ohne Tippen. Gewählte Kacheln behalten ihren Platz, die anderen Geräte füllen die freien Plätze in der Reihenfolge des Beitritts.
@@ -319,7 +319,7 @@ Ohne Wahl gilt die Reihenfolge des Beitritts (Kachel 1, 2, 3 …) und hochkant m
 | 5 | 32 mm | 110 mm | 685 px |
 | 6 | 36 mm | 118 mm | 740 px |
 
-Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft das Vollbild (Taste in der Lobby, siehe 9). Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
+Ein S22 hat in Chrome rund 360 × 680–720 px, also reicht es für bis zu 5 Spieler. Für 6 Spieler auf kleinen Handys hilft das Vollbild (im Menü der Lobby, siehe 9). Ist die Linie zu niedrig, nennt die Lobby das niedrigste Gerät und die fehlenden mm. Offen: für 6 Spieler einen kleineren Kurvenradius der Innenspur prüfen (heute 20 mm).
 
 **Hochkant und quer gemischt** (Beispiel „Eine Linie“):
 
@@ -388,7 +388,7 @@ Zwischen zwei Displays liegt immer der Rand beider Gehäuse. **Entscheidung nach
 
 1. Jemand tippt auf **„Jetzt verbinden“**. Alle Geräte wechseln in den Verbinden-Modus: Die vier Ränder leuchten als Tippzonen, in der Mitte stehen eine kurze Anleitung, der Stand („3 von 4 Geräten verbunden“) und die Vorschau.
 2. An jeder Kante, an der zwei Geräte aneinanderliegen, tippen zwei Finger gleichzeitig auf beide Ränder. Das Gerät sendet die Kante (der nächste Rand), die Position in CSS-Pixeln und die Zeit des Tipps in Server-Zeit (Uhrenabgleich, 3.2).
-3. Der Server paart zwei Tipps von zwei Geräten, deren Zeiten höchstens 300 ms auseinanderliegen. Beide Geräte zeigen „Verbunden mit …“, die Kante leuchtet in der Farbe des Partners, und die Vorschau zeigt sofort die neue Anordnung. Ein Tipp ohne Partner zeigt nach etwa einer Sekunde „Nicht erkannt“.
+3. Der Server paart zwei Tipps von zwei Geräten, deren Zeiten höchstens 300 ms auseinanderliegen. Beide Geräte zeigen „Verbunden mit …“, die Kante leuchtet in der Farbe des Partners (nur der Teil, an dem er liegt, denn an einer Kante können zwei Geräte liegen), und die Vorschau zeigt sofort die neue Anordnung. Ein Tipp ohne Partner zeigt nach etwa einer Sekunde „Nicht erkannt“.
 4. Ein neuer Tipp an denselben zwei Geräten ersetzt die alte Verbindung. „Neu anfangen“ löscht alle Verbindungen.
 5. Sind alle Geräte verbunden, tippt jemand auf **„Fertig“**. Die Lobby ist wieder normal, die Strecke passt zur neuen Anordnung. Ein Gerät ohne Verbindung blockiert den Start, die Lobby nennt es.
 
@@ -422,7 +422,7 @@ Bei „Eine Linie“ ist der Spannbaum immer die Kette selbst. Der Umriss ist da
 
 **Start und Ziel:** Die Start- und Ziellinie und alle Autos in der Startaufstellung liegen immer ganz auf einem Gerät, nie auf der Kante zwischen zwei Geräten. Der Generator sucht dafür auf Reihe 1 die Stelle, die der Mitte am nächsten ist und ganz auf einem Gerät liegt (8 mm vor und nach der Linie, über die ganze Straßenbreite).
 
-**Stand M1 für „Eine Linie“:** Der Generator baut Serpentinen mit 2, 4, 6 … Reihen, längs der Linie und quer dazu, und behält alle, die passen (Mindestradius der Innenspur 20 mm, 6 mm Rand zum Bildschirm, 6 mm Abstand zwischen zwei Fahrbahnen). Die längste kommt zuerst. Der Host kann in der Lobby mit „Andere Strecke“ durchschalten, die Lobby zeigt die Strecke als Vorschau. Beispiele: 2 Handys 32 cm, 3 Handys 43 cm, 6 Handys 76 cm, 2 iPads 4 Varianten bis 148 cm. Mit `?debug&devices=6` zeigt ein Fenster die Linie aus 6 virtuellen Handys mit ihrer Strecke (siehe 10). Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
+**Stand M1 für „Eine Linie“:** Der Generator baut Serpentinen mit 2, 4, 6 … Reihen, längs der Linie und quer dazu, und behält alle, die passen (Mindestradius der Innenspur 20 mm, 6 mm Rand zum Bildschirm, 6 mm Abstand zwischen zwei Fahrbahnen). Die längste kommt zuerst. Der Host kann in der Lobby durchschalten (8.5), die Lobby zeigt die Strecke als Vorschau. Beispiele: 2 Handys 32 cm, 3 Handys 43 cm, 6 Handys 76 cm, 2 iPads 4 Varianten bis 148 cm. Mit `?debug&devices=6` zeigt ein Fenster die Linie aus 6 virtuellen Handys mit ihrer Strecke (siehe 10). Bei „Zwei Linien“ ergibt jeder Spannbaum eine andere Grundform. Das Beispiel zeigt die Vorlage „Zwei Linien“ mit 5 Geräten.
 
 **Stand freie Anordnung (seit Dezember 2026):** `freeTracks` ersetzt den Generator für „Zwei Linien“ und arbeitet mit jeder Anordnung aus Verbindungen (6.5). Statt des gemeinsamen Rechtecks zweier Linien sucht er die größten Rechtecke, die überall auf einem Bildschirm oder in einem Spalt zwischen zwei Geräten liegen und von denen jedes Gerät mindestens 50 × 50 mm hat (höchstens drei). Darin baut er Serpentinen und Achten, längs und quer. Dazu kommen die Umrisse wie bei „Zwei Linien“. Für „Eine Linie“ und „Zwei Linien“ gibt er dieselben Strecken wie vorher. Beispiele: ein Quadrat aus 4 Handys gibt 1–3 Strecken, ein L aus 3 iPads 1 Strecke, ein T aus 4 Handys keine (der Stiel ist für eine Kehre zu schmal).
 
@@ -507,7 +507,7 @@ Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes El
 
 Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
 
-**Stand:** Die Lobby hat die Zeile „Elemente“ mit Schaltern für Steilkurve, Kreuzung und Brücke (alle sind am Anfang an). Die anderen sehen, was an ist. Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
+**Stand:** Der Host findet unter „Strecke einstellen“ im Menü der Lobby (8.5) die Schalter für Steilkurve, Kreuzung und Brücke (alle sind am Anfang an). Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
 
 #### Kreuzung (Hauptelement)
 
@@ -614,7 +614,7 @@ Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets daz
 
 **Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner. Die Lobby zeigt den Faktor neben der Länge.
 
-**Auswahl:** Bei freier Anordnung stehen die Umrisse aus 7.1 (`freeTracks`) und die Runden des Generators in einer Liste: Achten zuerst, dann nach Wert (Länge mal Faktor²). Bei der Linie kommen zuerst die festen Formen, dann die Runden. Damit geht auch eine Linie mit einem quer liegenden Handy. „Andere Strecke“ blättert durch bis zu 16 Strecken.
+**Auswahl:** Bei freier Anordnung stehen die Umrisse aus 7.1 (`freeTracks`) und die Runden des Generators in einer Liste: Achten zuerst, dann nach Wert (Länge mal Faktor²). Bei der Linie kommen zuerst die festen Formen, dann die Runden. Damit geht auch eine Linie mit einem quer liegenden Handy. Der Host blättert in der Lobby durch bis zu 16 Strecken.
 
 **Rechenzeit:** 10 bis 300 ms für eine Anordnung (Node). Der Generator ist deterministisch (der Startwert kommt aus der Anordnung) und merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
 
@@ -650,7 +650,7 @@ Die Stimmung erinnert an Leuchtspuren aus Science-Fiction-Filmen, bleibt aber ei
 | **Hintergrund** | Häuserblocks als flache, dunkle Rechtecke in zwei bis drei Blau-Grau-Tönen, Parks als etwas grünere Flächen. Keine Texturen, keine Fensterdetails, nur hier und da ein einzelner warmer Lichtpunkt. Alles in Welt-mm, also nahtlos über alle Displays. Der Generator füllt die Fläche neben der Strecke automatisch mit Blocks. |
 | **Fahrbahn** | Eine einheitlich dunkle Fläche, etwas heller als die Blocks. Spuren durch feine, gestrichelte Linien getrennt, Ränder als dünne helle Linie. |
 | **Kurven** | Am Außenrand enger Kurven eine Reihe kleiner Punkte, die kurz aufleuchten, wenn ein Scheinwerfer darüberstreicht. |
-| **Fahrzeuge** | Elf verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Startnummer nur in Lobby und Ergebnis, nicht auf dem Fahrzeug. |
+| **Fahrzeuge** | Elf verschiedene Gleiter-Formen (siehe 8.8), alle etwa 10 × 5 mm groß, in der Spielerfarbe, mit weichem **Scheinwerferkegel** vorne und leuchtendem **Antrieb** hinten. Keine Startnummer auf dem Fahrzeug. |
 | **Lichtspuren** | Jedes Auto zieht eine leuchtende Spur in seiner Farbe, die nach ca. 0,5 s verblasst. Beim Gasgeben wird sie länger und heller. So sieht man auch auf fremden Displays sofort, wer wo fährt. Die Lichtspur ist **reine Optik**: Sie ist kein Hindernis und hat keinen Einfluss auf das Rennen. |
 | **Spielerfarben** | 6 leuchtende Farben auf dunklem Grund, auch bei Farbschwäche unterscheidbar, zusätzlich die Startnummer. |
 | **Straßenlaternen** | Schwache, runde Lichtflecken auf der Fahrbahn in festen Abständen. Zeigen die Geschwindigkeit, ohne zu stören. |
@@ -693,15 +693,33 @@ Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten obe
 
 **Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
 
-In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tippen, Enter. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
+In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stift tippen, schreiben, „Fertig“. Das ist wichtig, weil Link und QR-Code die Startseite überspringen. Das Feld öffnet sich oben am Bildschirm, damit die Tastatur es nicht verdeckt. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
 
-**Aufgeräumte Lobby (Dezember 2026):**
+**Karten-Lobby (Dezember 2026, Entwurf A1 aus zwei Runden mit sieben Vorschlägen):** Die Karte ist das Wichtigste und bekommt den freien Platz. Alles, was man nicht vor jedem Rennen braucht, liegt hinter den drei Punkten.
 
-- Oben der Raumcode und die Taste **„Einladen“** (QR-Code mit Link). Die frühere Taste „Teilen“ ist entfernt.
-- Darunter Platz, Name und rechts der **eigene Gleiter groß** mit Stift. Ein Tipp öffnet die Auswahl aller Gleiter (8.8). Sie bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Fertig“ oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
-- In der Mitte die Vorschau mit der Kachelwahl. Darunter eine Zeile mit Anordnung, Art der Strecke und Länge, z. B. „Freie Anordnung · Acht mit Brücke · 76 cm“, und die Taste **„Jetzt verbinden“** für alle (6.5).
-- **Nur der Host** hat die Taste „⚙ Strecke“. Sie öffnet ein Menü von unten mit Elementen und „Andere Strecke“. Die Vorschau bleibt darüber sichtbar. (Die Wahl der Vorlage ist seit Dezember 2026 entfernt.)
-- Unten „Rennen starten“ (Host) und rechts in der Ecke drei kleine Symbole: Vollbild, Ton, Verlassen (mit Rückfrage). Nach „Verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
+```
+  Raum 59NB  [Einladen] ...
+  +-----------------------+
+  |      +----+----+      |
+  | [<]  |Kim |Mika| [>]  |  Karte, links und rechts
+  |      +----+----+      |  die Tasten für die Strecke
+  |      |Jo  |Rob.|      |
+  |      +----+----+      |
+  |       o * o o o       |
+  +-----------------------+
+  [ Gleiter  Kim (Stift)  ]  Karte mit dem eigenen Gleiter
+  [    Rennen starten     ]
+```
+
+- **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
+- **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
+- **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host mit den Pfeilen links und rechts der Karte durch die Strecken, die passen, vor und zurück. Punkte darunter zeigen, die wievielte es ist. Passt nur eine Strecke, gibt es keine Pfeile.
+- **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
+- **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
+- **Karte mit dem eigenen Gleiter:** Ein Tipp öffnet die Auswahl aller Gleiter (8.8), ein Tipp auf den Namen mit dem Stift ändert den Namen. Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Fertig“ oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
+- **Ganz unten** „Rennen starten“ (Host). Die anderen sehen, wer das Rennen startet.
+- **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Strecke einstellen“ (nur Host: Elemente und Eigenschaften der Gleiter, die Karte bleibt darüber sichtbar), Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
+- **Handy quer:** links die Karte, rechts alles andere.
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
@@ -744,8 +762,8 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 - **Runde:** zwei Glockentöne, bei neuer Bestzeit vier, vor der letzten Runde ein eigener Ton.
 - **Ziel:** Arpeggio mit Akkord, auf Platz 1 größer. Ein Gleiter im Ziel blendet seinen Antrieb in 1,5 s weich aus, damit man nur noch die Gleiter hört, die fahren. Sind alle im Ziel, kommt zum „FINISH“ ein Anschwellen und ein tiefer Akkord.
 - **Menüs und Lobby:** leise Klicks für Tasten, ein Doppelton für die Kachelwahl, ein steigender Ton für „Raum erstellen“ und „Rennen starten“, ein fallender für „Raum verlassen“.
-- **Lautstärke angleichen:** Taste in der Lobby, ein Gerät misst mit dem Mikrofon, jedes Gerät zeigt „lauter“ oder „leiser“ (8.10).
-- **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby neben „Verlassen“ (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
+- **Lautstärke angleichen:** im Menü der Lobby, ein Gerät misst mit dem Mikrofon, jedes Gerät zeigt „lauter“ oder „leiser“ (8.10).
+- **Ton an und aus:** Lautsprecher-Symbol oben rechts in Startseite und Ergebnis, in der Lobby im Menü hinter den drei Punkten (im Rennen nicht, dort ist der ganze Bildschirm das Gaspedal). Im Debug-Panel zusätzlich Lautstärke gesamt, Antrieb, Effekte und Menü-Klicks. Die Werte bleiben auf dem Gerät.
 - **Klanglabor** (`?soundlab`): alle Töne zum Durchhören, ein kleines Rennen über drei virtuelle Handys mit der echten Simulation, Regler für die Stimme der Gleiter (auch Wummern, zu kleiner Gang, Rattern und die Form des Pulses) und „Werte kopieren“. Unter „Gleiter vergleichen“ spielt jede Taste den Antrieb eines Gleiters, kurz im Stand, mit Vollgas und beim Loslassen, „Alle nacheinander“ spielt alle elf. Unter „Ton“ wählt man, was man hört: nur den eigenen Gleiter, beide Gleiter, oder was Handy 1, 2 oder 3 spielt. Im Countdown heulen die Bots auf. Mit Fahrer „Ich“ heult der eigene Gleiter auf, solange man GAS hält. Gute Werte trägt man in `GLIDER_VOICES` in `apps/client/src/audio/drive.ts` ein.
 - **Atmosphäre (optional, später):** leises Stadtrauschen im Hintergrund, nur auf dem Gerät des Hosts.
 
@@ -767,7 +785,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt (folgt in M4).
 - **Effekte wie bisher:** Beim Rutschen wackelt der Gleiter, beim Abflug dreht er sich und fliegt tangential raus.
-- **Wahl in der Lobby:** Ein Tipp auf den eigenen Gleiter öffnet das Menü „Gleiter wählen“ (seit Dezember 2026, Entwurf F aus zwei Runden mit sechs Vorschlägen). Oben steht eine Kachel mit dem gewählten Gleiter: zuerst der Name groß, darunter die Rolle in der Farbe ihrer Gruppe, dann der Gleiter groß in der Spielerfarbe auf seiner Lichtspur und darunter seine Werte (8.9). Darunter stehen alle elf Gleiter als kleine Tasten, in Gruppen nach ihrer stärksten Eigenschaft: **Beschleunigung** (Feder, Vierling, Sense), **Tempo** (Nadel, Hammer, Komet), **Grip** (Zange, Sichel), **Schild** (Dreizack, Zwilling) und **Ausgewogen** (Stern). Jede Gruppe hat eine eigene Farbe (Gelb, Rot, Türkis, Violett, Weiß) als Punkt vor ihrem Namen und als Strich oben auf jeder Taste. Die Gleiter auf den Tasten sind grau, nur der gewählte hat die Spielerfarbe. So sieht die Auswahl nicht einfarbig aus. Die Gruppen sind eine feste Liste und ändern sich nicht, wenn sich Werte ändern. Das Menü passt ohne Scrollen auf Handys ab 320 × 568 und auf das iPad. Liegt ein Handy quer, stehen Kachel und Tasten nebeneinander. Antippen wählt. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste. Das Gerät merkt sich die Wahl für den nächsten Raum.
+- **Wahl in der Lobby:** Ein Tipp auf die Karte mit dem eigenen Gleiter („Gleiter wechseln“) öffnet das Menü „Gleiter wählen“ (seit Dezember 2026, Entwurf F aus zwei Runden mit sechs Vorschlägen). Oben steht eine Kachel mit dem gewählten Gleiter: zuerst der Name groß, darunter die Rolle in der Farbe ihrer Gruppe, dann der Gleiter groß in der Spielerfarbe auf seiner Lichtspur und darunter seine Werte (8.9). Darunter stehen alle elf Gleiter als kleine Tasten, in Gruppen nach ihrer stärksten Eigenschaft: **Beschleunigung** (Feder, Vierling, Sense), **Tempo** (Nadel, Hammer, Komet), **Grip** (Zange, Sichel), **Schild** (Dreizack, Zwilling) und **Ausgewogen** (Stern). Jede Gruppe hat eine eigene Farbe (Gelb, Rot, Türkis, Violett, Weiß) als Punkt vor ihrem Namen und als Strich oben auf jeder Taste. Die Gleiter auf den Tasten sind grau, nur der gewählte hat die Spielerfarbe. So sieht die Auswahl nicht einfarbig aus. Die Gruppen sind eine feste Liste und ändern sich nicht, wenn sich Werte ändern. Das Menü passt ohne Scrollen auf Handys ab 320 × 568 und auf das iPad. Liegt ein Handy quer, stehen Kachel und Tasten nebeneinander. Antippen wählt. Mehrere Personen dürfen dieselbe Form wählen, die Farbe unterscheidet sie. Ohne Wahl bekommt jede Person die Form mit der Nummer ihrer Farbe, also eine der ersten sechs der Liste. Das Gerät merkt sich die Wahl für den nächsten Raum.
 
 **Die elf Formen** (Draufsicht, Nase in Fahrtrichtung):
 
@@ -840,7 +858,7 @@ Der Stern fährt genau wie heute (`DEFAULT_PARAMS`).
 
 ### 8.10 Lautstärke angleichen
 
-**Stand: erste Version, eingebaut (Dezember 2026).** Jedes Gerät spielt die Gleiter, die gerade auf seinem Bildschirm fahren (8.6). Ist ein Handy viel lauter als das daneben, springt der Ton von Gerät zu Gerät. Darum gibt es in der Lobby die Taste **„Lautstärke angleichen“** (Symbol mit drei Balken und einer gestrichelten Linie, neben dem Lautsprecher-Symbol). Eine Web-App kann die Lautstärke des Geräts nicht lesen und nicht stellen. Darum misst ein Gerät mit dem Mikrofon, und jedes Gerät zeigt an, ob es lauter oder leiser gestellt werden muss.
+**Stand: erste Version, eingebaut (Dezember 2026).** Jedes Gerät spielt die Gleiter, die gerade auf seinem Bildschirm fahren (8.6). Ist ein Handy viel lauter als das daneben, springt der Ton von Gerät zu Gerät. Darum gibt es in der Lobby den Punkt **„Lautstärke angleichen“** im Menü hinter den drei Punkten. Eine Web-App kann die Lautstärke des Geräts nicht lesen und nicht stellen. Darum misst ein Gerät mit dem Mikrofon, und jedes Gerät zeigt an, ob es lauter oder leiser gestellt werden muss.
 
 **Ablauf:**
 
@@ -874,7 +892,7 @@ Die Werte in dB am Mikrofon sind eine erste Schätzung: Ein Handy-Mikrofon zeigt
 | Thema | Lösung |
 |---|---|
 | **Kein Zoom** | Safari ignoriert `user-scalable=no`. Darum `touch-action: manipulation` auf allen Ebenen, ein zweiter Tipp innerhalb von 350 ms ohne Standardaktion (der Klick kommt trotzdem an), und die Gesten-Events von Safari (Zwei-Finger-Zoom) werden verhindert. Textfelder bleiben normal. |
-| **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** (Manifest mit `display: fullscreen` bzw. `standalone`). **Stand:** Auf Touch-Geräten geht das Spiel beim ersten Tipp ins Vollbild (Browser erlauben es nur nach einem Tipp). Wer es verlässt, bleibt draußen. Start, Lobby und Ergebnis haben eine Vollbild-Taste neben der Ton-Taste. Android, iPad und Rechner nutzen die Fullscreen API (mit `webkit`-Präfix), beenden geht über den Browser oder dieselbe Taste. Auf dem iPhone zeigt die Taste den Weg „Teilen“ → „Zum Home-Bildschirm“. Als Web-App vom Home-Bildschirm gibt es keine Taste. |
+| **Vollbild** | iPhone Safari hat keine Fullscreen API für normale Elemente. Darum **„Zum Home-Bildschirm“ als PWA** (Manifest mit `display: fullscreen` bzw. `standalone`). **Stand:** Auf Touch-Geräten geht das Spiel beim ersten Tipp ins Vollbild (Browser erlauben es nur nach einem Tipp). Wer es verlässt, bleibt draußen. Start und Ergebnis haben eine Vollbild-Taste neben der Ton-Taste, in der Lobby stehen beide im Menü hinter den drei Punkten. Android, iPad und Rechner nutzen die Fullscreen API (mit `webkit`-Präfix), beenden geht über den Browser oder dieselbe Taste. Auf dem iPhone zeigt die Taste den Weg „Teilen“ → „Zum Home-Bildschirm“. Als Web-App vom Home-Bildschirm gibt es keine Taste. |
 | **Display anlassen** | **Wake Lock API**, seit M1 von der Lobby bis zum Ergebnis. Nach dem Wechsel in den Hintergrund und bei jedem Tippen wird sie neu angefordert. Sie gibt es nur mit HTTPS (oder localhost): Für den Test im WLAN gibt es `pnpm dev:https` mit selbst signiertem Zertifikat. Als Ausweichlösung später ein **stummes Video in Schleife**. |
 | **Ton** | Audio (Web Audio API) erst **nach dem ersten Tippen** freischalten. Der Beitritts-Button dient gleich als Freischaltung: jedes erste Tippen und jede erste Taste auf der Seite schaltet den Ton frei. Im Hintergrund pausiert der Ton. Auf dem iPhone ist Web Audio stumm, wenn der Stummschalter an ist. |
 | **Mikrofon** | Nur für „Lautstärke angleichen“ (8.10) und nur auf dem Gerät, das misst. `getUserMedia` braucht HTTPS. Auf iPhone und iPad spielt Safari leiser, solange das Mikrofon an ist: Das messende Gerät spielt darum selbst keinen Ton, und das Mikrofon geht direkt nach der Messung aus. |
@@ -906,7 +924,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
-| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
+| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
@@ -931,7 +949,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Risiko | Gegenmaßnahme |
 |---|---|
 | **Maßstab unbekannter Android-Geräte** | Standardwert 0,16 mm/px, optionaler Kartenabgleich. Gerätetabelle nach Tests ergänzen. |
-| **Handys liegen nicht exakt** | Verbinden an der Kante (6.5) mit Ausrichten bis 12 mm, Kontrollanzeige mit Pfeil zum Nachbarn, Vorschau. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
+| **Handys liegen nicht exakt** | Verbinden an der Kante (6.5) mit Ausrichten bis 12 mm, Name und Farbe des Nachbarn am Rand, Vorschau. Kleine Abweichungen fallen durch den nahtlosen Übergang kaum auf. |
 | **Eigenheiten von iOS** | Früh auf echten iPhones testen (Vollbild, Wake Lock, Audio, Gesten). PWA-Empfehlung. |
 | **Uhrenabgleich** | Ziel unter 10 ms Abweichung (≈ 3,4 mm, rund 20 px). Viele Pings, nur die schnellsten werten, regelmäßig nachmessen. |
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |

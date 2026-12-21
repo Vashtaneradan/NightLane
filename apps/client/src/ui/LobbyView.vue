@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, nearestEdge, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, trackScale, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
-import { playerColor, seamColor, seamName } from '../game/colors.ts';
+import { DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
+import { playerColor, playerColorAlpha } from '../game/colors.ts';
+import { EDGES, edgeSpans } from '../game/lobbyMap.ts';
 import { deviceMmPerPx } from '../net/deviceScale.ts';
 import type { Session } from '../net/session.ts';
 import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
-import { VEHICLES } from '../game/vehicles.ts';
-import QrCode from './QrCode.vue';
-import FullscreenButton from './FullscreenButton.vue';
-import SoundButton from './SoundButton.vue';
 import LevelView from './LevelView.vue';
+import LobbyMap from './LobbyMap.vue';
+import LobbyMenu from './LobbyMenu.vue';
+import QrCode from './QrCode.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -24,7 +24,7 @@ const line = computed<PlayerInfo[]>(() =>
 );
 const me = computed(() => lobby.value?.players.find((p) => p.id === st.you) ?? null);
 const isHost = computed(() => me.value?.host === true);
-const position = computed(() => me.value?.position ?? 0);
+const host = computed(() => lobby.value?.players.find((p) => p.host) ?? null);
 
 // The browser can turn its view when the phone lies flat. This counter makes the arrows follow.
 const viewport = ref(0);
@@ -46,23 +46,28 @@ const rotation = computed(() => {
   return props.session.effectiveRotation();
 });
 
-/** Screen edge for a world direction: 0 = north, 1 = east, 2 = south, 3 = west. */
-const EDGES = ['top', 'right', 'bottom', 'left'] as const;
-/** Seams of the own tile: the neighbor, the screen edge and the seam number for color and letter. One per edge, the longest. */
+/** The devices next to this one, each with its part of the screen edge. */
 const neighbors = computed(() => {
-  const tiles = lobby.value?.plan.tiles ?? [];
-  const best = new Map<number, { dir: number; i: number; other: PlayerInfo; len: number }>();
-  seamsOf(tiles).forEach((s, i) => {
-    if (s.a !== position.value && s.b !== position.value) return;
-    const dir = s.a === position.value ? s.dir : (s.dir + 2) % 4;
-    const other = line.value[s.a === position.value ? s.b : s.a];
-    const len = Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
-    if (other && len > (best.get(dir)?.len ?? 0)) best.set(dir, { dir, i, other, len });
+  const plan = lobby.value?.plan;
+  const mine = plan?.tiles.find((t) => t.player === st.you);
+  if (!plan || !mine) return [];
+  return edgeSpans(plan.tiles, mine.tile, rotation.value).flatMap((span) => {
+    const other = lobby.value?.players.find((p) => p.id === plan.tiles.find((t) => t.tile === span.tile)?.player);
+    return other ? [{ ...span, other }] : [];
   });
-  return [...best.values()].map((n) => ({ ...n, edge: EDGES[screenDirection(rotation.value, n.dir)] }));
 });
+/** Place and color of a neighbor along its edge. */
+function spanStyle(n: { edge: string; from: number; to: number; other: PlayerInfo }): Record<string, string> {
+  const across = n.edge === 'top' || n.edge === 'bottom';
+  const start = `${(n.from * 100).toFixed(2)}%`;
+  const end = `${((1 - n.to) * 100).toFixed(2)}%`;
+  return {
+    '--c': playerColor(n.other.color),
+    '--glow': playerColorAlpha(n.other.color, 0.4),
+    ...(across ? { left: start, right: end } : { top: start, bottom: end }),
+  };
+}
 const edgeSides = computed(() => new Set(neighbors.value.map((n) => n.edge)));
-const template = computed<Template>(() => lobby.value?.template ?? 'line');
 // Track elements that the host can switch on and off (KONZEPT.md, section 7.5).
 const ELEMENT_KEYS = Object.keys(DEFAULT_ELEMENTS) as (keyof TrackElements)[];
 const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEFAULT_ELEMENTS });
@@ -81,6 +86,8 @@ const connecting = computed(() => lobby.value?.connecting === true);
 const links = computed(() => lobby.value?.links ?? []);
 /** Devices with a link to the others. Without links, none. */
 const linkedCount = computed(() => (links.value.length === 0 ? 0 : line.value.length - (lobby.value?.plan.loose?.length ?? 0)));
+/** Some devices have no link yet: the lobby shows "Jetzt verbinden". One device alone needs no link. */
+const needsLinks = computed(() => line.value.length > 1 && linkedCount.value < line.value.length);
 function startConnect(): void {
   props.session.send({ t: 'connect', on: true });
 }
@@ -90,19 +97,20 @@ function endConnect(): void {
 function resetLinks(): void {
   if (window.confirm('Alle Verbindungen löschen?')) props.session.send({ t: 'connect', on: true, reset: true });
 }
-/** Own edges with a link, as screen edges now: the partner and its color. */
+/** Partners at each own edge with a link, as screen edges now. Two partners at one edge share it. */
 const linkedEdges = computed(() => {
   void viewport.value;
   const turned = props.session.turnedSinceChoice();
-  const out = new Map<number, { name: string; color: string }>();
-  for (const l of links.value) {
-    const mine = l.a === st.you ? l.edgeA : l.b === st.you ? l.edgeB : null;
-    if (mine === null) continue;
-    const other = lobby.value?.players.find((p) => p.id === (l.a === st.you ? l.b : l.a));
-    if (!other?.connected) continue;
-    out.set((((mine - turned) % 4) + 4) % 4, { name: other.name, color: playerColor(other.color) });
-  }
-  return out;
+  return EDGES.map((edge, i) =>
+    links.value.flatMap((l) => {
+      const mine = l.a === st.you ? l.edgeA : l.b === st.you ? l.edgeB : null;
+      if (mine === null || (((mine - turned) % 4) + 4) % 4 !== i) return [];
+      const other = lobby.value?.players.find((p) => p.id === (l.a === st.you ? l.b : l.a));
+      if (!other?.connected) return [];
+      const span = neighbors.value.find((n) => n.edge === edge && n.other.id === other.id);
+      return [{ edge, from: span?.from ?? 0, to: span?.to ?? 1, other }];
+    }),
+  );
 });
 /** cos and sin of a clockwise quarter turn on the screen. */
 const TURN = [
@@ -194,81 +202,7 @@ onBeforeUnmount(() => {
   if (tapTimer) clearTimeout(tapTimer);
 });
 
-/** Kind of a track for the lobby, so two variants that look alike have different names. */
-function trackKind(track: TrackDef): string {
-  const kind = track.crossing ? (track.crossing.bridge ? 'Acht mit Brücke' : 'Acht mit Kreuzung') : 'Rundkurs';
-  // A smaller track (KONZEPT.md, section 7.6) shows its zoom.
-  const zoom = trackScale(track);
-  return zoom < 1 ? `${kind} · ${Math.round(zoom * 100)} %` : kind;
-}
-
-/** Preview of the line: devices and track in world mm, seen from the host (KONZEPT.md, section 7.4). */
-const preview = computed(() => {
-  const plan = lobby.value?.plan;
-  if (!plan || plan.tiles.length === 0) return null;
-  const b = boundsOf(plan.tiles);
-  const pad = 4;
-  const tiles = plan.tiles.map((t) => {
-    const player = lobby.value?.players.find((p) => p.id === t.player) ?? null;
-    const loose = (plan.loose ?? []).includes(t.player);
-    return { ...t, player, mine: t.player === st.you, chosen: links.value.length > 0 ? !loose : player?.tile === t.tile, loose };
-  });
-  let road = '';
-  let start: { x: number; y: number; angle: number } | null = null;
-  let over: { d: string; bridge: boolean } | null = null;
-  // Banked curves: red and white curbs at the outer edge, as in the race.
-  const banked: string[] = [];
-  if (plan.track) {
-    const geo = new TrackGeometry(plan.track);
-    road = geo
-      .sampleOffsetLine(0, 3)
-      .map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
-      .join(' ');
-    const s0 = geo.segStartPose[0];
-    if (s0) start = { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI };
-    const half = plan.track.width / 2;
-    for (const zone of plan.track.grip ?? []) {
-      const seg = plan.track.segments[zone.seg];
-      if (!seg || zone.kind !== 'banked') continue;
-      // Positive offsets are on the left. The outer side of a left turn is on the right.
-      const outer = seg.curvature > 0 ? -1 : 1;
-      const n = Math.max(2, Math.ceil(seg.length / 3));
-      const pts: string[] = [];
-      for (let k = 0; k <= n; k++) {
-        const p = geo.offsetPoseAt(zone.seg, (seg.length * k) / n, outer * (half - 1), false);
-        pts.push(`${k === 0 ? 'M' : 'L'}${p.x.toFixed(1)} ${p.y.toFixed(1)}`);
-      }
-      banked.push(pts.join(' '));
-    }
-    // The middle of the upper diagonal of a figure eight: drawn again over the
-    // other diagonal, as a bridge (with a frame) or as a crossing (an X).
-    const c = plan.track.crossing;
-    const seg = c ? plan.track.segments[c.b] : undefined;
-    if (c && seg) {
-      const span = Math.min(seg.length / 2, plan.track.width / Math.max(0.3, c.sin) / 2 + 10);
-      const a = geo.centerPose(c.b, seg.length / 2 - span);
-      const z = geo.centerPose(c.b, seg.length / 2 + span);
-      over = { d: `M${a.x.toFixed(1)} ${a.y.toFixed(1)} L${z.x.toFixed(1)} ${z.y.toFixed(1)}`, bridge: c.bridge };
-    }
-  }
-  const length = plan.track ? plan.track.segments.reduce((sum, seg) => sum + seg.length, 0) : 0;
-  return {
-    viewBox: `${b.minX - pad} ${-b.maxY - pad} ${b.maxX - b.minX + 2 * pad} ${b.maxY - b.minY + 2 * pad}`,
-    tiles,
-    road,
-    over,
-    banked,
-    name: plan.track ? trackKind(plan.track) : '',
-    width: plan.track?.width ?? 0,
-    start,
-    length,
-    seams: seamsOf(plan.tiles).map((seam, i) => ({ ...seam, i })),
-    // Text size in mm, from the narrowest device.
-    unit: Math.min(...plan.tiles.map((t) => t.w)) / 10,
-  };
-});
-
-// The own name can change in the lobby: tap it, type, Enter.
+// The own name can change in the lobby. The field is at the top of the screen, where no keyboard covers it.
 const editing = ref(false);
 const draft = ref('');
 const nameInput = ref<HTMLInputElement | null>(null);
@@ -276,6 +210,7 @@ async function editName(): Promise<void> {
   draft.value = me.value?.name ?? '';
   editing.value = true;
   await nextTick();
+  nameInput.value?.focus();
   nameInput.value?.select();
 }
 function saveName(): void {
@@ -297,9 +232,19 @@ const link = computed(() => `${location.origin}${location.pathname}?room=${st.co
 
 // "Einladen": QR code to join (KONZEPT.md, section 5, step 1). "localhost" does not work on another device.
 const showQr = ref(false);
-// Menu of the host: template, track and elements (KONZEPT.md, section 5, step 3).
+// Menu behind the three dots. A choice that opens something else closes it.
+const showMenu = ref(false);
+function fromMenu(action: () => void): void {
+  showMenu.value = false;
+  action();
+}
+// The connect mode has no menu. Without this, an open menu comes back after it.
+watch(connecting, () => {
+  showMenu.value = false;
+});
+// "Strecke einstellen" of the host: track elements and properties of the gliders (KONZEPT.md, sections 7.5 and 8.9).
 const showSettings = ref(false);
-// The own glider is shown large. A tap opens the list of all gliders.
+// A tap on the card with the own glider opens the list of all gliders.
 const pickGlider = ref(false);
 // Volume matching of the devices (KONZEPT.md, section 8.10). A new measurement opens it on all devices.
 const showLevel = ref(false);
@@ -312,40 +257,38 @@ function leave(): void {
 }
 const localOnly = computed(() => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
 
-function nextTrack(): void {
-  props.session.send({ t: 'track' });
+// The host goes through the tracks that fit, next to the map. Without links, "Jetzt verbinden" has this place.
+const plan = computed(() => lobby.value?.plan ?? null);
+const canStep = computed(() => isHost.value && plan.value !== null && plan.value.ok && plan.value.variants > 1);
+const showSteps = computed(() => canStep.value && !needsLinks.value && !connecting.value);
+function stepTrack(back: boolean): void {
+  props.session.send({ t: 'track', back });
 }
 </script>
 
 <template>
-  <div class="lobby" :class="{ 'pad-top': edgeSides.has('top') && !connecting, 'pad-bottom': edgeSides.has('bottom') && !connecting, connecting }">
-    <!-- Connect mode: the four screen edges are tap zones. A linked edge shows the partner. -->
+  <div class="lobby" :class="{ 'at-top': edgeSides.has('top'), 'at-bottom': edgeSides.has('bottom'), connecting }">
+    <!-- Connect mode: the four screen edges are tap zones. The linked part of an edge shows the partner. -->
     <template v-if="connecting">
-      <div
-        v-for="(e, i) in EDGES"
-        :key="'z' + e"
-        class="tapzone"
-        :class="[e, { linked: linkedEdges.has(i) }]"
-        :style="linkedEdges.has(i) ? { '--zone': linkedEdges.get(i)!.color } : undefined"
-        @pointerdown.prevent="onEdgeTap"
-      >
-        <span v-if="linkedEdges.has(i)" class="zlabel">{{ linkedEdges.get(i)!.name }}</span>
+      <div v-for="(e, i) in EDGES" :key="e" class="tapzone" :class="[e, { linked: linkedEdges[i]!.length > 0 }]" @pointerdown.prevent="onEdgeTap">
+        <div v-for="p in linkedEdges[i]" :key="p.other.id" class="partner" :style="spanStyle(p)">
+          <span class="zlabel">{{ p.other.name }}</span>
+        </div>
       </div>
       <svg v-if="rulers" class="rulers" :viewBox="`0 0 ${rulers.w} ${rulers.h}`">
         <line v-for="(l, i) in rulers.lines" :key="i" :x1="l.x1" :y1="l.y1" :x2="l.x2" :y2="l.y2" :class="{ long: l.long }" />
       </svg>
       <div v-if="ripple" :key="ripple.key" class="ripple" :style="{ left: ripple.x + 'px', top: ripple.y + 'px' }" />
     </template>
-    <!-- Control display at the screen edges (KONZEPT.md, section 6.2, step 5). The arrow "this side points up" comes back later. -->
-    <!-- Both devices at one edge show the same color and letter, so it is clear which edges touch. -->
-    <div v-for="n in connecting ? [] : neighbors" :key="n.dir" class="edge neighbor" :class="n.edge" :style="{ color: seamColor(n.i) }">
-      <span class="arrow">↑</span>
-      <span class="seam">{{ seamName(n.i) }}</span>
-      <span class="label">{{ n.other.position! + 1 }} {{ n.other.name }}</span>
-    </div>
+    <!-- Who lies next to this device (KONZEPT.md, section 6.2, step 5). Two devices at one edge share it. -->
+    <template v-else>
+      <div v-for="n in neighbors" :key="n.other.id" class="strip" :class="n.edge" :style="spanStyle(n)">
+        <span>{{ n.other.name }}</span>
+      </div>
+    </template>
 
-    <main class="content">
-      <div v-if="connecting" class="connect">
+    <main v-if="connecting" class="content">
+      <div class="connect">
         <h2>Geräte verbinden</h2>
         <ol class="guide">
           <li>Legt die Geräte so hin, wie die Strecke liegen soll. Die Richtung ist egal.</li>
@@ -364,126 +307,83 @@ function nextTrack(): void {
           <button class="small" aria-label="größer" @click="resize(true)">+</button>
         </div>
       </div>
-      <header v-if="!connecting">
-        <div class="room">
-          Raum <strong>{{ st.code }}</strong>
-        </div>
-        <button class="small invite" @click="showQr = true">Einladen</button>
-      </header>
-
-      <div v-if="me && !connecting" class="me">
-        <div class="big" :style="{ color: playerColor(me.color) }">{{ position + 1 }}</div>
-        <div>
-          <form v-if="editing" class="rename" @submit.prevent="saveName">
-            <input
-              ref="nameInput"
-              v-model="draft"
-              :maxlength="MAX_NAME_LENGTH"
-              autocomplete="nickname"
-              enterkeyhint="done"
-              :style="{ color: playerColor(me.color) }"
-              @blur="saveName"
-            />
-          </form>
-          <button v-else class="name" title="Namen ändern" :style="{ color: playerColor(me.color) }" @click="editName">
-            {{ me.name }} <span class="pen">✎</span><span v-if="me.host" class="muted"> · Host</span>
-          </button>
-          <div class="muted">{{ template === 'free' ? 'Geräte verbunden.' : 'Geräte aneinanderlegen, dann „Jetzt verbinden“.' }}</div>
-        </div>
-        <button class="glider" title="Gleiter wählen" @click="pickGlider = true">
-          <GliderIcon :vehicle="me.vehicle" :color="playerColor(me.color)" />
-          <span class="gname">{{ VEHICLES[me.vehicle]?.name }} <span class="pen">✎</span></span>
-        </button>
-      </div>
-
-      <svg v-if="preview" class="preview" :viewBox="preview.viewBox">
-          <g transform="scale(1 -1)">
-            <g v-for="t in preview.tiles" :key="t.tile" class="ptile" :class="{ loose: t.loose }" @click="choose(t.tile)">
-              <rect
-                :x="t.x + 0.6"
-                :y="t.y + 0.6"
-                :width="t.w - 1.2"
-                :height="t.h - 1.2"
-                rx="5"
-                :stroke="t.player ? playerColor(t.player.color) : '#8a97b4'"
-                :stroke-dasharray="t.chosen ? undefined : '4 3'"
-                :fill="t.mine && t.player ? playerColor(t.player.color) + '30' : '#0c1220'"
-              />
-            </g>
-            <path v-if="preview.road" :d="preview.road" class="road" :stroke-width="preview.width" />
-            <path v-if="preview.road" :d="preview.road" class="roadline" />
-            <template v-for="(d, i) in preview.banked" :key="'b' + i">
-              <path :d="d" class="curb" />
-              <path :d="d" class="curb red" />
-            </template>
-            <template v-if="preview.over">
-              <path v-if="preview.over.bridge" :d="preview.over.d" class="deck" :stroke-width="preview.width + 5" />
-              <path :d="preview.over.d" class="road" :stroke-width="preview.width" />
-              <path :d="preview.over.d" class="roadline" />
-            </template>
-            <rect
-              v-if="preview.start"
-              :x="preview.start.x - 1"
-              :y="preview.start.y - preview.width / 2"
-              width="2"
-              :height="preview.width"
-              fill="#e8eefc"
-              :transform="`rotate(${preview.start.angle} ${preview.start.x} ${preview.start.y})`"
-            />
-            <line
-              v-for="seam in preview.seams"
-              :key="seam.i"
-              :x1="seam.x1"
-              :x2="seam.x2"
-              :y1="seam.y1"
-              :y2="seam.y2"
-              :stroke="seamColor(seam.i)"
-              stroke-width="1.2"
-              stroke-dasharray="3 3"
-            />
-          </g>
-          <g v-for="t in preview.tiles" :key="'n' + t.tile" class="plabel" @click="choose(t.tile)">
-            <text :x="t.x + t.w / 2" :y="-(t.y + t.h) + preview.unit * 3" class="num" :font-size="preview.unit * 2.4">{{ t.tile + 1 }}</text>
-            <text :x="t.x + t.w / 2" :y="-(t.y + t.h) + preview.unit * 4.6" class="who" :font-size="preview.unit * 1.3" :fill="t.player ? playerColor(t.player.color) : undefined">
-              {{ t.player?.name ?? '' }}
-            </text>
-          </g>
-          <text v-for="seam in preview.seams" :key="'s' + seam.i" :x="(seam.x1 + seam.x2) / 2" :y="seam.x1 === seam.x2 ? -Math.min(seam.y1, seam.y2) - preview.unit : -seam.y1 + preview.unit * 0.7" class="seamtext" :font-size="preview.unit * 2" :fill="seamColor(seam.i)">
-            {{ seamName(seam.i) }}
-          </text>
-      </svg>
-      <div v-if="!connecting" class="trackinfo">
-        <span class="muted">
-          {{ TEMPLATE_NAMES[template] }}<template v-if="lobby?.plan.track"> · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</template>
-        </span>
-        <span class="tools">
-          <button class="small" title="Geräte an den Kanten verbinden" @click="startConnect">Jetzt verbinden</button>
-          <button v-if="isHost" class="small settings" title="Strecke einstellen" @click="showSettings = true">⚙ Strecke</button>
-        </span>
-      </div>
-      <p v-if="lobby && !lobby.plan.ok && !connecting" class="warn">{{ lobby.plan.reason }}</p>
-
-      <div v-if="connecting" class="actions">
+      <LobbyMap v-if="lobby" class="grow" :plan="lobby.plan" :players="lobby.players" :you="st.you" :linked="links.length > 0" />
+      <div class="actions">
         <button class="small" :disabled="links.length === 0" @click="resetLinks">Neu anfangen</button>
         <button class="primary" @click="endConnect">Fertig</button>
       </div>
-      <div v-else class="actions">
-        <button v-if="isHost" class="primary" :disabled="!lobby?.plan.ok" @click="start">Rennen starten</button>
-        <p v-else class="muted wait">Der Host startet das Rennen.</p>
-        <div class="corner">
-          <FullscreenButton inline />
-          <SoundButton inline />
-          <button class="icon" aria-label="Lautstärke angleichen" title="Lautstärke angleichen" @click="showLevel = true">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V9M12 20V5M18 20V12" /><path class="target" d="M3 12h18" /></svg>
+    </main>
+
+    <main v-else class="content">
+      <header>
+        <div class="room">
+          Raum <strong>{{ st.code }}</strong>
+        </div>
+        <button v-if="line.length < MAX_DEVICES" class="accent invite" @click="showQr = true">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.6" /><path d="M2.8 20c0-3.6 2.7-6 6.2-6s6.2 2.4 6.2 6M19 7v7M15.5 10.5h7" /></svg>
+          Einladen
+        </button>
+        <div class="more">
+          <button aria-label="Menü" title="Menü" :aria-expanded="showMenu" @click="showMenu = !showMenu">
+            <svg class="icon dots3" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
           </button>
-          <button class="icon" aria-label="Verlassen" title="Verlassen" @click="leave">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></svg>
+          <LobbyMenu
+            v-if="showMenu"
+            :host="isHost"
+            :reconnect="line.length > 1 && !needsLinks"
+            @close="showMenu = false"
+            @connect="fromMenu(startConnect)"
+            @settings="fromMenu(() => (showSettings = true))"
+            @level="fromMenu(() => (showLevel = true))"
+            @leave="fromMenu(leave)"
+          />
+        </div>
+      </header>
+
+      <section class="stage">
+        <div class="table">
+          <button v-if="showSteps" class="step" aria-label="Vorherige Strecke" title="Vorherige Strecke" @click="stepTrack(true)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <LobbyMap v-if="lobby" class="grow" :plan="lobby.plan" :players="lobby.players" :you="st.you" :linked="links.length > 0" @choose="choose" />
+          <button v-if="showSteps" class="step" aria-label="Nächste Strecke" title="Nächste Strecke" @click="stepTrack(false)">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
           </button>
         </div>
+        <div v-if="showSteps && plan" class="dots" role="img" :aria-label="`Strecke ${plan.variant + 1} von ${plan.variants}`">
+          <i v-for="k in plan.variants" :key="k" :class="{ on: k === plan.variant + 1 }" />
+        </div>
+        <p v-if="plan && !plan.ok" class="warn">{{ plan.reason }}</p>
+        <p v-else-if="needsLinks" class="hint">Handys aneinanderlegen, dann verbinden.</p>
+      </section>
+
+      <div class="panel">
+        <button v-if="needsLinks" class="accent join" @click="startConnect">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4H4v16h3M17 4h3v16h-3M8 12h8M10 9.5L7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5" /></svg>
+          Jetzt verbinden
+        </button>
+        <!-- The whole card opens the gliders. The name on top of it is its own button. -->
+        <div v-if="me" class="card" :style="{ '--c': playerColor(me.color), '--bg': playerColorAlpha(me.color, 0.14), '--ring': playerColorAlpha(me.color, 0.75), '--soft': playerColorAlpha(me.color, 0.24) }">
+          <button class="cover" aria-label="Gleiter wechseln" title="Gleiter wechseln" @click="pickGlider = true" />
+          <GliderIcon :vehicle="me.vehicle" :color="playerColor(me.color)" />
+          <div class="mine">
+            <button class="name" title="Namen ändern" @click="editName">
+              <span>{{ me.name }}</span>
+              <svg class="icon" viewBox="0 0 24 24" role="img" aria-label="Namen ändern"><path d="M4 20l1-4L16 5l3 3L8 19z" /></svg>
+            </button>
+            <span class="change">Gleiter wechseln</span>
+          </div>
+          <span class="swap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4" /></svg></span>
+        </div>
+        <button v-if="isHost" class="primary" :disabled="!plan?.ok" @click="start">Rennen starten</button>
+        <p v-else class="wait">
+          <span class="pulse" :style="{ color: host ? playerColor(host.color) : undefined }"><i /><i /><i /></span>
+          <span><strong :style="{ color: host ? playerColor(host.color) : undefined }">{{ host?.name ?? 'Der Host' }}</strong> startet das Rennen</span>
+        </p>
       </div>
     </main>
 
-    <!-- Menu of the host. The preview stays visible above it, so each change shows at once. A tap outside closes it. -->
+    <!-- "Strecke einstellen" of the host. The map stays visible above it, so each change shows at once. A tap outside closes it. -->
     <div v-if="showSettings && isHost" class="sheet-back" @click.self="showSettings = false">
       <div class="sheet">
         <div class="sheet-head">
@@ -498,11 +398,10 @@ function nextTrack(): void {
           <span class="muted">Gleiter</span>
           <button class="small" :class="{ on: gliderStats }" title="Eigene Werte für jeden Gleiter" @click="toggleGliderStats">Eigenschaften</button>
         </div>
-        <div class="templates">
-          <span class="muted">Strecke</span>
-          <span v-if="lobby?.plan.track">{{ lobby.plan.variant + 1 }}/{{ lobby.plan.variants }} · {{ preview?.name }} · {{ ((preview?.length ?? 0) / 10).toFixed(0) }} cm</span>
-          <span v-else class="muted">keine</span>
-          <button v-if="lobby && lobby.plan.variants > 1" class="small" @click="nextTrack">Andere Strecke</button>
+        <!-- Without links there are no arrows next to the map. -->
+        <div v-if="canStep && !showSteps && plan" class="templates">
+          <span class="muted">Strecke {{ plan.variant + 1 }} von {{ plan.variants }}</span>
+          <button class="small" @click="stepTrack(false)">Andere Strecke</button>
         </div>
       </div>
     </div>
@@ -517,11 +416,22 @@ function nextTrack(): void {
         <GliderPicker :selected="me.vehicle" :color="playerColor(me.color)" :stats="gliderStats" @choose="chooseGlider" />
       </div>
     </div>
+
+    <div v-if="editing && me" class="sheet-back top" @click.self="saveName">
+      <form class="sheet rename" @submit.prevent="saveName">
+        <label class="muted" for="lobby-name">Dein Name</label>
+        <div class="rename-row">
+          <input id="lobby-name" ref="nameInput" v-model="draft" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" enterkeyhint="done" :style="{ color: playerColor(me.color) }" />
+          <button class="small done">Fertig</button>
+        </div>
+      </form>
+    </div>
+
     <LevelView v-model:open="showLevel" :session="session" />
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
       <div class="qr-box"><QrCode :text="link" /></div>
       <div class="qr-code">Raum <strong>{{ st.code }}</strong></div>
-      <div class="muted">Mit der Kamera scannen, dann „Beitreten“.</div>
+      <div class="muted">Mit der Kamera scannen, dann geht es direkt in die Lobby.</div>
       <div v-if="localOnly" class="qr-warn">Diese Adresse geht nur auf diesem Rechner. Öffne die Seite über die Netzwerk-Adresse, damit andere Geräte sie erreichen.</div>
       <button class="small">Schließen</button>
     </div>
@@ -530,77 +440,449 @@ function nextTrack(): void {
 
 <style scoped>
 .lobby {
+  --accent: #3fe6d8;
   position: fixed;
   inset: 0;
   overflow: hidden;
 }
 .content {
   position: absolute;
-  z-index: 1;
-  inset: max(8px, env(safe-area-inset-top)) 28px max(8px, env(safe-area-inset-bottom));
+  z-index: 2;
+  inset: max(12px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left));
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-width: 460px;
+  gap: 12px;
+  max-width: 560px;
   margin: 0 auto;
 }
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* Space for the name of a neighbor at the edge. */
+.lobby.at-top .content {
+  top: calc(env(safe-area-inset-top) + 24px);
 }
-.invite {
-  white-space: nowrap;
+.lobby.at-bottom .content {
+  bottom: calc(env(safe-area-inset-bottom) + 26px);
 }
-.glider {
-  margin-left: auto;
+.grow {
+  flex: 1 1 0;
+}
+button {
+  font: inherit;
+  color: var(--text);
+  background: #16203a;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+}
+button.primary {
   flex: none;
+  min-height: 52px;
+  border: none;
+  border-radius: 14px;
+  background: var(--accent);
+  color: #04211f;
+  font-size: 18px;
+  font-weight: 700;
+}
+button.accent {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 2px;
-  width: 84px;
-  padding: 4px 6px;
-  background: #0c1220;
-}
-.glider :deep(svg) {
-  width: 72px;
-  height: 36px;
-}
-.gname {
-  font-size: 12px;
+  justify-content: center;
+  gap: 8px;
+  border-color: var(--accent);
+  border-radius: 12px;
+  background: rgba(63, 230, 216, 0.09);
+  color: var(--accent);
+  font-weight: 600;
   white-space: nowrap;
 }
-.corner {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
+button.small {
+  font-size: 13px;
+  padding: 6px 10px;
 }
-.corner :deep(.sound.inline),
-.corner :deep(.full.inline),
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
 .icon {
-  width: 36px;
-  height: 36px;
-  padding: 7px;
-  border-radius: 50%;
-}
-.icon svg {
   display: block;
-  width: 100%;
-  height: 100%;
+  flex: none;
+  width: 20px;
+  height: 20px;
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.icon svg .target {
-  stroke: var(--good);
-  stroke-width: 1.6;
-  stroke-dasharray: 2 2.5;
+.muted {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 0;
 }
+
+/* Top row: room, invite, menu. */
+header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+}
+.room {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-right: auto;
+  font-size: 14px;
+  color: var(--muted);
+}
+.room strong {
+  font-size: 26px;
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: var(--text);
+}
+.invite {
+  height: 44px;
+  font-size: 15px;
+}
+.more {
+  position: relative;
+  margin-right: -10px;
+}
+.more > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+}
+.dots3 {
+  width: 24px;
+  height: 24px;
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Very narrow phones: room, invite and menu still fit in one row. */
+@media (max-width: 345px) {
+  .room {
+    gap: 5px;
+  }
+  .room strong {
+    font-size: 22px;
+    letter-spacing: 0.06em;
+  }
+  .invite {
+    padding-inline: 10px;
+  }
+}
+
+/* Map with the arrows for the tracks. */
+.stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.table {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.step {
+  align-self: center;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  border-radius: 14px;
+  background: #141d33;
+}
+.step .icon {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.4;
+}
+.dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 16px;
+}
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #46536f;
+}
+.dots i.on {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+}
+.hint,
+.warn {
+  margin: 0;
+  font-size: 14px;
+  text-align: center;
+  color: #c3cde3;
+}
+.warn {
+  color: #f0a020;
+}
+
+/* Own glider, name and start. */
+.panel {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.join {
+  min-height: 48px;
+  font-size: 16px;
+}
+.card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 72px;
+  padding: 0 12px;
+  border: 1.5px solid var(--ring);
+  border-radius: 16px;
+  background: var(--bg);
+}
+.card .cover {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: none;
+}
+.card > .glider {
+  flex: none;
+  width: 76px;
+  height: 38px;
+  filter: drop-shadow(0 0 6px var(--ring));
+  pointer-events: none;
+}
+.mine {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  pointer-events: none;
+}
+.mine .name {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 38px;
+  margin: 0 0 -4px -8px;
+  padding: 4px 8px;
+  border: none;
+  background: none;
+  color: var(--c);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  pointer-events: auto;
+}
+.mine .name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mine .name .icon {
+  width: 17px;
+  height: 17px;
+  color: var(--text);
+  opacity: 0.8;
+}
+.change {
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.swap {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--soft);
+  pointer-events: none;
+}
+.wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 52px;
+  margin: 0;
+  font-size: 16px;
+  color: #c3cde3;
+}
+.pulse {
+  display: flex;
+  gap: 5px;
+}
+.pulse i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  animation: pulse 1.2s ease-in-out infinite alternate;
+}
+.pulse i:nth-child(2) {
+  animation-delay: 0.25s;
+}
+.pulse i:nth-child(3) {
+  animation-delay: 0.5s;
+}
+@keyframes pulse {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0.25;
+  }
+}
+
+/* Phone across: the map on the left, all else on the right. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .lobby:not(.connecting) .content {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 268px;
+    gap: 12px 20px;
+    max-width: 900px;
+  }
+  .stage {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+  header {
+    flex-wrap: wrap;
+    row-gap: 10px;
+  }
+  .invite {
+    order: 1;
+    flex: 1 0 100%;
+  }
+  .panel {
+    justify-content: flex-end;
+  }
+  .card {
+    gap: 10px;
+    padding: 0 10px;
+  }
+  .card > .glider {
+    width: 64px;
+    height: 32px;
+  }
+}
+
+/* Neighbors at the screen edges. */
+.strip {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.strip.top,
+.strip.bottom {
+  height: 14px;
+}
+.strip.left,
+.strip.right {
+  width: 14px;
+  flex-direction: column;
+}
+.strip.top {
+  top: 0;
+  align-items: flex-start;
+  border-top: 5px solid var(--c);
+  background: linear-gradient(to bottom, var(--glow), transparent);
+}
+.strip.bottom {
+  bottom: 0;
+  align-items: flex-end;
+  border-bottom: 5px solid var(--c);
+  background: linear-gradient(to top, var(--glow), transparent);
+}
+.strip.left {
+  left: 0;
+  align-items: flex-start;
+  border-left: 5px solid var(--c);
+  background: linear-gradient(to right, var(--glow), transparent);
+}
+.strip.right {
+  right: 0;
+  align-items: flex-end;
+  border-right: 5px solid var(--c);
+  background: linear-gradient(to left, var(--glow), transparent);
+}
+.strip span {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  padding: 0 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #05080f;
+  background: var(--c);
+}
+.strip.top span {
+  margin-top: calc(env(safe-area-inset-top) - 5px);
+  border-radius: 0 0 8px 8px;
+}
+.strip.bottom span {
+  margin-bottom: calc(env(safe-area-inset-bottom) - 5px);
+  border-radius: 8px 8px 0 0;
+}
+/* The names at the sides read from the inside of the table: turned like the edge. */
+.strip.left span,
+.strip.right span {
+  max-width: none;
+  max-height: 100%;
+  padding: 9px 0;
+  writing-mode: vertical-rl;
+}
+.strip.right span {
+  margin-right: calc(env(safe-area-inset-right) - 5px);
+  border-radius: 8px 0 0 8px;
+}
+.strip.left span {
+  margin-left: calc(env(safe-area-inset-left) - 5px);
+  border-radius: 8px 0 0 8px;
+  transform: rotate(180deg);
+}
+
+/* Menus from the bottom, and the name from the top. */
 .sheet-back {
   position: absolute;
   inset: 0;
@@ -608,6 +890,10 @@ header {
   display: flex;
   align-items: flex-end;
   background: rgba(5, 8, 15, 0.35);
+}
+.sheet-back.top {
+  align-items: flex-start;
+  background: rgba(5, 8, 15, 0.7);
 }
 .sheet {
   width: 100%;
@@ -620,7 +906,7 @@ header {
   max-height: calc(100% - max(16px, env(safe-area-inset-top)));
   overflow-y: auto;
   padding: 14px 16px max(20px, calc(env(safe-area-inset-bottom) + 12px));
-  background: var(--panel);
+  background: rgba(10, 15, 28, 0.96);
   border-top: 1px solid var(--line);
   border-radius: 16px 16px 0 0;
   backdrop-filter: blur(6px);
@@ -635,11 +921,51 @@ header {
   letter-spacing: 0.14em;
   text-transform: uppercase;
 }
+.sheet.rename {
+  padding: calc(env(safe-area-inset-top) + 16px) 16px 18px;
+  background: #0e1524;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 16px 16px;
+}
+.rename-row {
+  display: flex;
+  gap: 10px;
+}
+.rename input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  font: inherit;
+  font-size: 20px;
+  font-weight: 700;
+  background: #05080f;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.rename .done {
+  padding: 0 16px;
+  font-size: 15px;
+}
 /* Phone across: the glider choice puts its tile and its buttons side by side. */
 @media (orientation: landscape) and (max-height: 560px) {
   .sheet.wide {
     max-width: 820px;
   }
+}
+.templates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.templates .on {
+  border-color: var(--text);
+  color: var(--text);
+  font-weight: 700;
 }
 .qr-overlay {
   position: absolute;
@@ -671,125 +997,16 @@ header {
   max-width: 320px;
   color: #ffb347;
 }
-.room {
-  font-size: 18px;
-  color: var(--muted);
-}
-.room strong {
-  font-size: 26px;
-  letter-spacing: 0.2em;
-  color: var(--text);
-}
-.me {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.big {
-  font-size: 44px;
-  font-weight: 800;
-  line-height: 1;
-  text-shadow: 0 0 24px currentColor;
-}
-.rename input {
-  font: inherit;
-  font-size: 17px;
-  font-weight: 700;
-  width: 12em;
-  padding: 2px 6px;
-  background: #0c1220;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-}
-.pen {
-  font-size: 13px;
-  opacity: 0.6;
-}
-button.name {
-  background: none;
-  border: none;
-  padding: 0;
-  text-align: left;
-}
-.name {
-  font-size: 17px;
-  font-weight: 700;
-}
-.muted {
-  color: var(--muted);
-  font-size: 13px;
-  margin: 0;
-}
-.preview {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-}
-.ptile,
-.plabel {
-  cursor: pointer;
-}
-.ptile rect {
-  stroke-width: 1.4;
-}
-.road {
-  fill: none;
-  stroke: #1b2333;
-  stroke-linejoin: round;
-  opacity: 0.9;
-  pointer-events: none;
-}
-.curb {
-  fill: none;
-  stroke: #f2f2f2;
-  stroke-width: 2;
-  pointer-events: none;
-}
-.curb.red {
-  stroke: #e5484d;
-  stroke-dasharray: 3 3;
-}
-.deck {
-  fill: none;
-  stroke: #c9d3e6;
-  stroke-linecap: butt;
-  pointer-events: none;
-}
-.roadline {
-  fill: none;
-  stroke: #8fa3c7;
-  stroke-width: 0.6;
-  stroke-dasharray: 3 3;
-  pointer-events: none;
-}
-.plabel .num {
-  font-weight: 800;
-  fill: #e8eefc;
-  text-anchor: middle;
-}
-.plabel .who {
-  text-anchor: middle;
-}
-.seamtext {
-  font-weight: 800;
-  text-anchor: middle;
-}
-.templates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.templates .on {
-  border-color: var(--text);
-  color: var(--text);
-  font-weight: 700;
-}
-.trackinfo {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+
+/* Connect mode: glowing tap zones at the four screen edges. */
+.lobby.connecting .content {
+  inset: 40px 36px;
   gap: 8px;
+  max-width: 460px;
+  pointer-events: none;
+}
+.lobby.connecting .content button {
+  pointer-events: auto;
 }
 .actions {
   display: flex;
@@ -798,69 +1015,23 @@ button.name {
 }
 .actions .primary {
   flex: 1;
-  min-width: 0;
-  padding-inline: 8px;
-  white-space: nowrap;
-}
-.actions .wait {
-  flex: 1;
-}
-/* Narrow phones: the start button and the four round buttons in one row. */
-@media (max-width: 380px) {
-  .actions .primary {
-    font-size: 16px;
-  }
-  .corner {
-    gap: 4px;
-  }
-}
-button {
-  font: inherit;
-  color: var(--text);
-  background: #16203a;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 10px 14px;
-}
-button.primary {
-  font-size: 18px;
-  background: #1b4a6b;
-  border-color: #56b4e9;
-}
-button.small {
-  font-size: 13px;
-  padding: 6px 10px;
-}
-button.ghost {
-  background: none;
-  justify-self: start;
-}
-button:disabled {
-  opacity: 0.45;
-}
-.warn {
-  color: #f0a020;
-  font-size: 13px;
-  margin: 0;
-}
-
-/* Connect mode: glowing tap zones at the four screen edges. */
-.lobby.connecting .content {
-  inset: 40px 36px;
-  pointer-events: none;
-}
-.lobby.connecting .content button {
-  pointer-events: auto;
 }
 .tapzone {
-  --zone: #56b4e9;
   position: absolute;
   z-index: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   touch-action: none;
+}
+.tapzone::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(var(--in), #56b4e9, transparent);
   animation: glow 1.4s ease-in-out infinite alternate;
+}
+/* An edge with a partner still takes taps, for a second device at the same edge. */
+.tapzone.linked::before {
+  animation: none;
+  opacity: 0.45;
 }
 .tapzone.top,
 .tapzone.bottom {
@@ -875,29 +1046,76 @@ button:disabled {
   width: 76px;
 }
 .tapzone.top {
+  --in: to bottom;
   top: 0;
-  background: linear-gradient(to bottom, var(--zone), transparent);
 }
 .tapzone.bottom {
+  --in: to top;
   bottom: 0;
-  background: linear-gradient(to top, var(--zone), transparent);
 }
 .tapzone.left {
+  --in: to right;
   left: 0;
-  background: linear-gradient(to right, var(--zone), transparent);
 }
 .tapzone.right {
+  --in: to left;
   right: 0;
-  background: linear-gradient(to left, var(--zone), transparent);
 }
-.tapzone.linked {
-  animation: none;
+.partner {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.partner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   opacity: 0.6;
+  background: linear-gradient(var(--in), var(--c), transparent);
+}
+.tapzone.top .partner,
+.tapzone.bottom .partner {
+  top: 0;
+  bottom: 0;
+}
+.tapzone.left .partner,
+.tapzone.right .partner {
+  left: 0;
+  right: 0;
+}
+.zlabel {
+  position: relative;
+  font-size: 12px;
+  font-weight: 700;
+  color: #05080f;
+  background: var(--c);
+  border-radius: 8px;
+  padding: 1px 8px;
+  white-space: nowrap;
+}
+.tapzone.left .zlabel {
+  transform: rotate(-90deg);
+}
+.tapzone.right .zlabel {
+  transform: rotate(90deg);
+}
+.tapzone.bottom .zlabel {
+  transform: rotate(180deg);
+}
+@keyframes glow {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 0.85;
+  }
 }
 .rulers {
   position: absolute;
   inset: 0;
-  z-index: 2;
+  z-index: 3;
   width: 100%;
   height: 100%;
   pointer-events: none;
@@ -921,33 +1139,6 @@ button:disabled {
 .size button {
   white-space: nowrap;
   min-width: 40px;
-}
-.zlabel {
-  font-size: 12px;
-  font-weight: 700;
-  color: #05080f;
-  background: var(--zone);
-  border-radius: 8px;
-  padding: 1px 8px;
-  white-space: nowrap;
-  pointer-events: none;
-}
-.tapzone.left .zlabel {
-  transform: rotate(-90deg);
-}
-.tapzone.right .zlabel {
-  transform: rotate(90deg);
-}
-.tapzone.bottom .zlabel {
-  transform: rotate(180deg);
-}
-@keyframes glow {
-  from {
-    opacity: 0.35;
-  }
-  to {
-    opacity: 0.85;
-  }
 }
 .ripple {
   position: absolute;
@@ -993,62 +1184,10 @@ button:disabled {
 .status .note.ok {
   color: #3ecf8e;
 }
-.ptile.loose rect {
-  opacity: 0.5;
-}
-.tools {
-  display: flex;
-  gap: 6px;
-}
-
-/* Arrows at the screen edges. Each edge turns the arrow to point outwards. */
-.lobby.pad-top .content {
-  top: max(40px, env(safe-area-inset-top));
-}
-.lobby.pad-bottom .content {
-  bottom: max(40px, env(safe-area-inset-bottom));
-}
-.edge {
-  pointer-events: none;
-  position: absolute;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  background: none;
-  border: none;
-  padding: 4px;
-  font-size: 12px;
-  white-space: nowrap;
-  z-index: 2;
-}
-.edge .arrow {
-  font-size: 30px;
-  line-height: 1;
-  font-weight: 800;
-}
-.edge .seam {
-  font-size: 20px;
-  font-weight: 800;
-}
-.edge.top {
-  top: max(2px, env(safe-area-inset-top));
-  left: 50%;
-  transform: translateX(-50%);
-}
-.edge.bottom {
-  bottom: max(2px, env(safe-area-inset-bottom));
-  left: 50%;
-  transform: translateX(-50%) rotate(180deg);
-}
-/* Centered on the edge, turned, then moved inwards by half its height. */
-.edge.right {
-  right: 0;
-  top: 50%;
-  transform: translate(50%, -50%) rotate(90deg) translateY(50%);
-}
-.edge.left {
-  left: 0;
-  top: 50%;
-  transform: translate(-50%, -50%) rotate(-90deg) translateY(50%);
+@media (prefers-reduced-motion: reduce) {
+  .pulse i,
+  .tapzone::before {
+    animation: none;
+  }
 }
 </style>
