@@ -182,8 +182,6 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   padding: 6px 0;
   border-radius: 14px;
   background: #0f1522;
-  border-top: 1px solid rgba(143, 163, 199, 0.5);
-  border-bottom: 1px solid rgba(143, 163, 199, 0.5);
   overflow: hidden;
 }
 
