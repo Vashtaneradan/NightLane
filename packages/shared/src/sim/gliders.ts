@@ -29,16 +29,16 @@ export const STANDARD_GLIDER = 5;
 export const GLIDER_STATS: readonly Readonly<GliderStats>[] = Object.freeze(
   [
     { weight: 82, maxSpeed: 372, grip: 1236, shield: 2 }, //  1 Stiletto: Sprinter
-    { weight: 115, maxSpeed: 348, grip: 1316, shield: 4 }, //  2 Pollux: robuster Allrounder
-    { weight: 120, maxSpeed: 332, grip: 1348, shield: 4 }, //  3 Nightjar: Kurvenläufer
+    { weight: 115, maxSpeed: 348, grip: 1316, shield: 4 }, //  2 Pollux: Boxer
+    { weight: 120, maxSpeed: 332, grip: 1348, shield: 4 }, //  3 Nightjar: Kurvenjäger
     { weight: 104, maxSpeed: 356, grip: 1284, shield: 4 }, //  4 Redeye: Langstreckler
-    { weight: 135, maxSpeed: 364, grip: 1332, shield: 5 }, //  5 Neptune: Panzer
-    { weight: 100, maxSpeed: 340, grip: 1300, shield: 3 }, //  6 Shuriken: Maßstab
-    { weight: 75, maxSpeed: 340, grip: 1252, shield: 1 }, //  7 Mosquito: Glaskanone
+    { weight: 135, maxSpeed: 364, grip: 1332, shield: 5 }, //  5 Neptune: Urgewalt
+    { weight: 100, maxSpeed: 340, grip: 1300, shield: 3 }, //  6 Shuriken: Allrounder
+    { weight: 75, maxSpeed: 340, grip: 1252, shield: 1 }, //  7 Mosquito: Blitzstarter
     { weight: 128, maxSpeed: 372, grip: 1316, shield: 4 }, //  8 Hammerhead: Brecher
-    { weight: 110, maxSpeed: 316, grip: 1364, shield: 2 }, //  9 Antares: Klammer
-    { weight: 92, maxSpeed: 332, grip: 1316, shield: 1 }, // 10 Shortcut: Klinge
-    { weight: 86, maxSpeed: 324, grip: 1316, shield: 2 }, // 11 Dragonfly: Drohne
+    { weight: 110, maxSpeed: 316, grip: 1364, shield: 2 }, //  9 Antares: Haftwunder
+    { weight: 92, maxSpeed: 332, grip: 1316, shield: 1 }, // 10 Shortcut: Schlitzohr
+    { weight: 86, maxSpeed: 324, grip: 1316, shield: 2 }, // 11 Dragonfly: Luftakrobat
   ].map((g) => Object.freeze(g)),
 );
 

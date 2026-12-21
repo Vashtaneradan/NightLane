@@ -892,16 +892,16 @@ Jeder Gleiter hat vier Werte:
 | Nr. | Name | Rolle | Gewicht | Beschleunigung (mm/s²) | Höchstgeschw. (mm/s) | Grip (mm/s²) | Body |
 |---|---|---|---|---|---|---|---|
 | 1 | Stiletto | Sprinter | 82 | 1098 | 372 | 1236 | 2 |
-| 2 | Pollux | Robuster Allrounder | 115 | 783 | 348 | 1316 | 4 |
-| 3 | Nightjar | Kurvenläufer | 120 | 750 | 332 | 1348 | 4 |
+| 2 | Pollux | Boxer | 115 | 783 | 348 | 1316 | 4 |
+| 3 | Nightjar | Kurvenjäger | 120 | 750 | 332 | 1348 | 4 |
 | 4 | Redeye | Langstreckler | 104 | 865 | 356 | 1284 | 4 |
-| 5 | Neptune | Panzer | 135 | 667 | 364 | 1332 | 5 |
-| 6 | Shuriken | Maßstab | 100 | 900 | 340 | 1300 | 3 |
-| 7 | Mosquito | Glaskanone | 75 | 1200 | 340 | 1252 | 1 |
+| 5 | Neptune | Urgewalt | 135 | 667 | 364 | 1332 | 5 |
+| 6 | Shuriken | Allrounder | 100 | 900 | 340 | 1300 | 3 |
+| 7 | Mosquito | Blitzstarter | 75 | 1200 | 340 | 1252 | 1 |
 | 8 | Hammerhead | Brecher | 128 | 703 | 372 | 1316 | 4 |
-| 9 | Antares | Klammer | 110 | 818 | 316 | 1364 | 2 |
-| 10 | Shortcut | Klinge | 92 | 978 | 332 | 1316 | 1 |
-| 11 | Dragonfly | Drohne | 86 | 1047 | 324 | 1316 | 2 |
+| 9 | Antares | Haftwunder | 110 | 818 | 316 | 1364 | 2 |
+| 10 | Shortcut | Schlitzohr | 92 | 978 | 332 | 1316 | 1 |
+| 11 | Dragonfly | Luftakrobat | 86 | 1047 | 324 | 1316 | 2 |
 
 Der Shuriken fährt genau wie heute (`DEFAULT_PARAMS`).
 
