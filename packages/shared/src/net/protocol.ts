@@ -155,8 +155,8 @@ export type ClientMessage =
    * viewport when the device sent its size, at the server time at.
    */
   | { t: 'edgeTap'; edge: Rotation; x: number; y: number; at: number }
-  /** Host: show the next track that fits. */
-  | { t: 'track' }
+  /** Host: show the next track that fits, or with back the track before. */
+  | { t: 'track'; back?: boolean | undefined }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
   | { t: 'elements'; elements: Partial<TrackElements> }
   /** Host: switch the properties of the gliders on or off (KONZEPT.md, section 8.9). */

@@ -47,16 +47,12 @@ export const CITY = {
 } as const;
 
 /**
- * Colors for the edges between two devices in the lobby. Both devices at one
- * edge show the same color and letter. Not the player colors, so an edge is
- * not mistaken for a player.
+ * Colors for the edges between two devices on the test view of the race
+ * (KONZEPT.md, section 10). Not the player colors, so an edge is not mistaken
+ * for a player.
  */
 export const SEAM_COLORS = ['#ffffff', '#c084fc', '#a3e635', '#22d3ee', '#fb7185'] as const;
 
 export function seamColor(i: number): string {
   return SEAM_COLORS[((i % SEAM_COLORS.length) + SEAM_COLORS.length) % SEAM_COLORS.length] as string;
-}
-
-export function seamName(i: number): string {
-  return String.fromCharCode(65 + Math.max(0, i));
 }

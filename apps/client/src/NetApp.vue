@@ -132,7 +132,7 @@ function stayUnder(el: Element, done: () => void): void {
 
 /**
  * Sound button in the corner of the start screen and the result. The lobby has
- * its own in the row of buttons. The race screen is the gas pedal, so it has none.
+ * its own in the menu. The race screen is the gas pedal, so it has none.
  */
 const soundCorner = computed(() => !state.value || (!(state.value.race && state.value.you) && !!state.value.result));
 

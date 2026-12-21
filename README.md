@@ -10,7 +10,7 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Uhrenabgleich** per Ping wie bei NTP, nur die schnellsten Antworten zählen.
 - **Rollback** auf jedem Gerät: die eigene Eingabe wirkt sofort, späte fremde Eingaben rechnen die letzten Ticks neu.
 - **Server ist verbindlich:** er nimmt Eingaben bis 100 ms zu spät an, schickt regelmäßig einen Hash seines Zustands und bei einer Abweichung einen Snapshot. Die Physikwerte sind Teil des Hashs.
-- **Verbinden an der Kante:** Mit „Jetzt verbinden“ leuchten die Ränder. Zwei Finger tippen gleichzeitig auf die Ränder zweier Geräte, die aneinanderliegen. Daraus folgen Anordnung und Drehung, die Geräte können beliebig liegen. Die Strecke passt sich an. Ohne Verbinden liegen die Geräte in einer Linie. Kontrollanzeige mit Pfeilen zu den Nachbarn.
+- **Verbinden an der Kante:** Mit „Jetzt verbinden“ leuchten die Ränder. Zwei Finger tippen gleichzeitig auf die Ränder zweier Geräte, die aneinanderliegen. Daraus folgen Anordnung und Drehung, die Geräte können beliebig liegen. Die Strecke passt sich an. Ohne Verbinden liegen die Geräte in einer Linie. Zur Kontrolle zeigt jeder Rand Name und Farbe des Nachbarn, auch bei zwei Geräten an einer Kante.
 - **Strecke** als Runde über alle Geräte. Zwischen zwei Displays rechnet das Spiel mit dem Gehäuserand (Handy 2,5 mm, iPad 9,5 mm, `?bezel=` ändert den Wert). Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
 - Beitreten per Raumcode, Link oder QR-Code in der Lobby.
 - **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve.
@@ -38,10 +38,10 @@ Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` st
 ### Mehrspieler lokal testen
 
 1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
-2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“. Den Namen kann man auch später in der Lobby ändern (auf den Namen tippen).
+2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“. Den Namen kann man auch später in der Lobby ändern (auf den Namen mit dem Stift tippen).
 3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Einladen“ antippen und den QR-Code scannen. Link und QR-Code führen direkt in die Lobby.
-4. Geräte bündig aneinanderlegen, in beliebiger Lage. „Jetzt verbinden“ tippen, dann an jeder Kante, an der zwei Geräte aneinanderliegen, mit je einem Finger gleichzeitig auf beide leuchtenden Ränder tippen. Treffen sich die Striche am Rand nicht über die Kante, auf einem Gerät mit „−“/„+“ die Größe angleichen. Sind alle verbunden: „Fertig“. Ohne Verbinden gilt eine Linie in der Reihenfolge des Beitritts (Handys hochkant). Zwei Kanten, die aneinanderliegen, haben dieselbe Farbe und denselben Buchstaben.
-5. Der Host wählt mit „Andere Strecke“ eine der Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
+4. Geräte bündig aneinanderlegen, in beliebiger Lage. „Jetzt verbinden“ tippen, dann an jeder Kante, an der zwei Geräte aneinanderliegen, mit je einem Finger gleichzeitig auf beide leuchtenden Ränder tippen. Treffen sich die Striche am Rand nicht über die Kante, auf einem Gerät mit „−“/„+“ die Größe angleichen. Sind alle verbunden: „Fertig“. Ohne Verbinden gilt eine Linie in der Reihenfolge des Beitritts (Handys hochkant). Jeder Rand zeigt den Nachbarn mit Name und Farbe.
+5. Der Host blättert mit den Pfeilen neben der Karte durch die Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
 6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Oben links steht „Im Ziel“. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
 
 Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster ist dann ein Gerät.
@@ -60,9 +60,9 @@ Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2), keine Pause bei Ve
 
 ### Sound
 
-Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jeder Gleiter klingt auf dem Handy, auf dem er gerade fährt, und sein Ton wandert mit ihm zum nächsten Handy. Jeder Gleiter hat einen eigenen Antrieb (bei der Wahl in der Lobby kurz zum Anhören), dazu kommen Rutschen, Abflug, Zusammenstoß, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Wer im Countdown Gas gibt, lässt seinen Gleiter an der Startampel aufheulen. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol (Startseite und Ergebnis oben rechts, Lobby neben „Verlassen“) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
+Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jeder Gleiter klingt auf dem Handy, auf dem er gerade fährt, und sein Ton wandert mit ihm zum nächsten Handy. Jeder Gleiter hat einen eigenen Antrieb (bei der Wahl in der Lobby kurz zum Anhören), dazu kommen Rutschen, Abflug, Zusammenstoß, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Wer im Countdown Gas gibt, lässt seinen Gleiter an der Startampel aufheulen. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol (Startseite und Ergebnis oben rechts, Lobby im Menü hinter den drei Punkten) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
 
-**Lautstärke angleichen** (Lobby, Symbol mit drei Balken neben dem Lautsprecher): Ein Gerät hält man etwa 40 cm über die Mitte und tippt auf „Messen“. Die anderen Geräte spielen nacheinander einen kurzen Testton, das Mikrofon misst sie, und jedes Gerät zeigt „lauter“, „leiser“ oder „passt“. Das messende Gerät selbst misst danach ein zweites Gerät mit „Mit diesem Gerät ergänzen“. Das Mikrofon braucht HTTPS (`pnpm dev:https`). Details in KONZEPT.md, Abschnitt 8.10.
+**Lautstärke angleichen** (Lobby, im Menü hinter den drei Punkten): Ein Gerät hält man etwa 40 cm über die Mitte und tippt auf „Messen“. Die anderen Geräte spielen nacheinander einen kurzen Testton, das Mikrofon misst sie, und jedes Gerät zeigt „lauter“, „leiser“ oder „passt“. Das messende Gerät selbst misst danach ein zweites Gerät mit „Mit diesem Gerät ergänzen“. Das Mikrofon braucht HTTPS (`pnpm dev:https`). Details in KONZEPT.md, Abschnitt 8.10.
 
 `?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der elf Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
 
