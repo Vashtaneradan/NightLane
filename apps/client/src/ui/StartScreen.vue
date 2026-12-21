@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { MAX_NAME_LENGTH } from '@nightlane/shared';
 import { savedName } from '../net/session.ts';
 
@@ -44,6 +44,11 @@ function normalizeCode(raw: string): string {
     .replace(/[^A-Z0-9]/g, '')
     .slice(0, 4);
 }
+
+// A link with a room code (QR code, "Einladen") goes straight into the lobby. The name can change there.
+onMounted(() => {
+  if (code.value.length === 4) void join();
+});
 
 async function join(): Promise<void> {
   const c = normalizeCode(code.value);
