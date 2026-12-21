@@ -2,6 +2,7 @@
 import { onMounted, ref } from 'vue';
 import { MAX_NAME_LENGTH } from '@nightlane/shared';
 import { savedName } from '../net/session.ts';
+import NightLaneLogo from './NightLaneLogo.vue';
 
 const props = defineProps<{ initialCode: string }>();
 const emit = defineEmits<{ enter: [code: string, name: string] }>();
@@ -76,7 +77,7 @@ async function join(): Promise<void> {
 
 <template>
   <main class="start">
-    <h1>NightLane <span>race across screens</span></h1>
+    <h1><NightLaneLogo animated /></h1>
     <label>
       Dein Name
       <input v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" placeholder="Name" />
@@ -119,18 +120,9 @@ async function join(): Promise<void> {
   -webkit-user-select: text;
   user-select: text;
 }
+/* The logo uses the whole width of the column, the gliders fly in from outside. */
 h1 {
-  margin: 0 0 12px;
-  font-size: 34px;
-  letter-spacing: 0.03em;
-  text-shadow: 0 0 18px rgba(86, 180, 233, 0.45);
-}
-h1 span {
-  display: block;
-  font-size: 13px;
-  font-weight: 400;
-  letter-spacing: 0.18em;
-  color: var(--muted);
+  margin: 0 -24px 4px;
 }
 label {
   display: grid;

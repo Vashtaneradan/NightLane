@@ -705,7 +705,9 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen tippen, tipp
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
-- Logo „NightLane“ als Schriftzug, unter dem eine Lichtspur entlangzieht. Darunter klein der Untertitel „race across screens“.
+- **Logo (Dezember 2026):** Zwei Gleiter rauschen auf zwei schrägen Bahnen aneinander vorbei, jeder mit seiner Lichtspur: oben in Türkis nach rechts oben, unten in Magenta nach links unten. Quer darüber der Schriftzug „NightLane“ (Saira Bold Italic, als Pfad im Code, also ohne Webfont), darunter klein „race across screens“. Code: `apps/client/src/ui/NightLaneLogo.vue`.
+  - **Animiert nur auf der Startseite.** Beim ersten Öffnen der App fliegen die Gleiter von außen herein und kreuzen sich in der Mitte, dann erscheinen Schriftzug und Untertitel (zusammen etwa 1,4 s). Danach schweben die Gleiter leicht, an den Antrieben flackert eine kleine Flamme, und schwache Lichtpulse laufen die Spuren entlang. Alle 10 s fliegt das Paar hinaus und das nächste kommt herein: Nadel und Stern, Feder und Hammer, Sichel und Komet, Dreizack und Zwilling, Vierling und Zange. Jeder Antrieb zieht eine eigene Spur, Gleiter mit zwei Antrieben also zwei. Zurück auf der Startseite gibt es kein neues Intro. Mit „weniger Bewegung“ (prefers-reduced-motion) steht das Logo still.
+  - **Statisch überall sonst:** App-Symbol und Browser-Tab (`public/icon.svg`, PNGs und ein Symbol für runde Masken) und in der Mitte des QR-Codes beim Einladen. Der QR-Code hat dafür Fehlerkorrektur H und bleibt lesbar.
 - Hoher Kontrast für Texte, damit die Lobby auch in heller Umgebung lesbar ist.
 
 ### 8.6 Sound
