@@ -597,7 +597,7 @@ export class RoomCore {
     if (!isLevelDb(msg.noise) || msg.noise === null || !Array.isArray(msg.levels)) return;
     const inPass = new Set(level.slots.map((s) => s.player));
     const levels: LevelReading[] = [];
-    for (const r of msg.levels as unknown[]) {
+    for (const r of (msg.levels as unknown[]).slice(0, MAX_DEVICES)) {
       if (typeof r !== 'object' || r === null) continue;
       const { player, db } = r as { player?: unknown; db?: unknown };
       if (typeof player !== 'string' || !inPass.has(player) || !isLevelDb(db) || levels.some((x) => x.player === player)) continue;
