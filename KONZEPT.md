@@ -249,7 +249,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 ```
 
 1. **Raum erstellen:** Der Host erstellt einen Raum und bekommt einen kurzen **Raumcode** und einen **QR-Code**.
-2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code, wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
+2. **Beitreten:** Spieler öffnen den Link oder scannen den QR-Code und landen direkt in der Lobby (ohne Startseite, den Namen ändert man dort). Sie wählen **Name, Farbe und Fahrzeug** (siehe 8.8).
 3. **Handys auflegen und verbinden:** Die Geräte liegen beliebig auf dem Tisch. Im Verbinden-Modus tippt man an jeder Kante, an der zwei Geräte aneinanderliegen, gleichzeitig auf beide Ränder (Abschnitt 6.5). Ohne Verbinden liegen die Geräte in einer Linie, in der Reihenfolge des Beitritts.
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.)
@@ -342,7 +342,7 @@ Die Strecke soll auf jedem Handy gleich breit (rund 36 mm) und über die Kanten 
 | Stufe | Vorgehen | Genauigkeit |
 |---|---|---|
 | **1. Gerätetabelle** | Aus `screen.width`, `screen.height`, `devicePixelRatio` und User-Agent das Modell bestimmen und die bekannte Displaygröße nachschlagen. iPhones lassen sich über Auflösung und DPR fast immer eindeutig zuordnen, bei Android klappt es für verbreitete Modelle. | sehr gut, wenn das Modell bekannt ist |
-| **2. Standardwert** | Unbekannte Geräte bekommen den typischen Wert von rund **0,16 mm pro CSS-Pixel**. Die Browser legen CSS-Pixel auf Handys absichtlich etwa gleich groß an. Stand Dezember 2026: iPads 0,192 mm/px (iPad mini 0,156), iPhones 0,166 mm/px (bei 2 Gerätepixeln pro CSS-Pixel 0,156), andere Handys 66 mm geteilt durch die kurze Seite in CSS-Pixeln (die meisten Handys sind 64–72 mm breit, z. B. Galaxy S22: 360 px, also 0,183 statt vorher 0,16). | meist auf ±5 % genau |
+| **2. Standardwert** | Unbekannte Geräte bekommen den typischen Wert von rund **0,16 mm pro CSS-Pixel**. Die Browser legen CSS-Pixel auf Handys absichtlich etwa gleich groß an. Stand Dezember 2026: iPads 0,192 mm/px (iPad mini 0,156), iPhones 0,166 mm/px (bei 2 Gerätepixeln pro CSS-Pixel 0,156). Android-Handys aus der Gerätetabelle (Stufe 1) über den Modellnamen: Chrome nennt ihn über `navigator.userAgentData`, Samsung Internet im User-Agent. Daraus folgt die Breite des Displays in mm, geteilt durch die Breite in CSS-Pixeln (z. B. Galaxy S22: 64,9 mm auf 360 px = 0,180 mm/px). Unbekannte Handys bekommen 0,17 mm/px. So ist ein kleines Handy auch in der Anordnung klein. (Eine kurze Zwischenlösung hat alle Handys als 66 mm breit gerechnet, das ist wieder entfernt.) | meist auf ±5 % genau |
 | **3. Kartenabgleich (optional)** | In den Einstellungen ein Rechteck in Scheckkartengröße (85,6 × 54 mm) anzeigen. Man legt eine Bank- oder Ausweiskarte darauf und zieht einen Regler, bis beides gleich groß ist. Der Wert wird in localStorage gespeichert. | sehr gut |
 
 Die Gerätetabelle liegt im Client (packages/shared) und kann jederzeit ergänzt werden. Wer einmal den Kartenabgleich gemacht hat, muss ihn auf dem Gerät nie wieder machen.

@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, nearestEdge, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
-import { deviceMmPerPx, type Session } from '../net/session.ts';
+import { deviceMmPerPx } from '../net/deviceScale.ts';
+import type { Session } from '../net/session.ts';
 import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
 import { VEHICLES } from '../game/vehicles.ts';

@@ -2,7 +2,6 @@ import { reactive } from 'vue';
 import {
   ClockSync,
   DEFAULT_BEZEL_MM,
-  DEFAULT_MM_PER_PX,
   IPAD_BEZEL_MM,
   MAX_BEZEL_MM,
   MAX_CHROME_MM,
@@ -15,6 +14,7 @@ import {
   type ServerMessage,
 } from '@nightlane/shared';
 import { Connection, type ConnectionStatus } from './connection.ts';
+import { detectModel, deviceMmPerPx, isIpad, isPhone } from './deviceScale.ts';
 
 export type LobbyMessage = Extract<ServerMessage, { t: 'lobby' }>;
 export type ResultMessage = Extract<ServerMessage, { t: 'result' }>;
@@ -50,7 +50,8 @@ const FINISH_SHOW_MS = 4000;
 
 const NAME_KEY = 'nightlane.name';
 const VEHICLE_KEY = 'nightlane.vehicle';
-const MMPX_KEY = 'nightlane.mmPerPx';
+/** Correction of the scale as a factor. (The older key nightlane.mmPerPx held an absolute value and is no longer read.) */
+const SCALE_FIX_KEY = 'nightlane.scaleFix';
 
 export function savedName(): string {
   return storage.get(NAME_KEY) ?? '';
@@ -114,6 +115,10 @@ export class Session {
 
   start(): void {
     this.conn.connect();
+    // With the model of the device, the scale can change: send the screen again.
+    void detectModel().then(() => {
+      if (this.sentSize && this.state.you && !this.state.race) this.sendTile();
+    });
     window.addEventListener('resize', this.onResize);
   }
 
@@ -336,20 +341,21 @@ function tokenKey(code: string): string {
   return `nightlane.token.${code}`;
 }
 
-/** Size of a CSS pixel in mm: ?mmpx=0.15, a saved value, or the default (KONZEPT.md, section 6.3). */
+/**
+ * Size of a CSS pixel in mm (KONZEPT.md, section 6.3): ?mmpx=0.15, else the
+ * device table with the correction of the player.
+ */
 export function mmPerPx(): number {
   const fromUrl = Number.parseFloat(new URLSearchParams(location.search).get('mmpx') ?? '');
   if (Number.isFinite(fromUrl) && fromUrl > 0.05 && fromUrl < 0.5) return fromUrl;
-  const saved = Number.parseFloat(storage.get(MMPX_KEY) ?? '');
-  if (Number.isFinite(saved) && saved > 0.05 && saved < 0.5) return saved;
-  return deviceMmPerPx();
+  return deviceMmPerPx() * scaleFix();
 }
 
 /** Save a correction of the scale on this device. 1 removes it. */
 function saveScaleFix(fix: number): void {
   const f = Math.min(MAX_SCALE_FIX, Math.max(MIN_SCALE_FIX, fix));
-  if (Math.abs(f - 1) < 0.005) storage.remove(MMPX_KEY);
-  else storage.set(MMPX_KEY, String(deviceMmPerPx() * f));
+  if (Math.abs(f - 1) < 0.005) storage.remove(SCALE_FIX_KEY);
+  else storage.set(SCALE_FIX_KEY, String(f));
 }
 
 /**
@@ -370,43 +376,14 @@ export function deviceFrame(): { bezelMm: number; chromeMm: number } {
   return { bezelMm, chromeMm: Math.round(chromeMm * 10) / 10 };
 }
 
-function isIpad(): boolean {
-  return /iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-}
-
-/**
- * Size of a CSS pixel from the device table (KONZEPT.md, section 6.3).
- * - iPad: about 0.192 mm (iPad mini: 0.156 mm).
- * - iPhone: 460 ppi at 3 device pixels per CSS pixel (0.166 mm), 326 ppi at 2 (0.156 mm).
- * - Other phones: the short side of the display is about PHONE_WIDTH_MM wide
- *   (a Galaxy S22 has 360 CSS pixels on 65 mm, a Pixel 8 412 on 66 mm).
- * - Other devices: the default of 0.16 mm.
- */
-export function deviceMmPerPx(): number {
-  const short = Math.min(screen.width, screen.height);
-  if (isIpad()) return short <= 744 ? 0.156 : 0.192;
-  if (/iPhone|iPod/.test(navigator.userAgent)) return window.devicePixelRatio >= 2.5 ? 0.166 : 0.156;
-  if (isPhone() && short >= 300) return Math.min(0.2, Math.max(0.145, PHONE_WIDTH_MM / short));
-  return DEFAULT_MM_PER_PX;
-}
-
-/** Typical width of a phone display (the short side), in mm. */
-const PHONE_WIDTH_MM = 66;
-
 /** Smallest and largest correction of the scale by the player, as a factor. */
 const MIN_SCALE_FIX = 0.8;
 const MAX_SCALE_FIX = 1.25;
 
 /** Correction of the scale that the player set on this device (1 = the value of the device table). */
 export function scaleFix(): number {
-  const saved = Number.parseFloat(storage.get(MMPX_KEY) ?? '');
-  if (!Number.isFinite(saved) || saved <= 0) return 1;
-  return saved / deviceMmPerPx();
-}
-
-/** A phone: a touch screen with a short side below 600 CSS pixels. */
-export function isPhone(): boolean {
-  return navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600;
+  const saved = Number.parseFloat(storage.get(SCALE_FIX_KEY) ?? '');
+  return Number.isFinite(saved) && saved >= MIN_SCALE_FIX && saved <= MAX_SCALE_FIX ? saved : 1;
 }
 
 /** Angle of the browser view in degrees, 0 to 359. */
