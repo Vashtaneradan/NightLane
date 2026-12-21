@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arc, difficultyScore, planTrack, straight, trackDifficulty, withElements, type Segment, type TileRect, type TrackDef } from '../src/index.ts';
+import { arc, difficultyScore, lobbyTracks, planTrack, straight, trackChoices, trackDifficulty, withElements, type Segment, type TileRect, type TrackDef } from '../src/index.ts';
 import { at, caseH, caseW, PHONE } from './trackRules.ts';
 
 const track = (segments: readonly Segment[], more: Partial<TrackDef> = {}): TrackDef => ({ id: 'x', name: 'x', width: 20, segments, ...more });
@@ -47,13 +47,17 @@ describe('difficulty of a track (KONZEPT.md, section 7.8)', () => {
     expect(difficultyScore(small)).toBeCloseTo(difficultyScore(base), 9);
   });
 
-  it('gives easy, medium and hard tracks to choose from on four phones as a square', () => {
+  it('puts the tracks of the lobby in the order easy, medium, hard', () => {
     const tiles: TileRect[] = [0, 1, 2, 3].map((i) => at(i, PHONE, (i % 2) * caseW(PHONE), Math.floor(i / 2) * caseH(PHONE)));
-    const found = new Set<string>();
-    for (let v = 0; v < 12; v++) {
-      const plan = planTrack('free', tiles, 4, v);
-      if (plan.ok) found.add(trackDifficulty(plan.track));
-    }
-    expect([...found].sort()).toEqual(['easy', 'hard', 'medium']);
+    const tracks = lobbyTracks('free', tiles, 4);
+    const levels = tracks.map(trackDifficulty);
+    const count = (level: string): number => levels.filter((l) => l === level).length;
+    for (const level of ['easy', 'medium', 'hard']) expect(count(level)).toBeGreaterThan(0);
+    expect(levels).toEqual(['easy', 'medium', 'hard'].flatMap((l) => Array<string>(count(l)).fill(l)));
+    // The same tracks as from the generators, and planTrack goes through them in this order.
+    expect(tracks.map((t) => t.segments)).toEqual(expect.arrayContaining(trackChoices('free', tiles, 4, { cross: true, bridge: true }).map((t) => t.segments)));
+    tracks.forEach((track, v) => {
+      expect(planTrack('free', tiles, 4, v)).toEqual({ ok: true, track, variant: v, variants: tracks.length });
+    });
   });
 });

@@ -9,6 +9,7 @@ import {
   LEVEL_SLOT_MS,
   RollbackSim,
   TICK_RATE,
+  trackDifficulty,
   type ServerMessage,
 } from '@nightlane/shared';
 import { RoomCore, type Conn, type RoomData } from '../src/roomCore.ts';
@@ -246,6 +247,49 @@ describe('lobby', () => {
     expect(none.elements).toEqual({ banked: false, cross: false, bridge: false });
     expect(none.plan.track!.grip ?? []).toHaveLength(0);
     expect(none.plan.track!.crossing).toBeUndefined();
+  });
+
+  it('goes from the easy to the hard tracks, and keeps the track when the host switches an element', () => {
+    const { room, join, phone } = setup();
+    const conns = ['A', 'B', 'C'].map((name) => join(name));
+    conns.forEach((conn, i) => room.message(conn, { t: 'tile', tile: i, ...phone }));
+    const a = conns[0]!;
+    const plan = () => a.last('lobby')!.plan;
+    const shape = () => ({ segments: plan().track!.segments, bridge: plan().track!.crossing?.bridge });
+    const levels: string[] = [];
+    for (let i = 0; i < plan().variants!; i++) {
+      levels.push(trackDifficulty(plan().track!));
+      // Without banked curves the order can be another one.
+      const before = shape();
+      room.message(a, { t: 'elements', elements: { banked: false } });
+      expect(plan().track!.grip ?? []).toHaveLength(0);
+      expect(shape()).toEqual(before);
+      room.message(a, { t: 'elements', elements: { banked: true } });
+      expect(shape()).toEqual(before);
+      expect(plan().variant).toBe(i);
+      room.message(a, { t: 'track' });
+    }
+    const order = ['easy', 'medium', 'hard'];
+    expect(levels).toEqual([...levels].sort((x, y) => order.indexOf(x) - order.indexOf(y)));
+    expect(new Set(levels).size).toBeGreaterThan(1);
+  });
+
+  it('shows a figure eight when the host switches it on', () => {
+    const { room, join, phone } = setup();
+    const conns = ['A', 'B', 'C'].map((name) => join(name));
+    conns.forEach((conn, i) => room.message(conn, { t: 'tile', tile: i, ...phone }));
+    const a = conns[0]!;
+    const plan = () => a.last('lobby')!.plan;
+    room.message(a, { t: 'elements', elements: { cross: false, bridge: false } });
+    expect(plan().track!.crossing).toBeUndefined();
+    room.message(a, { t: 'elements', elements: { bridge: true } });
+    expect(plan().track!.crossing?.bridge).toBe(true);
+    room.message(a, { t: 'elements', elements: { cross: true } });
+    expect(plan().track!.crossing?.bridge).toBe(false);
+    // Without its kind the track is gone. The lobby shows another one.
+    room.message(a, { t: 'elements', elements: { cross: false, bridge: false } });
+    expect(plan().ok).toBe(true);
+    expect(plan().track!.crossing).toBeUndefined();
   });
 
   it('gives each car the properties of its glider, until the host switches them off', () => {
