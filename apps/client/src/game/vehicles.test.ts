@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLE_COUNT } from '@nightlane/shared';
-import { GLIDER_GROUPS, VEHICLES, VEHICLE_ROLES, VEHICLE_UNIT, vehicle } from './vehicles.ts';
+import { GLIDER_GROUPS, LANE_LINE_MM, VEHICLES, VEHICLE_ROLES, VEHICLE_UNIT, vehicle } from './vehicles.ts';
 
 const ARGS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, Z: 0 };
 
@@ -57,6 +57,13 @@ describe('vehicles', () => {
       expect(Math.max(...ys.map(Math.abs)), v.id).toBeLessThanOrEqual(2.7);
       // Long enough to read as a glider, not as a dot.
       expect(Math.max(...xs) - Math.min(...xs), v.id).toBeGreaterThanOrEqual(9.5);
+    }
+  });
+
+  it('gives every glider a hull that is clearly wider than the line of its lane', () => {
+    for (const v of VEHICLES) {
+      const ys = points(v.body).map((p) => p.y * VEHICLE_UNIT);
+      expect(Math.max(...ys) - Math.min(...ys), v.id).toBeGreaterThanOrEqual(1.5 * LANE_LINE_MM.own);
     }
   });
 
