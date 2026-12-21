@@ -5,12 +5,14 @@ import { playerColor, playerColorAlpha, playerColorOn } from '../game/colors.ts'
 import { buildResult, type ResultLine } from '../game/result.ts';
 import type { Session } from '../net/session.ts';
 import GliderIcon from './GliderIcon.vue';
+import { trackShot } from './trackShot.ts';
 
 /**
  * Result after the race as a photo finish (KONZEPT.md, section 5, step 7):
  * each player has a lane, the glider stands as far in front of the finish
  * line as it was behind the winner. Right of the line the time of the winner
- * and the time behind the winner for the others. Times never wrap.
+ * and the time behind the winner for the others. Times never wrap. Behind
+ * all of it, the track of this device from the end of the race, very dim.
  */
 const props = defineProps<{ session: Session }>();
 const st = props.session.state;
@@ -39,6 +41,7 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 
 <template>
   <main class="result">
+    <div v-if="trackShot" class="backdrop" :style="{ backgroundImage: `url(${trackShot})` }" aria-hidden="true" />
     <header class="head">
       <h1>Zieleinlauf</h1>
       <div class="label">{{ RACE_LAPS }} Runden</div>
@@ -93,6 +96,9 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 
 <style scoped>
 .result {
+  /* Own stacking context: the backdrop goes behind the content, but in front of the page background. */
+  position: relative;
+  z-index: 0;
   height: 100%;
   overflow: auto;
   box-sizing: border-box;
@@ -106,6 +112,35 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   grid-template-rows: 1fr auto auto auto 1fr auto;
   grid-template-areas: '.' 'head' 'road' 'awards' '.' 'actions';
   white-space: nowrap;
+}
+
+/*
+ * Track of this device, very dim and a little blurred. The image has the size
+ * of the screen in the race, so the track stays where it was.
+ */
+.backdrop {
+  position: fixed;
+  z-index: -1;
+  /* The blur makes the edges transparent: a little larger than the screen. */
+  inset: -6px;
+  background: center / cover no-repeat;
+  filter: blur(2px);
+  opacity: 0.14;
+  pointer-events: none;
+  animation: backdrop-dim 0.9s ease-out;
+}
+
+/* From the race screen to the result: the track gets dark, it does not go away. */
+@keyframes backdrop-dim {
+  from {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop {
+    animation: none;
+  }
 }
 
 .head {

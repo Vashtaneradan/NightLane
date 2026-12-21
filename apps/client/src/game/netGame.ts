@@ -183,6 +183,15 @@ export class NetGame {
     this.session.listenRace((m) => this.receive(m));
   }
 
+  /** Small picture of the track on this screen, for the background of the result. Null if it fails. */
+  trackPicture(): string | null {
+    try {
+      return this.renderer.picture();
+    } catch {
+      return null;
+    }
+  }
+
   destroy(): void {
     this.session.listenRace(null);
     window.removeEventListener('pointerup', this.onPointerUp);
