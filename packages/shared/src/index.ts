@@ -17,4 +17,5 @@ export * from './net/rollback.ts';
 export * from './net/authority.ts';
 export * from './track/freeTrack.ts';
 export * from './track/elements.ts';
+export * from './track/difficulty.ts';
 export * from './track/loopTrack.ts';

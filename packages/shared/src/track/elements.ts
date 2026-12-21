@@ -26,7 +26,7 @@ export const ELEMENT_NAMES: Readonly<Record<keyof TrackElements, string>> = {
 const TWO_BANKED_MM = 1200;
 
 /** A curve: consecutive arcs that turn the same way. */
-interface Curve {
+export interface Curve {
   first: number;
   last: number;
   /** Total turn, in radians (absolute). */
@@ -42,7 +42,9 @@ interface Curve {
 const CURVE_GAP_MM = 40;
 
 /** Curves of a track, in the order of the track. */
-function curves(segments: readonly Segment[], gap: number): Curve[] {
+export function curvesOf(track: TrackDef): Curve[] {
+  const segments = track.segments;
+  const gap = CURVE_GAP_MM * trackScale(track);
   const out: Curve[] = [];
   let runUp = 0;
   for (let i = 0; i < segments.length; i++) {
@@ -80,7 +82,7 @@ function curves(segments: readonly Segment[], gap: number): Curve[] {
 export function withElements(track: TrackDef, elements: TrackElements): TrackDef {
   if (!elements.banked) return track;
   const zoom = trackScale(track);
-  const all = curves(track.segments, CURVE_GAP_MM * zoom);
+  const all = curvesOf(track);
   if (all.length === 0) return track;
   const grip: GripZone[] = [];
   const byTurn = [...all].sort((a, b) => b.turn - a.turn || b.runUp - a.runUp || a.first - b.first);
