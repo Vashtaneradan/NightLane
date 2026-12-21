@@ -257,7 +257,7 @@ describe('lobby', () => {
     room.message(b, { t: 'vehicle', vehicle: 6 });
     expect(a.last('lobby')!.gliderStats).toBe(true);
     room.message(a, { t: 'start' });
-    // A has the glider of color 0 (Nadel), B chose glider 6 (Feder).
+    // A has the glider of color 0 (Stiletto), B chose glider 6 (Mosquito).
     expect(b.last('race')!.gliders).toEqual([GLIDER_STATS[0], GLIDER_STATS[6]]);
   });
 

@@ -7,13 +7,13 @@ const byId = (id: string) => VEHICLES.find((v) => v.id === id)!;
 
 describe('logo', () => {
   it('finds the engines of each glider, not the light lines', () => {
-    expect(engineSpots(byId('nadel'))).toEqual([{ x: -49.5, y: 0 }]);
-    expect(engineSpots(byId('feder'))).toHaveLength(1);
-    expect(engineSpots(byId('sichel'))).toEqual([
+    expect(engineSpots(byId('stiletto'))).toEqual([{ x: -49.5, y: 0 }]);
+    expect(engineSpots(byId('mosquito'))).toHaveLength(1);
+    expect(engineSpots(byId('nightjar'))).toEqual([
       { x: -49.2, y: -25.4 },
       { x: -49.2, y: 25.4 },
     ]);
-    for (const id of ['zwilling', 'dreizack', 'vierling']) expect(engineSpots(byId(id))).toHaveLength(2);
+    for (const id of ['pollux', 'neptune', 'dragonfly']) expect(engineSpots(byId(id))).toHaveLength(2);
     for (const v of VEHICLES) expect(engineSpots(v).length).toBeGreaterThan(0);
   });
 
@@ -24,19 +24,19 @@ describe('logo', () => {
   });
 
   it('gives each engine its own trail', () => {
-    const nadel = ship('nadel', 'a');
-    expect(nadel.trails).toEqual([{ y: -0, width: 1 }]);
-    const sichel = ship('sichel', 'a');
-    expect(sichel.trails).toHaveLength(2);
-    expect(sichel.trails.map((t) => t.width)).toEqual([TWIN_TRAIL_WIDTH, TWIN_TRAIL_WIDTH]);
+    const stiletto = ship('stiletto', 'a');
+    expect(stiletto.trails).toEqual([{ y: -0, width: 1 }]);
+    const nightjar = ship('nightjar', 'a');
+    expect(nightjar.trails).toHaveLength(2);
+    expect(nightjar.trails.map((t) => t.width)).toEqual([TWIN_TRAIL_WIDTH, TWIN_TRAIL_WIDTH]);
     // Mirrored like the glider paths, symmetric around the middle.
-    expect((sichel.trails[0]?.y ?? 0) + (sichel.trails[1]?.y ?? 0)).toBeCloseTo(0);
-    expect(sichel.trails[0]?.y).toBeGreaterThan(0);
+    expect((nightjar.trails[0]?.y ?? 0) + (nightjar.trails[1]?.y ?? 0)).toBeCloseTo(0);
+    expect(nightjar.trails[0]?.y).toBeGreaterThan(0);
   });
 
   it('puts the two lanes opposite each other', () => {
-    const a = ship('nadel', 'a');
-    const b = ship('stern', 'b');
+    const a = ship('stiletto', 'a');
+    const b = ship('shuriken', 'b');
     expect(a.color).not.toBe(b.color);
     expect(a.pos.x + b.pos.x).toBeCloseTo(940);
     expect(a.pos.y + b.pos.y).toBeCloseTo(580);

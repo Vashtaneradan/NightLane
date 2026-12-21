@@ -28,7 +28,7 @@ function gap(p: { x: number; y: number }, s: HudSize, road: { x: number; y: numb
 describe('kmh', () => {
   it('uses the scale 1:450', () => {
     expect(kmh(1000)).toBeCloseTo(1620);
-    // The standard glider (Stern) at its top speed.
+    // The standard glider (Shuriken) at its top speed.
     expect(Math.round(kmh(DEFAULT_PARAMS.maxSpeed))).toBe(551);
   });
 

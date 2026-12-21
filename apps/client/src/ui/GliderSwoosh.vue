@@ -5,8 +5,8 @@ import { SWOOSH_MS, SWOOSH_TRAIL, SWOOSH_TRAIL_WIDTH, swooshPlan } from './logo/
 import { VEHICLES, type Vehicle } from '../game/vehicles.ts';
 
 /**
- * Screen change with the logo gliders (KONZEPT.md, section 8.5): the Nadel and the
- * Stern swoosh diagonally over the whole screen. play() starts the flight and tells
+ * Screen change with the logo gliders (KONZEPT.md, section 8.5): the Stiletto and the
+ * Shuriken swoosh diagonally over the whole screen. play() starts the flight and tells
  * when the new screen fades in. When the device asks for less motion, nothing flies.
  */
 const uid = `sw${useId().replace(/[^A-Za-z0-9]/g, '')}`;
@@ -14,8 +14,8 @@ const url = (name: string): string => `url(#${uid}-${name})`;
 
 const byId = (id: string): Vehicle => VEHICLES.find((v) => v.id === id) as Vehicle;
 const ships = [
-  { key: 'a', vehicle: byId('nadel'), color: LOGO_TEAL, heading: LOGO_ANGLE },
-  { key: 'b', vehicle: byId('stern'), color: LOGO_MAGENTA, heading: LOGO_ANGLE + 180 },
+  { key: 'a', vehicle: byId('stiletto'), color: LOGO_TEAL, heading: LOGO_ANGLE },
+  { key: 'b', vehicle: byId('shuriken'), color: LOGO_MAGENTA, heading: LOGO_ANGLE + 180 },
 ].map((s) => {
   // The trail starts at the back of the engines and runs to -x.
   const back = Math.min(...engineSpots(s.vehicle).map((e) => e.x)) + 0.5;

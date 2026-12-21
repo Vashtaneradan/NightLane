@@ -1,6 +1,6 @@
 /**
- * Screen change with the logo gliders (KONZEPT.md, section 8.5): the Nadel and
- * the Stern swoosh past each other diagonally over the whole screen, and while
+ * Screen change with the logo gliders (KONZEPT.md, section 8.5): the Stiletto and
+ * the Shuriken swoosh past each other diagonally over the whole screen, and while
  * they pass, the new screen fades in. Unit: CSS pixels.
  */
 import { LANE_DIR, LANE_NORMAL } from './geometry.ts';

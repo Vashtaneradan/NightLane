@@ -172,14 +172,14 @@ describe('drive sound', () => {
       if ((WEIGHTS[i] as number) >= 120) expect(v.rumble).toBeGreaterThanOrEqual(0.5);
       expect(v.sound.length).toBeGreaterThan(5);
     });
-    expect(GLIDER_VOICES.find((v) => v.name === 'Feder')?.strain).toBeGreaterThanOrEqual(0.8);
-    const zange = GLIDER_VOICES.find((v) => v.name === 'Zange');
-    expect(zange?.rattle).toBeGreaterThanOrEqual(0.8);
-    expect(zange?.pulseWave).toBe('square');
+    expect(GLIDER_VOICES.find((v) => v.name === 'Mosquito')?.strain).toBeGreaterThanOrEqual(0.8);
+    const antares = GLIDER_VOICES.find((v) => v.name === 'Antares');
+    expect(antares?.rattle).toBeGreaterThanOrEqual(0.8);
+    expect(antares?.pulseWave).toBe('square');
   });
 
   it('with strain, revs up early, gets harsh with the revs and flutters only near the top', () => {
-    const strained = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Feder'));
+    const strained = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Mosquito'));
     const plain = { ...strained, strain: 0 };
     const at = (v: typeof plain, speed: number) => driveTargets({ speed, gas: true, power: 1 }, v);
     expect(at(strained, 0.3).freq).toBeGreaterThan(at(plain, 0.3).freq * 1.2);
@@ -202,11 +202,11 @@ describe('drive sound', () => {
   });
 
   it('keeps a chopping pulse deep at speed, so the rattle does not smooth out', () => {
-    const zange = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Zange'));
-    const soft = { ...zange, pulseWave: 'sine' as OscillatorType };
-    const fast = (v: typeof zange) => driveTargets({ speed: 1, gas: true, power: 1 }, v).pulseDepth;
-    expect(fast(zange)).toBeGreaterThan(zange.pulseDepth * 0.8);
-    expect(fast(soft)).toBeCloseTo(zange.pulseDepth * 0.5, 5);
+    const antares = gliderVoice(GLIDER_VOICES.findIndex((v) => v.name === 'Antares'));
+    const soft = { ...antares, pulseWave: 'sine' as OscillatorType };
+    const fast = (v: typeof antares) => driveTargets({ speed: 1, gas: true, power: 1 }, v).pulseDepth;
+    expect(fast(antares)).toBeGreaterThan(antares.pulseDepth * 0.8);
+    expect(fast(soft)).toBeCloseTo(antares.pulseDepth * 0.5, 5);
   });
 
   it('gives each glider its own pitch', () => {
