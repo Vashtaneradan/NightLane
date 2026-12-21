@@ -23,6 +23,7 @@ import { circuitTracks } from './circuitTrack.ts';
 import { layoutKey } from './course.ts';
 import { loopSearch, loopTrackProblem } from './loopTrack.ts';
 import { arc, straight, type TrackDef } from './track.ts';
+import { isPinwheel } from './pinwheel.ts';
 import { mostTracks, pickVaried, trackValue } from './variety.ts';
 
 /**
@@ -122,8 +123,9 @@ const CACHE_SIZE = 24;
  * (KONZEPT.md, section 7.7). They come from three generators: the fixed shapes
  * (lineTracks or freeTracks), the loops with right angles (loopTrack.ts) and
  * the free circuits (circuitTrack.ts). The list has only tracks that look
- * different (variety.ts). The first is a figure eight when one fits and is
- * switched on, on the line the first fixed shape.
+ * different (variety.ts), and none with the shape of a pinwheel (pinwheel.ts).
+ * The first is a figure eight when one fits and is switched on, on the line
+ * the first fixed shape.
  */
 export function trackChoices(template: Template, tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
   if (tiles.length === 0) return [];
@@ -134,9 +136,10 @@ export function trackChoices(template: Template, tiles: readonly TileRect[], lan
   const name = line ? 'Eine Linie' : FREE_NAME;
   const fixed = line ? lineTracks(tiles, laneCount, eights) : freeTracks(tiles, laneCount, eights);
   const loops = loopSearch(tiles, laneCount, eights, name);
-  const all = [...fixed, ...loops.tracks, ...circuitTracks(tiles, laneCount, eights, name, loops.corners, [...fixed, ...loops.tracks])];
+  const found = [...fixed, ...loops.tracks, ...circuitTracks(tiles, laneCount, eights, name, loops.corners, [...fixed, ...loops.tracks])];
+  const all = found.filter((t) => !isPinwheel(t));
   const best = [...all].sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || trackValue(b) - trackValue(a))[0];
-  const tracks = pickVaried(all, line && fixed[0] ? fixed[0] : best, mostTracks(tiles.length));
+  const tracks = pickVaried(all, line && fixed[0] && all.includes(fixed[0]) ? fixed[0] : best, mostTracks(tiles.length));
   cache.set(key, tracks);
   if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
   return [...tracks];
