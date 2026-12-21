@@ -473,6 +473,10 @@ export class RoomCore {
         return { ...plan, reason: `${plan.reason} Am niedrigsten ist ${low.name}. ${tip}` };
       }
     }
+    if (!plan.ok && plan.tiles && plan.tiles.length > 0) {
+      const names = plan.tiles.map((tile) => lineup[tile]?.name ?? '?').join(', ');
+      return { ...plan, reason: `${plan.reason} Betrifft: ${names}.` };
+    }
     // Keep the index in range, so the next step goes to the next track.
     if (plan.ok) this.data.trackVariant = plan.variant;
     return plan;

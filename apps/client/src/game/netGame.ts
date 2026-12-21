@@ -12,6 +12,7 @@ import {
   type SimContext,
   type SimEvent,
   type WorldState,
+  topSpeed,
 } from '@nightlane/shared';
 import { sound } from '../audio/engine.ts';
 import { presenceAt, RaceSound } from '../audio/raceSound.ts';
@@ -331,7 +332,7 @@ export class NetGame {
       this.sim.state.cars.map((car, i) => ({
         car,
         lane: this.ctx.lanes[car.lane] as Lane,
-        maxSpeed: this.ctx.params.maxSpeed,
+        maxSpeed: topSpeed(this.ctx),
         presence: this.presence((visuals[i] as CarVisual).pose),
         // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6).
         rev: exact < 0 && this.inputGas[i] === true,
@@ -384,7 +385,7 @@ export class NetGame {
   }
 
   private handleEvents(events: SimEvent[]): void {
-    this.sound.events(events, (e) => this.eventPresence(e), this.sim.state.cars, this.ctx.params.maxSpeed);
+    this.sound.events(events, (e) => this.eventPresence(e), this.sim.state.cars, topSpeed(this.ctx));
     for (const e of events) {
       if (e.type === 'crash') {
         this.presenter.crashed(e.car);

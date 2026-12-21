@@ -130,15 +130,15 @@ describe('lobby', () => {
     expect(me.connected).toBe(true);
   });
 
-  it('explains why a line with a landscape phone cannot start', () => {
+  it('finds a smaller track for a line with a landscape phone (KONZEPT.md, section 7.6)', () => {
     const { room, join, phone } = setup();
     const a = join('A');
     const b = join('B');
     room.message(a, { t: 'tile', tile: 0, ...phone });
     room.message(b, { t: 'tile', tile: 1, ...phone, rotation: 1 });
     const plan = a.last('lobby')!.plan;
-    expect(plan.ok).toBe(false);
-    expect(plan.reason).toMatch(/Am niedrigsten ist B\. Stell B hochkant/);
+    expect(plan.ok).toBe(true);
+    expect(plan.track?.scale).toBeLessThan(1);
   });
 
   it('starts with three devices of mixed size (two phones and a tablet)', () => {

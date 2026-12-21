@@ -1,4 +1,4 @@
-import { carBaseGrip, carWeightFactor, laneGrip, segmentIndexAt, type CarState, type SimContext } from '@nightlane/shared';
+import { carBaseGrip, carWeightFactor, laneGrip, segmentIndexAt, trackScale, type CarState, type SimContext } from '@nightlane/shared';
 
 /**
  * Simple computer driver for the debug mode. It gives gas only when it can
@@ -13,12 +13,14 @@ export function botGas(ctx: SimContext, car: CarState, caution: number, i = car.
   const p = ctx.params;
   const decel = p.brakeDrag * carWeightFactor(ctx, i) + p.rollDrag;
   const grip = carBaseGrip(ctx, i, car);
-  for (let x = 0; x <= 300; x += 4) {
+  // A smaller track (zoom < 1) has shorter distances and lower speeds.
+  const zoom = trackScale(ctx.track);
+  for (let x = 0; x <= 300 * zoom; x += 4 * zoom) {
     const seg = segmentIndexAt(lane, (car.s + x) % lane.length);
     const k = Math.abs(lane.curvature[seg] ?? 0);
     if (k === 0) continue;
-    const allowed = Math.sqrt((caution * laneGrip(p, lane, seg, car.assist, grip)) / k);
-    if (car.v > allowed + decel * x - 8) return false;
+    const allowed = Math.sqrt((caution * laneGrip(p, lane, seg, car.assist, grip, zoom)) / k);
+    if (car.v > allowed + decel * x - 8 * zoom) return false;
   }
   return true;
 }

@@ -8,7 +8,7 @@
  */
 import type { Lane } from '../track/lane.ts';
 import { buildLanes, segmentIndexAt, swapCurve } from '../track/lane.ts';
-import type { TrackDef } from '../track/track.ts';
+import { trackScale, type TrackDef } from '../track/track.ts';
 import { STANDARD_WEIGHT, type GliderStats } from './gliders.ts';
 import { DEFAULT_PARAMS, DT, TICK_RATE, type PhysicsParams } from './params.ts';
 
@@ -75,7 +75,7 @@ export interface SimContext {
   gliders: GliderStats[] | null;
 }
 
-/** Deceleration of a car after the finish, in mm/s². From full speed it stops in about 6 cm. */
+/** Deceleration of a car after the finish, in mm/s² at zoom 1. From full speed it stops in about 6 cm. */
 export const FINISH_BRAKE = 15000;
 
 export type SimEvent =
@@ -130,6 +130,7 @@ export function cloneWorld(state: WorldState): WorldState {
  */
 export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]): SimEvent[] {
   const p = ctx.params;
+  const zoom = trackScale(ctx.track);
   const events: SimEvent[] = [];
   state.tick += 1;
 
@@ -155,7 +156,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
       car.gas = false;
       car.slip = 0;
       car.load = 0;
-      car.v -= FINISH_BRAKE * DT;
+      car.v -= FINISH_BRAKE * zoom * DT;
       if (car.v < 0) car.v = 0;
       car.s += car.v * DT;
       continue;
@@ -167,7 +168,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     // Motor model (KONZEPT.md, section 4.1), with the weight and the top speed of the glider (section 8.9).
     const weight = carWeightFactor(ctx, i);
     const a = on
-      ? p.motorAccel * weight * (1 - car.v / carMaxSpeed(ctx, i, car)) - p.rollDrag * car.v
+      ? p.motorAccel * zoom * weight * (1 - car.v / carMaxSpeed(ctx, i, car)) - p.rollDrag * car.v
       : -p.brakeDrag * weight * car.v - p.rollDrag * car.v;
     car.v += a * DT;
     if (car.v < 0) car.v = 0;
@@ -197,7 +198,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
     const kAbs = k < 0 ? -k : k;
     const lateral = car.v * car.v * kAbs;
     const balance = laneBalanceFactor(p, lane, seg);
-    car.load = lateral / (carGrip(p, car.assist, carBaseGrip(ctx, i, car)) * balance * (lane.grip[seg] as number));
+    car.load = lateral / (carGrip(p, car.assist, carBaseGrip(ctx, i, car), zoom) * balance * (lane.grip[seg] as number));
     if (car.load > 1) {
       // On the inner lane the car is a shorter time in the curve. A faster fill
       // gives the same slip for the same curve on all lanes.
@@ -226,7 +227,7 @@ export function step(ctx: SimContext, state: WorldState, gas: readonly boolean[]
   return events;
 }
 
-/** Size of a car for a collision in a lane crossing, in mm (KONZEPT.md, section 8.8). */
+/** Size of a car for a collision in a lane crossing, in mm at zoom 1 (KONZEPT.md, section 8.8). */
 export const CAR_LENGTH_MM = 10;
 export const CAR_WIDTH_MM = 5;
 
@@ -237,6 +238,10 @@ export const CAR_WIDTH_MM = 5;
  * applied, so the order of the cars does not change the result.
  */
 function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
+  const zoom = trackScale(ctx.track);
+  const carLength = CAR_LENGTH_MM * zoom;
+  const carWidth = CAR_WIDTH_MM * zoom;
+  const xHit = X_HIT_MM * zoom;
   const places: ({ zone: number; u: number; o: number; after: number } | null)[] = state.cars.map((car) =>
     crossingPlace(ctx, car),
   );
@@ -249,7 +254,7 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
       if (!b || b.zone !== a.zone) continue;
       const du = a.u - b.u;
       const dO = a.o - b.o;
-      if ((du < 0 ? -du : du) < CAR_LENGTH_MM && (dO < 0 ? -dO : dO) < CAR_WIDTH_MM) {
+      if ((du < 0 ? -du : du) < carLength && (dO < 0 ? -dO : dO) < carWidth) {
         hit[i] = true;
         hit[j] = true;
       }
@@ -265,7 +270,7 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
       if (!b || b.pass === a.pass) continue;
       const dx = a.x - b.x;
       const dy = a.y - b.y;
-      if (dx * dx + dy * dy < X_HIT_MM * X_HIT_MM) {
+      if (dx * dx + dy * dy < xHit * xHit) {
         hit[i] = true;
         hit[j] = true;
       }
@@ -289,7 +294,7 @@ function collide(ctx: SimContext, state: WorldState, events: SimEvent[]): void {
   });
 }
 
-/** Two cars on the two diagonals of an X hit each other when their centers are nearer than this, in mm. */
+/** Two cars on the two diagonals of an X hit each other when their centers are nearer than this, in mm at zoom 1. */
 export const X_HIT_MM = 7;
 
 /**
@@ -355,15 +360,26 @@ function crossingPlace(ctx: SimContext, car: CarState): { zone: number; u: numbe
  * lanes and all lanes have the same curve speed (KONZEPT.md, section 4.4).
  * The slip meter fills faster by the same factor. A banked curve multiplies
  * the grip by its factor (KONZEPT.md, section 7.5). base is the grip of the
- * glider (carBaseGrip).
+ * glider (carBaseGrip). zoom is the zoom of the track (trackScale).
  */
-export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0, base = p.grip): number {
-  return carGrip(p, assist, base) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);
+export function laneGrip(p: PhysicsParams, lane: Lane, seg: number, assist = 0, base = p.grip, zoom = 1): number {
+  return carGrip(p, assist, base, zoom) * laneBalanceFactor(p, lane, seg) * (lane.grip[seg] as number);
 }
 
-/** Grip limit of a car on the centerline, with its driving aid. base is the grip of the glider (carBaseGrip). */
-export function carGrip(p: PhysicsParams, assist: number, base = p.grip): number {
-  return base + assist * p.assistMax;
+/**
+ * Grip limit of a car on the centerline, with its driving aid. base is the grip
+ * of the glider (carBaseGrip), zoom the zoom of the track (trackScale).
+ */
+export function carGrip(p: PhysicsParams, assist: number, base = p.grip, zoom = 1): number {
+  return base + assist * p.assistMax * zoom;
+}
+
+/**
+ * Top speed of the physics on the track of ctx, in mm/s (PhysicsParams.maxSpeed
+ * times the zoom of the track). For the sound and the displays.
+ */
+export function topSpeed(ctx: SimContext): number {
+  return ctx.params.maxSpeed * trackScale(ctx.track);
 }
 
 /**
@@ -376,21 +392,29 @@ export function carWeightFactor(ctx: SimContext, i: number): number {
   return g ? STANDARD_WEIGHT / g.weight : 1;
 }
 
-/** Top speed of car i in mm/s, with its glider and its damage (KONZEPT.md, section 8.9). */
+/**
+ * Top speed of car i in mm/s, with its glider, its damage and the zoom of the
+ * track (KONZEPT.md, sections 7.6 and 8.9).
+ */
 export function carMaxSpeed(ctx: SimContext, i: number, car: CarState): number {
   const p = ctx.params;
   const g = ctx.gliders?.[i];
-  if (!g) return p.maxSpeed;
-  const top = (p.maxSpeed * g.maxSpeed) / DEFAULT_PARAMS.maxSpeed;
+  const zoom = trackScale(ctx.track);
+  if (!g) return p.maxSpeed * zoom;
+  const top = (p.maxSpeed * zoom * g.maxSpeed) / DEFAULT_PARAMS.maxSpeed;
   return car.damaged ? top * p.damageSpeed : top;
 }
 
-/** Grip limit of car i on the centerline without the driving aid, with its glider and its damage. */
+/**
+ * Grip limit of car i on the centerline without the driving aid, with its
+ * glider, its damage and the zoom of the track.
+ */
 export function carBaseGrip(ctx: SimContext, i: number, car: CarState): number {
   const p = ctx.params;
   const g = ctx.gliders?.[i];
-  if (!g) return p.grip;
-  const grip = (p.grip * g.grip) / DEFAULT_PARAMS.grip;
+  const zoom = trackScale(ctx.track);
+  if (!g) return p.grip * zoom;
+  const grip = (p.grip * zoom * g.grip) / DEFAULT_PARAMS.grip;
   return car.damaged ? grip * p.damageGrip : grip;
 }
 

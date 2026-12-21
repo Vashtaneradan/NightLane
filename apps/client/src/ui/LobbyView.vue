@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, nearestEdge, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
+import { boundsOf, DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_NAME_LENGTH, nearestEdge, screenDirection, seamsOf, TEMPLATE_NAMES, TrackGeometry, trackScale, type PlayerInfo, type Template, type TrackDef, type TrackElements } from '@nightlane/shared';
 import { playerColor, seamColor, seamName } from '../game/colors.ts';
 import { deviceMmPerPx } from '../net/deviceScale.ts';
 import type { Session } from '../net/session.ts';
@@ -195,8 +195,10 @@ onBeforeUnmount(() => {
 
 /** Kind of a track for the lobby, so two variants that look alike have different names. */
 function trackKind(track: TrackDef): string {
-  if (track.crossing) return track.crossing.bridge ? 'Acht mit Brücke' : 'Acht mit Kreuzung';
-  return 'Rundkurs';
+  const kind = track.crossing ? (track.crossing.bridge ? 'Acht mit Brücke' : 'Acht mit Kreuzung') : 'Rundkurs';
+  // A smaller track (KONZEPT.md, section 7.6) shows its zoom.
+  const zoom = trackScale(track);
+  return zoom < 1 ? `${kind} · ${Math.round(zoom * 100)} %` : kind;
 }
 
 /** Preview of the line: devices and track in world mm, seen from the host (KONZEPT.md, section 7.4). */

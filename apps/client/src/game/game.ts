@@ -23,6 +23,8 @@ import {
   type SimContext,
   type SimEvent,
   type WorldState,
+  topSpeed,
+  trackScale,
 } from '@nightlane/shared';
 import { sound } from '../audio/engine.ts';
 import { onlyCar, RaceSound } from '../audio/raceSound.ts';
@@ -314,7 +316,7 @@ export class Game {
     if (steps === 24) this.accumulator = 0;
     this.warnSlip();
     const own = this.state.cars[0];
-    this.sound.frame(this.time, own ? [{ car: own, lane: this.ctx.lanes[own.lane] as Lane, maxSpeed: this.ctx.params.maxSpeed, presence: 1 }] : []);
+    this.sound.frame(this.time, own ? [{ car: own, lane: this.ctx.lanes[own.lane] as Lane, maxSpeed: topSpeed(this.ctx), presence: 1 }] : []);
 
     const alpha = this.accumulator / DT;
     this.renderer.render(
@@ -326,7 +328,7 @@ export class Game {
   }
 
   private handleEvents(events: SimEvent[]): void {
-    this.sound.events(events, onlyCar(0), this.state.cars, this.ctx.params.maxSpeed);
+    this.sound.events(events, onlyCar(0), this.state.cars, topSpeed(this.ctx));
     for (const e of events) {
       if (e.type === 'lap') {
         this.flashes[e.car] = { text: formatTime(e.lapTicks / TICK_RATE), best: e.best, until: this.time + 1.6 };
@@ -377,7 +379,7 @@ export class Game {
           lastLap: c.lastLapTicks / TICK_RATE,
           bestLap: c.bestLapTicks / TICK_RATE,
           crashes: c.crashes,
-          grip: carGrip(this.ctx.params, c.assist, carBaseGrip(this.ctx, i, c)),
+          grip: carGrip(this.ctx.params, c.assist, carBaseGrip(this.ctx, i, c), trackScale(this.ctx.track)),
           assist: c.assist,
           slip: c.slip,
           load: c.load,
