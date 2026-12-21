@@ -4,7 +4,7 @@ import { seamsOf, trackScale } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
-import { VEHICLE_UNIT, vehicle } from './vehicles.ts';
+import { LANE_LINE_MM, VEHICLE_UNIT, vehicle, WING_SHADE } from './vehicles.ts';
 
 /** What the renderer needs to know about one car in one frame. */
 export interface CarVisual {
@@ -39,6 +39,8 @@ interface TrailPoint {
 interface CarSprite {
   color: number;
   body: Container;
+  /** Soft shadow on the road. It hides the lane line around the glider. */
+  shadow: Graphics;
   /** Engines of the glider. They light up when the player gives gas. */
   tail: Graphics;
   beam: Graphics;
@@ -62,6 +64,19 @@ interface Spark {
   life: number;
   age: number;
 }
+
+/**
+ * Soft edge of the shadow under a glider: strokes around its shape, from wide
+ * to narrow. Width in path units (0.1 mm) and opacity.
+ */
+const SHADOW_EDGE = [
+  [30, 0.12],
+  [26, 0.14],
+  [22, 0.18],
+  [18, 0.22],
+  [14, 0.3],
+  [10, 0.4],
+] as const;
 
 /** Smoke puffs per second behind a damaged glider. */
 const SMOKE_RATE = 18;
@@ -132,6 +147,8 @@ export class Renderer {
   private readonly glowLayer = new Container();
   private readonly glowTrail = new Graphics();
   private readonly carLayer = new Container();
+  /** Shadows of the gliders: above the road and its lines, below the light trails. */
+  private readonly shadowLayer = new Container();
   /** Gliders on the lower diagonal of a bridge. This layer is below the bridge. */
   private readonly underLayer = new Container();
   /** Area of the bridge deck: middle, direction of the upper diagonal, half width and half length in mm. */
@@ -204,6 +221,8 @@ export class Renderer {
       this.drawCrossing(deck, crossing);
       this.root.addChild(deck);
     }
+
+    this.root.addChild(this.shadowLayer);
 
     const lamps = this.drawLamps();
     lamps.blendMode = 'add';
@@ -374,7 +393,7 @@ export class Renderer {
       const color = hex(playerColor(this.options.colors?.[i] ?? i));
       const own = this.options.own === i;
       const pts = flat(this.geo.sampleOffsetLine(lane.offset, 1.5, true));
-      g.poly(pts, true).stroke({ width: own ? 0.9 : 0.45, color, alpha: own ? 0.8 : 0.3 });
+      g.poly(pts, true).stroke({ width: this.laneLine(own), color, alpha: own ? 0.8 : 0.3 });
     });
 
     const crossing = this.geo.track.crossing;
@@ -402,6 +421,11 @@ export class Renderer {
       }
     }
     return g;
+  }
+
+  /** Width of a lane line in mm. It gets smaller with the track, like the gliders. */
+  private laneLine(own: boolean): number {
+    return (own ? LANE_LINE_MM.own : LANE_LINE_MM.other) * this.zoom;
   }
 
   /**
@@ -442,7 +466,7 @@ export class Renderer {
     this.lanes.forEach((lane, i) => {
       const color = hex(playerColor(this.options.colors?.[i] ?? i));
       const own = this.options.own === i;
-      g.poly(part(crossing.b, lane.offset), false).stroke({ width: own ? 0.9 : 0.45, color, alpha: own ? 0.8 : 0.3 });
+      g.poly(part(crossing.b, lane.offset), false).stroke({ width: this.laneLine(own), color, alpha: own ? 0.8 : 0.3 });
     });
   }
 
@@ -543,13 +567,13 @@ export class Renderer {
   private createCar(i: number): CarSprite {
     const colorIndex = this.options.colors?.[i] ?? i;
     const color = hex(playerColor(colorIndex));
-    const dark = darken(color, 0.38);
+    const dark = darken(color, WING_SHADE);
     // Glider shape (KONZEPT.md, section 8.8). The paths use 0.1 mm units.
     const v = vehicle(this.options.vehicles?.[i] ?? colorIndex);
     const path = (d: string) => new GraphicsPath(d);
 
     const shape = new Graphics();
-    if (v.wing) shape.path(path(v.wing)).fill(dark);
+    if (v.wing) shape.path(path(v.wing)).fill(darken(color, v.wingShade ?? WING_SHADE));
     shape.path(path(v.body)).fill(color);
     if (v.panel) shape.path(path(v.panel)).fill({ color: dark, alpha: 0.7 });
     shape.path(path(v.cockpit)).fill({ color: CITY.background, alpha: 0.62 });
@@ -561,6 +585,17 @@ export class Renderer {
     const body = new Container();
     body.addChild(shape, tail);
     this.carLayer.addChild(body);
+
+    // The gliders float: a soft dark shadow. The lane line has the color of the
+    // glider and ends in the shadow, so the shape is clear.
+    const shadow = new Graphics();
+    const outlines = [v.wing, v.body].filter((d) => d !== '');
+    for (const [width, alpha] of SHADOW_EDGE) {
+      for (const d of outlines) shadow.path(path(d)).stroke({ width, color: CITY.shadow, alpha, cap: 'round', join: 'round' });
+    }
+    for (const d of outlines) shadow.path(path(d)).fill(CITY.shadow);
+    shadow.scale.set(VEHICLE_UNIT * this.zoom);
+    this.shadowLayer.addChild(shadow);
 
     const beam = new Graphics()
       .poly([4.5, -2, 4.5, 2, 38, 11, 42, 0, 38, -11])
@@ -575,7 +610,7 @@ export class Renderer {
     this.glowLayer.addChild(beam, halo);
     for (const c of [body, beam, halo]) c.scale.set(this.zoom);
 
-    return { color, body, tail, beam, halo, trail: [], trailOpen: false };
+    return { color, body, shadow, tail, beam, halo, trail: [], trailOpen: false };
   }
 
   /**
@@ -633,9 +668,13 @@ export class Renderer {
       const visible = v.pose !== null && v.alpha > 0;
       // Under a bridge the glider goes below the bridge layer, and its light is off.
       const layer = v.under ? this.underLayer : this.carLayer;
-      if (car.body.parent !== layer) layer.addChild(car.body);
+      if (car.body.parent !== layer) {
+        (v.under ? this.underLayer : this.shadowLayer).addChild(car.shadow);
+        layer.addChild(car.body);
+      }
       const covered = v.under === true && v.pose !== null && this.underDeck(v.pose.x, v.pose.y, 8 * this.zoom);
       car.body.visible = visible;
+      car.shadow.visible = visible;
       car.beam.visible = visible && !covered;
       car.halo.visible = visible && !covered;
 
@@ -646,7 +685,7 @@ export class Renderer {
         const turn = shake * 0.22 * Math.sin(time * 39 + i * 2);
         const x = v.pose.x - side * Math.sin(v.pose.heading);
         const y = v.pose.y + side * Math.cos(v.pose.heading);
-        for (const c of [car.body, car.beam, car.halo]) {
+        for (const c of [car.body, car.shadow, car.beam, car.halo]) {
           c.position.set(x, y);
           c.rotation = v.pose.heading + turn;
           c.alpha = v.alpha;

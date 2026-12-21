@@ -15,6 +15,8 @@ export interface Vehicle {
   body: string;
   /** Surfaces under the body, in a darker player color (fins, struts). */
   wing: string;
+  /** How much darker the wing is than the body, 0 to 1. Default WING_SHADE. Slim gliders have lighter fins. */
+  wingShade?: number;
   /** Surfaces on top of the body, in a darker player color (facets, bands). */
   panel: string;
   /** Dark canopy. */
@@ -30,16 +32,27 @@ export interface Vehicle {
 /** Size of one path unit in mm. */
 export const VEHICLE_UNIT = 0.1;
 
+/** How much darker fins and panels are than the player color, 0 to 1. */
+export const WING_SHADE = 0.38;
+
+/**
+ * Width of the lane lines in mm at zoom 1: the own lane and the other lanes. The
+ * lines and the gliders have the same color, so each hull must be clearly wider
+ * than its line (KONZEPT.md, section 8.8).
+ */
+export const LANE_LINE_MM = { own: 0.9, other: 0.45 } as const;
+
 export const VEHICLES: readonly Vehicle[] = [
   {
     id: 'nadel',
     name: 'Nadel',
-    body: 'M54 0C34 -1.6 6 -4.2 -18 -5.2L-44 -5.2Q-49 -5.2 -49 -3L-49 3Q-49 5.2 -44 5.2L-18 5.2C6 4.2 34 1.6 54 0Z',
-    wing: 'M-12 -4.6L-38 -22Q-40 -23.4 -43 -23.4L-47.5 -23.4Q-48.5 -23.4 -48 -22L-40 -4.6ZM-12 4.6L-38 22Q-40 23.4 -43 23.4L-47.5 23.4Q-48.5 23.4 -48 22L-40 4.6Z',
+    body: 'M54 0C36 -3 8 -7 -16 -8L-43 -8Q-49 -8 -49 -4.8L-49 4.8Q-49 8 -43 8L-16 8C8 7 36 3 54 0Z',
+    wing: 'M-6 -7L-36 -24.5Q-38 -26 -41 -26L-47.5 -26Q-48.6 -26 -48 -24.5L-41 -7ZM-6 7L-36 24.5Q-38 26 -41 26L-47.5 26Q-48.6 26 -48 24.5L-41 7Z',
+    wingShade: 0.2,
     panel: '',
-    cockpit: 'M16 0C4.8 -3.7 -9.6 -3.3 -16 -1.9Q-17.5 0 -16 1.9C-9.6 3.3 4.8 3.7 16 0Z',
+    cockpit: 'M20 0C8 -5 -8 -4.6 -15 -2.6Q-17 0 -15 2.6C-8 4.6 8 5 20 0Z',
     line: 'M50 0L18 0M-20 0L-30 0',
-    engines: 'M-47.9 -3.2H-46.1Q-44.5 -3.2 -44.5 -1.6V1.6Q-44.5 3.2 -46.1 3.2H-47.9Q-49.5 3.2 -49.5 1.6V-1.6Q-49.5 -3.2 -47.9 -3.2ZM-38.9 -1.1H-21.1Q-20 -1.1 -20 0V0Q-20 1.1 -21.1 1.1H-38.9Q-40 1.1 -40 0V0Q-40 -1.1 -38.9 -1.1Z',
+    engines: 'M-47.9 -5H-46.1Q-44.5 -5 -44.5 -3.4V3.4Q-44.5 5 -46.1 5H-47.9Q-49.5 5 -49.5 3.4V-3.4Q-49.5 -5 -47.9 -5ZM-38.9 -1.5H-21.5Q-20 -1.5 -20 0V0Q-20 1.5 -21.5 1.5H-38.9Q-40.4 1.5 -40.4 0V0Q-40.4 -1.5 -38.9 -1.5Z',
     lights: [{ x: 51, y: 0 }],
   },
   {
@@ -100,12 +113,13 @@ export const VEHICLES: readonly Vehicle[] = [
   {
     id: 'feder',
     name: 'Feder',
-    body: 'M56 0C36 -1.4 10 -4.4 -14 -4.8L-46 -4.2Q-51 -4.2 -51 -2L-51 2Q-51 4.2 -46 4.2L-14 4.8C10 4.4 36 1.4 56 0Z',
-    wing: 'M-18 -4.2L-30 -18.5Q-31.5 -20 -34 -20L-50 -20Q-52 -20 -51 -18.5L-44 -4.2ZM-18 4.2L-30 18.5Q-31.5 20 -34 20L-50 20Q-52 20 -51 18.5L-44 4.2ZM24 -2.6L14 -10.5Q13 -11.2 11.5 -11.2L9.5 -11.2Q8.6 -11.2 9 -10.2L13 -3.4ZM24 2.6L14 10.5Q13 11.2 11.5 11.2L9.5 11.2Q8.6 11.2 9 10.2L13 3.4Z',
+    body: 'M56 0C38 -2.6 12 -6.4 -12 -7L-45 -6.4Q-51 -6.4 -51 -3.4L-51 3.4Q-51 6.4 -45 6.4L-12 7C12 6.4 38 2.6 56 0Z',
+    wing: 'M-14 -6L-29 -22.5Q-30.5 -24 -33 -24L-50 -24Q-52 -24 -51 -22.5L-43 -6ZM-14 6L-29 22.5Q-30.5 24 -33 24L-50 24Q-52 24 -51 22.5L-43 6ZM27 -3.4L15 -14Q13.8 -15 12 -15L9 -15Q8 -15 8.4 -14L13 -5ZM27 3.4L15 14Q13.8 15 12 15L9 15Q8 15 8.4 14L13 5Z',
+    wingShade: 0.2,
     panel: '',
-    cockpit: 'M10 0C-0.5 -3.5 -14 -3 -20 -1.7Q-21.4 0 -20 1.7C-14 3 -0.5 3.5 10 0Z',
+    cockpit: 'M14 0C3 -4.6 -11 -4.2 -18 -2.4Q-19.8 0 -18 2.4C-11 4.2 3 4.6 14 0Z',
     line: 'M52 0L28 0M-24 0L-40 0',
-    engines: 'M-49.6 -2.8H-48.3Q-46.7 -2.8 -46.7 -1.2V1.2Q-46.7 2.8 -48.3 2.8H-49.6Q-51.2 2.8 -51.2 1.2V-1.2Q-51.2 -2.8 -49.6 -2.8ZM-43.1 -0.9H-28.9Q-28 -0.9 -28 0V0Q-28 0.9 -28.9 0.9H-43.1Q-44 0.9 -44 0V0Q-44 -0.9 -43.1 -0.9Z',
+    engines: 'M-49.6 -4H-48.3Q-46.7 -4 -46.7 -2.4V2.4Q-46.7 4 -48.3 4H-49.6Q-51.2 4 -51.2 2.4V-2.4Q-51.2 -4 -49.6 -4ZM-43 -1.3H-28.8Q-27.5 -1.3 -27.5 0V0Q-27.5 1.3 -28.8 1.3H-43Q-44.3 1.3 -44.3 0V0Q-44.3 -1.3 -43 -1.3Z',
     lights: [{ x: 53, y: 0 }],
   },
   {
