@@ -16,6 +16,7 @@ import {
   finishPlace,
   inCrossing,
   onlyCar,
+  FINISH_FADE,
   PRESENCE_FADE,
   presenceAt,
   RaceSound,
@@ -311,6 +312,30 @@ describe('race sound', () => {
     race.frame(t, [{ car: car({ s: 1, v: 0, crashTicksLeft: 20 }), lane, maxSpeed: 340, presence: 1, rev: true }], 0.5);
     expect(out.drive?.power).toBe(0);
     expect(out.drive?.gas).toBe(false);
+  });
+
+  it('fades out a glider in the finish, but not the gliders that still race', () => {
+    const out = new FakeOutput();
+    const race = new RaceSound(out, 5);
+    const cars = (laps: number): HeardCar[] => [
+      { car: car({ s: 1, v: 150, gas: false, laps }), lane, maxSpeed: 340, presence: 0.8 },
+      { car: car({ s: 1, v: 300, gas: true, laps: 4 }), lane: ctx.lanes[1] as Lane, maxSpeed: 340, presence: 1 },
+    ];
+    race.frame(10, cars(4));
+    expect(out.presence.get(0)).toBe(0.8);
+    race.frame(10.1, cars(5));
+    expect(out.presence.get(0)).toBeCloseTo(0.8, 5);
+    race.frame(10.1 + FINISH_FADE / 2, cars(5));
+    expect(out.presence.get(0)).toBeCloseTo(0.4, 5);
+    race.frame(10.1 + FINISH_FADE, cars(5));
+    expect(out.presence.get(0)).toBe(0);
+    race.frame(30, cars(5));
+    expect(out.presence.get(0)).toBe(0);
+    expect(out.presence.get(1)).toBe(1);
+    // A new race starts loud again.
+    race.reset();
+    race.frame(40, cars(0));
+    expect(out.presence.get(0)).toBe(0.8);
   });
 
   it('turns the drive off during a crash and the gas off in the finish', () => {
