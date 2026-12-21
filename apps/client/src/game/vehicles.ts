@@ -171,16 +171,16 @@ export const VEHICLES: readonly Vehicle[] = [
 /** Role of each glider by its properties (KONZEPT.md, section 8.9), in the order of VEHICLES. */
 export const VEHICLE_ROLES: readonly string[] = [
   'Sprinter',
-  'Robuster Allrounder',
-  'Kurvenläufer',
+  'Boxer',
+  'Kurvenjäger',
   'Langstreckler',
-  'Panzer',
-  'Maßstab',
-  'Glaskanone',
+  'Urgewalt',
+  'Allrounder',
+  'Blitzstarter',
   'Brecher',
-  'Klammer',
-  'Klinge',
-  'Drohne',
+  'Haftwunder',
+  'Schlitzohr',
+  'Luftakrobat',
 ];
 
 /** A group of gliders in the lobby choice (KONZEPT.md, section 8.8). */
