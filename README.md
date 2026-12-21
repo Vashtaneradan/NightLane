@@ -14,7 +14,7 @@ Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT
 - **Strecke** als Runde über alle Geräte. Zwischen zwei Displays rechnet das Spiel mit dem Gehäuserand (Handy 2,5 mm, iPad 9,5 mm, `?bezel=` ändert den Wert). Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
 - Beitreten per Raumcode, Link oder QR-Code in der Lobby.
 - **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve.
-- **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), Balken bei der Wahl in der Lobby. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
+- **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), bei der Wahl in der Lobby eine Kachel mit den Werten des gewählten Gleiters, alle Gleiter in Gruppen nach ihrer stärksten Eigenschaft. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
 - Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen.
 

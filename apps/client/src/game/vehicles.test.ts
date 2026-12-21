@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { VEHICLE_COUNT } from '@nightlane/shared';
-import { VEHICLES, VEHICLE_UNIT, vehicle } from './vehicles.ts';
+import { GLIDER_GROUPS, VEHICLES, VEHICLE_ROLES, VEHICLE_UNIT, vehicle } from './vehicles.ts';
 
 const ARGS: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, Q: 4, Z: 0 };
 
@@ -66,6 +66,18 @@ describe('vehicles', () => {
         expect(() => points(d), v.id).not.toThrow();
       }
     }
+  });
+
+  it('puts every glider in exactly one group of the lobby choice', () => {
+    const ids = GLIDER_GROUPS.flatMap((g) => g.ids);
+    expect([...ids].sort()).toEqual(VEHICLES.map((v) => v.id).sort());
+    expect(new Set(GLIDER_GROUPS.map((g) => g.label)).size).toBe(GLIDER_GROUPS.length);
+    // Two rows of six buttons at most: 3 + 3, then 2 + 2 + 1.
+    expect(GLIDER_GROUPS.map((g) => g.ids.length)).toEqual([3, 3, 2, 2, 1]);
+  });
+
+  it('has a role for every glider', () => {
+    expect(VEHICLE_ROLES).toHaveLength(VEHICLES.length);
   });
 
   it('wraps the glider number around', () => {

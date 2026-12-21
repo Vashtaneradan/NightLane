@@ -298,7 +298,7 @@ const showQr = ref(false);
 const showSettings = ref(false);
 // The own glider is shown large. A tap opens the list of all gliders.
 const pickGlider = ref(false);
-// The list stays open after a choice, so the player can try several gliders. "Schließen" or a tap outside closes it.
+// The choice stays open after a tap on a glider, so the player can try several gliders. "Fertig" or a tap outside closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
 }
@@ -499,14 +499,14 @@ function nextTrack(): void {
       </div>
     </div>
 
-    <!-- The list stays open after a choice. "Schließen" or a tap outside closes it. -->
+    <!-- The choice stays open after a tap on a glider. "Fertig" or a tap outside closes it. -->
     <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
-      <div class="sheet">
+      <div class="sheet wide">
         <div class="sheet-head">
-          <span />
-          <button class="small done" @click="pickGlider = false">Schließen</button>
+          <span class="muted head-title">Gleiter wählen</span>
+          <button class="small done" @click="pickGlider = false">Fertig</button>
         </div>
-        <GliderPicker grid :selected="me.vehicle" :color="playerColor(me.color)" :stats="lobby?.gliderStats !== false" @choose="chooseGlider" />
+        <GliderPicker :selected="me.vehicle" :color="playerColor(me.color)" :stats="gliderStats" @choose="chooseGlider" />
       </div>
     </div>
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
@@ -616,6 +616,16 @@ header {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+.head-title {
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+/* Phone across: the glider choice puts its tile and its buttons side by side. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .sheet.wide {
+    max-width: 820px;
+  }
 }
 .qr-overlay {
   position: absolute;
