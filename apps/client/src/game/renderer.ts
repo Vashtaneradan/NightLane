@@ -249,6 +249,18 @@ export class Renderer {
     if (this.app.renderer) this.layout();
   }
 
+  /** CSS px on the screen for 1 mm in the world, with the current view. */
+  get pxPerMm(): number {
+    return this.scale;
+  }
+
+  /** Screen points in CSS px of world points in mm, with the current view. */
+  toScreen(points: readonly { x: number; y: number }[]): { x: number; y: number }[] {
+    this.root.updateLocalTransform();
+    const m = this.root.localTransform;
+    return points.map((p) => ({ x: m.a * p.x + m.c * p.y + m.tx, y: m.b * p.x + m.d * p.y + m.ty }));
+  }
+
   /** Remove light trails and sparks, for example after a restart. */
   reset(): void {
     for (const car of this.cars) {
