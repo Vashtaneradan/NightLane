@@ -18,8 +18,11 @@ import {
   type TrackPlan,
 } from './lineTrack.ts';
 import { DEFAULT_ELEMENTS, withElements, type TrackElements } from './elements.ts';
-import { loopTrackProblem, loopTracks } from './loopTrack.ts';
-import { arc, straight, trackScale, type TrackDef } from './track.ts';
+import { circuitTracks } from './circuitTrack.ts';
+import { layoutKey } from './course.ts';
+import { loopSearch, loopTrackProblem } from './loopTrack.ts';
+import { arc, straight, type TrackDef } from './track.ts';
+import { pickVaried, trackValue } from './variety.ts';
 
 /**
  * Shortest common edge of two tiles that a road can cross, in mm
@@ -107,47 +110,38 @@ export function freeTracks(tiles: readonly TileRect[], laneCount: number, eights
 const FREE_NAME = 'Freie Anordnung';
 
 /** Most tracks to choose from on one layout ("Andere Strecke"). */
-const MAX_CHOICES = 16;
-
-/** Key of a track for "nearly the same track": zoom, kind and length. */
-function choiceKey(t: TrackDef): string {
-  return `${trackScale(t)}-${t.crossing ? (t.crossing.bridge ? 'b' : 'x') : 'o'}-${Math.round(length(t) / 20)}`;
-}
+const MAX_CHOICES = 12;
 
 /**
- * Value of a track for the order of the list: long, but a smaller track must be
- * much longer (it has more room for curves) to come before a larger one.
+ * Last results of trackChoices. The lobby asks again after each change, often
+ * for the same layout, and one search takes up to a few hundred ms.
  */
-function choiceValue(t: TrackDef): number {
-  const zoom = trackScale(t);
-  return length(t) * zoom * zoom;
-}
+const cache = new Map<string, TrackDef[]>();
+const CACHE_SIZE = 24;
 
 /**
  * All tracks for a template on a layout, in the order of "Andere Strecke"
- * (KONZEPT.md, section 7.6). The line has its fixed shapes first, then the
- * loops of the track generator (loopTrack.ts). On a free layout the outline
- * tracks of freeTracks and the loops are in one list: figure eights first,
- * then the most valuable tracks.
+ * (KONZEPT.md, section 7.7). They come from three generators: the fixed shapes
+ * (lineTracks or freeTracks), the loops with right angles (loopTrack.ts) and
+ * the free circuits (circuitTrack.ts). The list has only tracks that look
+ * different (variety.ts). The first is a figure eight when one fits and is
+ * switched on, on the line the first fixed shape.
  */
 export function trackChoices(template: Template, tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS): TrackDef[] {
   if (tiles.length === 0) return [];
-  if (template === 'line') {
-    const fixed = lineTracks(tiles, laneCount, eights);
-    const seen = new Set(fixed.map(choiceKey));
-    const loops = loopTracks(tiles, laneCount, eights, 'Eine Linie').filter((t) => !seen.has(choiceKey(t)));
-    return [...fixed, ...loops].slice(0, MAX_CHOICES);
-  }
-  const seen = new Set<string>();
-  const all = [...freeTracks(tiles, laneCount, eights), ...loopTracks(tiles, laneCount, eights, FREE_NAME)].filter((t) => {
-    const key = choiceKey(t);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-  return all
-    .sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || choiceValue(b) - choiceValue(a))
-    .slice(0, MAX_CHOICES);
+  const key = `${template}|${eights.cross ? 1 : 0}${eights.bridge ? 1 : 0}|${layoutKey(tiles, laneCount)}`;
+  const known = cache.get(key);
+  if (known) return [...known];
+  const line = template === 'line';
+  const name = line ? 'Eine Linie' : FREE_NAME;
+  const fixed = line ? lineTracks(tiles, laneCount, eights) : freeTracks(tiles, laneCount, eights);
+  const loops = loopSearch(tiles, laneCount, eights, name);
+  const all = [...fixed, ...loops.tracks, ...circuitTracks(tiles, laneCount, eights, name, loops.corners)];
+  const best = [...all].sort((a, b) => (b.crossing ? 1 : 0) - (a.crossing ? 1 : 0) || trackValue(b) - trackValue(a))[0];
+  const tracks = pickVaried(all, line && fixed[0] ? fixed[0] : best, MAX_CHOICES);
+  cache.set(key, tracks);
+  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
+  return [...tracks];
 }
 
 /** Why no track fits on a free layout, for the lobby. */

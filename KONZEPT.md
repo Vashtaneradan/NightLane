@@ -612,11 +612,26 @@ Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets daz
 6. **Start und Spurtausch:** Start auf einer Geraden ganz auf einem Gerät, zwei Spurkreuzungen mit 180° dazwischen, damit alle Spuren gleich lang sind.
 7. **Acht:** Hat die Runde eine Taille (zwei gegenüberliegende Kanten ohne etwas dazwischen), wird ein Teil gespiegelt. Die zwei Diagonalen (45° oder 60°) kreuzen sich auf einem Gerät, als Kreuzung oder als Brücke.
 
-**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner. Die Lobby zeigt den Faktor neben der Länge.
+**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner.
 
-**Auswahl:** Bei freier Anordnung stehen die Umrisse aus 7.1 (`freeTracks`) und die Runden des Generators in einer Liste: Achten zuerst, dann nach Wert (Länge mal Faktor²). Bei der Linie kommen zuerst die festen Formen, dann die Runden. Damit geht auch eine Linie mit einem quer liegenden Handy. Der Host blättert in der Lobby durch bis zu 16 Strecken.
+**Auswahl:** siehe 7.7. Die Runden sind auch der Anfang für die freien Kurse dort.
 
-**Rechenzeit:** 10 bis 300 ms für eine Anordnung (Node). Der Generator ist deterministisch (der Startwert kommt aus der Anordnung) und merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
+### 7.7 Freie Kurse und Auswahl (seit Dezember 2026)
+
+Die Runden aus 7.6 haben nur rechte Winkel und brauchen zwischen zwei Rasterlinien eine ganze Kehre. Auf schmalen Anordnungen blieben deshalb fast nur Ovale übrig: Bei vier Handys im Quadrat waren alle Vorschläge Ovale. Zwei Bausteine lösen das.
+
+**Freie Kurse** (`circuitTracks` in `circuitTrack.ts`): Strecken mit Geraden in jeder Richtung und Kurven mit jedem Winkel. So passen Dellen, Schikanen, Diagonalen und Achten schon bei größerem Faktor.
+
+1. **Anfang:** die Ecken einer Runde aus 7.6. Für eine Acht tauschen zwei gegenüberliegende Kanten ihre Partner, so kreuzen sie sich.
+2. **Suche:** Die Ecken wandern zufällig, Ecken kommen dazu oder fallen weg (Schwellenwert-Verfahren). Gut sind eine lange Straße und viele Kurven in beide Richtungen. Die Regeln kosten im Lauf der Suche immer mehr: Straße außerhalb der Fläche, zwei Teile der Straße zu nah beieinander, zu enge Kurven, Geräte ohne Strecke. Auch Straße im Spalt zwischen zwei Geräten kostet, damit die Strecke eine Kante quer schneidet und nicht an ihr entlangläuft. Jede Suche bevorzugt andere Werte, so entstehen andere Formen. Eine Suche, die nach einem Fünftel der Schritte noch weit von den Regeln weg ist, hört auf.
+3. **Gleich lange Spuren:** Eine Runde behält immer zwei Geraden in genau entgegengesetzter Richtung mit 180° Drehung dazwischen, dort liegen die beiden Spurkreuzungen (4.4). Eine Acht hat die Gesamtdrehung 0°.
+4. **Prüfen:** dieselbe Prüfung wie in 7.6 (Straße auf den Bildschirmen, Abstand, mindestens 40 mm pro Gerät, Start auf einem Gerät). Das X einer Acht liegt ganz auf einem Gerät, Kreuzungswinkel mindestens etwa 57°.
+
+**Auswahl verschiedener Strecken** (`pickVaried` in `variety.ts`): Die Umrisse und Serpentinen (7.1, 7.2), die Runden (7.6) und die freien Kurse kommen in einen Topf. Die Form einer Strecke ist ihre Richtung entlang der Runde. Größe, Lage, Drehung und Startpunkt zählen nicht, zwei verschieden große Ovale haben also fast dieselbe Form. Zuerst kommt eine Acht (wenn eingeschaltet und möglich), bei der Linie die erste feste Form. Danach kommt immer die Strecke mit der besten Mischung aus Wert (Länge mal Faktor², mehr für viele Kurven) und Unterschied zu allen Strecken davor. Sieht jede übrige Strecke fast aus wie eine aus der Liste, ist die Liste zu Ende. Es gibt höchstens 12 Strecken, davon höchstens vier Achten, abwechselnd als Kreuzung und als Brücke. Gibt es nur eine Acht, steht sie am Ende noch einmal in der anderen Art. Der Host blättert in der Lobby durch die Liste.
+
+Stand: Zwei bis sechs Handys im Rechteck geben meist 12 Strecken, höchstens zwei davon sind Ovale. Sehr schmale Formen (L oder T aus Handys) geben 3 bis 7, weil auf jedem Arm nur Platz für hin und zurück ist.
+
+**Rechenzeit:** etwa 200 bis 300 ms für eine neue Anordnung (Node). Der Aufwand der Suche ist begrenzt, gezählt in Rechenschritten und nicht in Zeit. Alles ist deterministisch (der Startwert kommt aus der Anordnung). `trackChoices` merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
 
 ---
 
@@ -927,13 +942,13 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 12 deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
 **Offen** (ohne Reihenfolge):
 
 - Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
-- Generator für freie Formen auf echten Geräten testen (7.6): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
+- Generator für freie Formen und freie Kurse auf echten Geräten testen (7.6, 7.7): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
 - Pause bei Verbindungsabbruch (`pause` / `resume`).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
@@ -956,7 +971,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |
 | **Kreuzungen machen das Rennen zu chaotisch** | Host kann Elemente abschalten, höchstens zwei Kreuzungen, Feintuning der Kreuzungsfläche im Prototyp. |
 | **Verschiedene Display-Größen und Ränder** | Rechnen in mm, Strecke mit Abstand zu abgerundeten Ecken und Notch. |
-| **Rechenzeit des Generators im Server** | Bis zu 300 ms für eine neue Anordnung. Die letzten Ergebnisse bleiben im Speicher. Wenn das zu viel ist: weniger Suchläufe oder im Client vorrechnen und im Server nur prüfen. |
+| **Rechenzeit des Generators im Server** | Etwa 200 bis 300 ms für eine neue Anordnung, mit Tablets etwas mehr. Die letzten Ergebnisse bleiben im Speicher. Wenn das zu viel ist: weniger Suchläufe oder im Client vorrechnen und im Server nur prüfen. |
 
 ---
 

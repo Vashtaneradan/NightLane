@@ -54,7 +54,7 @@ Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster is
 | `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
 | `?soundlab` | Klanglabor: alle Töne zum Durchhören und Abstimmen (siehe unten) |
 
-Strecke: Serpentinen mit 2, 4, 6 … Reihen, die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
+Strecke: Serpentinen mit 2, 4, 6 … Reihen, Umrisse der Anordnung und freie Kurse mit Dellen, Schikanen, Diagonalen und Achten (KONZEPT.md 7.7). Die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
 
 Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2), keine Pause bei Verbindungsabbruch (das Auto rollt aus). Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
 

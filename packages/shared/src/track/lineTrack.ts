@@ -438,7 +438,7 @@ export function crossings(parts: Part[], zone: number): { segments: Segment[]; s
     for (let b = a + 1; b < parts.length; b++) {
       const pb = parts[b] as Part;
       if (!pb.cand || pb.seg.length < need) continue;
-      if (Math.abs((turn[b] as number) - (turn[a] as number) - Math.PI) > 1e-6) continue;
+      if (Math.abs((turn[b] as number) - (turn[a] as number) - Math.PI) > 1e-8) continue;
       const shorter = Math.min(pa.seg.length, pb.seg.length);
       if (shorter > bestLength) {
         best = [a, b];

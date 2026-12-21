@@ -1,19 +1,10 @@
-import { seamsOf, type Box, type TileRect } from '../layout/layout.ts';
-import { laneOffsets } from './lane.ts';
-import {
-  crossings,
-  CROSSING_MIN_MM,
-  EDGE_MARGIN_MM,
-  MAX_CORNER_RADIUS_MM,
-  MIN_LANE_RADIUS_MM,
-  NO_EIGHTS,
-  ROAD_GAP_MM,
-  roadWidth,
-  START_HALF_MM,
-  type EightKinds,
-  type Part,
-} from './lineTrack.ts';
-import { arc, straight, trackScale, type Segment, type TrackDef } from './track.ts';
+import { type Box, type TileRect } from '../layout/layout.ts';
+import { areaFor, covered, inArea, roadFor, TOLERANCE_MM, TRACK_SCALES, type Area, type LoopProblem, type Road } from './area.ts';
+import { curve, eightFrom, hash, layoutSeed, lengthOf, line, loopTrack, random, roadFits, trace, TURNS, type Corners, type Piece, type Pose } from './course.ts';
+import { NO_EIGHTS, type EightKinds } from './lineTrack.ts';
+import { trackScale, type TrackDef } from './track.ts';
+
+export { roadFor, TRACK_SCALES, type LoopProblem, type Road } from './area.ts';
 
 /**
  * Tracks for any layout of the devices (KONZEPT.md, section 7.6). The devices
@@ -43,21 +34,6 @@ import { arc, straight, trackScale, type Segment, type TrackDef } from './track.
  * gives the same tracks.
  */
 
-/** Zoom steps of the track, 1 = full size. A smaller track fits on more layouts. */
-export const TRACK_SCALES: readonly number[] = [1, 0.85, 0.7, 0.6, 0.5];
-
-/** Shortest part of the road on each device at full size, in mm. */
-const VISIT_MM = 40;
-
-/** A start area this far from the device edges is good enough, at full size, in mm. */
-const MARGIN_GOOD_MM = 25;
-
-/** Step between two points of the centerline for the checks, in mm. */
-const STEP_MM = 2;
-
-/** The centerline may be this far outside the area, in mm (rounding of the layout). */
-const TOLERANCE_MM = 0.6;
-
 /** Largest number of tracks for one layout. */
 export const MAX_LOOP_TRACKS = 12;
 
@@ -65,150 +41,10 @@ export const MAX_LOOP_TRACKS = 12;
 const RESTARTS = 12;
 
 /** Zoom steps after the first one that fits: smaller tracks give other shapes. */
-const EXTRA_SCALES = 2;
+const EXTRA_SCALES = 3;
 
-/** Size of the road at one zoom step, all in world mm. */
-export interface Road {
-  scale: number;
-  width: number;
-  /** Smallest radius of the centerline, so that the inner lane keeps its smallest radius. */
-  rMin: number;
-  /** Largest radius of a corner. */
-  rMax: number;
-  /** Smallest distance between two grid lines: one U-turn. */
-  pitch: number;
-  /** Distance of the centerline to a free screen edge: margin and half the road. */
-  inset: number;
-  /** Smallest distance between two centerlines that are not neighbors on the track. */
-  clear: number;
-  /** Half of the start area along the road. */
-  startHalf: number;
-  /** Length of a lane crossing. */
-  zone: number;
-  /** Shortest part of the road on each device. */
-  visit: number;
-}
-
-/** Size of the road for a number of lanes at a zoom step (KONZEPT.md, sections 4.3 and 7.6). */
-export function roadFor(laneCount: number, scale: number): Road {
-  const n = Math.max(1, laneCount);
-  const width = roadWidth(laneCount) * scale;
-  const inner = Math.max(...laneOffsets(n, width).map((o) => (o < 0 ? -o : o)));
-  const rMin = Math.max(MIN_LANE_RADIUS_MM * scale + inner, width / 2 + 5 * scale);
-  return {
-    scale,
-    width,
-    rMin,
-    rMax: Math.max(rMin, MAX_CORNER_RADIUS_MM * scale),
-    pitch: 2 * rMin,
-    inset: EDGE_MARGIN_MM * scale + width / 2,
-    clear: width + ROAD_GAP_MM * scale,
-    startHalf: START_HALF_MM * scale,
-    zone: Math.max(CROSSING_MIN_MM * scale, 2.5 * (width - width / n)),
-    visit: VISIT_MM * scale,
-  };
-}
-
-// ------------------------------------------------------------------- area
-
-/** Where the centerline can be: boxes on the screens and over the edges where two devices touch. */
-interface Area {
-  boxes: Box[];
-  screens: readonly TileRect[];
-  /** The box of each screen, in the order of the screens. */
-  bands: Box[];
-  /** The boxes over the edges, and whether the road crosses the edge going east or west (true) or north or south. */
-  bridges: { box: Box; acrossX: boolean }[];
-}
-
-/** Why no track fits at a zoom step (see loopTrackProblem). */
-export type LoopProblem =
-  | { kind: 'small'; tile: number }
-  | { kind: 'edge'; tiles: number[]; touch: { a: number; b: number; mm: number } | null };
-
-/**
- * Area for the centerline at one zoom step, or the problem: a device without
- * room for the road, or a group of devices that the loop cannot enter and
- * leave. The loop crosses the edges around each group at least twice, and an
- * edge holds two roads only when it is at least one U-turn long.
- */
-function areaFor(tiles: readonly TileRect[], road: Road): Area | LoopProblem {
-  const inset = road.inset;
-  const bands = tiles.map((t) => ({ minX: t.x + inset, minY: t.y + inset, maxX: t.x + t.w - inset, maxY: t.y + t.h - inset }));
-  const small = bands.findIndex((b) => b.maxX < b.minX || b.maxY < b.minY);
-  if (small >= 0) return { kind: 'small', tile: (tiles[small] as TileRect).tile };
-  const boxes: Box[] = [...bands];
-  const bridges: { box: Box; acrossX: boolean }[] = [];
-  const index = new Map(tiles.map((t, i) => [t.tile, i]));
-  // Roads that each edge can hold: 2 when it is one U-turn long, else 1.
-  const links: { a: number; b: number; roads: number; mm: number }[] = [];
-  for (const s of seamsOf(tiles)) {
-    const ia = index.get(s.a) as number;
-    const ib = index.get(s.b) as number;
-    const a = tiles[ia] as TileRect;
-    const b = tiles[ib] as TileRect;
-    const acrossX = s.dir === 1 || s.dir === 3;
-    let box: Box;
-    if (acrossX) {
-      const [west, east] = s.dir === 1 ? [a, b] : [b, a];
-      box = { minX: west.x + west.w - inset, maxX: east.x + inset, minY: Math.min(s.y1, s.y2) + inset, maxY: Math.max(s.y1, s.y2) - inset };
-    } else {
-      const [south, north] = s.dir === 0 ? [a, b] : [b, a];
-      box = { minX: Math.min(s.x1, s.x2) + inset, maxX: Math.max(s.x1, s.x2) - inset, minY: south.y + south.h - inset, maxY: north.y + inset };
-    }
-    const mm = Math.abs(s.x2 - s.x1) + Math.abs(s.y2 - s.y1);
-    if (box.maxX < box.minX || box.maxY < box.minY) {
-      links.push({ a: ia, b: ib, roads: 0, mm });
-      continue;
-    }
-    boxes.push(box);
-    bridges.push({ box, acrossX });
-    const along = acrossX ? box.maxY - box.minY : box.maxX - box.minX;
-    links.push({ a: ia, b: ib, roads: along >= road.pitch - 1e-6 ? 2 : 1, mm });
-  }
-  // Each group of devices (with device 0, the others are the rest) needs two roads over its edges.
-  const n = tiles.length;
-  for (let mask = 1; mask < 1 << n; mask += 2) {
-    if (mask === (1 << n) - 1) continue;
-    let roads = 0;
-    let best: { a: number; b: number; mm: number } | null = null;
-    for (const l of links) {
-      if (((mask >> l.a) & 1) === ((mask >> l.b) & 1)) continue;
-      roads += l.roads;
-      if (!best || l.mm > best.mm) best = { a: (tiles[l.a] as TileRect).tile, b: (tiles[l.b] as TileRect).tile, mm: l.mm };
-    }
-    if (roads >= 2) continue;
-    // The smaller side of the cut is the group that the loop cannot reach.
-    const inside = tiles.filter((_, i) => ((mask >> i) & 1) === 1).map((t) => t.tile);
-    const outside = tiles.filter((_, i) => ((mask >> i) & 1) === 0).map((t) => t.tile);
-    return { kind: 'edge', tiles: inside.length <= outside.length ? inside : outside, touch: best };
-  }
-  return { boxes, screens: tiles, bands, bridges };
-}
-
-function inArea(boxes: readonly Box[], x: number, y: number): boolean {
-  for (const b of boxes) {
-    if (x >= b.minX - TOLERANCE_MM && x <= b.maxX + TOLERANCE_MM && y >= b.minY - TOLERANCE_MM && y <= b.maxY + TOLERANCE_MM) return true;
-  }
-  return false;
-}
-
-/** True when the boxes cover the part of the line at `at` (x when vertical) from lo to hi. */
-function covered(boxes: readonly Box[], vertical: boolean, at: number, lo: number, hi: number): boolean {
-  const spans: [number, number][] = [];
-  for (const b of boxes) {
-    const [a0, a1, s0, s1] = vertical ? [b.minX, b.maxX, b.minY, b.maxY] : [b.minY, b.maxY, b.minX, b.maxX];
-    if (at >= a0 - TOLERANCE_MM && at <= a1 + TOLERANCE_MM) spans.push([s0, s1]);
-  }
-  spans.sort((p, q) => p[0] - q[0]);
-  let reach = lo;
-  for (const [s0, s1] of spans) {
-    if (s0 > reach + TOLERANCE_MM) break;
-    if (s1 > reach) reach = s1;
-    if (reach >= hi - TOLERANCE_MM) return true;
-  }
-  return reach >= hi - TOLERANCE_MM;
-}
+/** Loops that are enough to choose from: then no smaller zoom step is needed. */
+const ENOUGH = 40;
 
 // ------------------------------------------------------------------- grid lines
 
@@ -614,13 +450,6 @@ interface Polygon {
   len: number[];
 }
 
-/** cos and sin of a turn, and tan of half the turn. */
-const TURNS: Readonly<Record<number, { cos: number; sin: number; tanHalf: number }>> = {
-  90: { cos: 0, sin: 1, tanHalf: 1 },
-  60: { cos: 0.5, sin: Math.sqrt(3) / 2, tanHalf: 1 / Math.sqrt(3) },
-  45: { cos: Math.sqrt(0.5), sin: Math.sqrt(0.5), tanHalf: Math.sqrt(2) - 1 },
-};
-
 /** True when a quarter curve of radius r at a corner (x, y) of the outline stays in the area. */
 function cornerFits(boxes: readonly Box[], x: number, y: number, dirIn: number, dirOut: number, r: number): boolean {
   const u = DIR[dirIn] as { x: number; y: number };
@@ -638,151 +467,6 @@ function cornerFits(boxes: readonly Box[], x: number, y: number, dirIn: number, 
 }
 
 // ------------------------------------------------------------------- course
-
-/** A straight (sign 0) or a curve of a loop, before it is a track. */
-interface Piece {
-  length: number;
-  /** Radius of a curve, 0 on a straight. */
-  r: number;
-  /** Turn of a curve in degrees: 90, 60 or 45. */
-  deg: number;
-  /** +1 turns left, −1 turns right, 0 is a straight. */
-  sign: number;
-  /** Part of the X of a figure eight: 1 = a bend, 2 = a diagonal. */
-  x?: number;
-}
-
-interface Pose {
-  x: number;
-  y: number;
-  hx: number;
-  hy: number;
-}
-
-interface Sample {
-  x: number;
-  y: number;
-  /** Distance along the centerline from the start. */
-  s: number;
-  piece: number;
-}
-
-const line = (length: number): Piece => ({ length, r: 0, deg: 0, sign: 0 });
-const curve = (r: number, deg: number, sign: number, x?: number): Piece => {
-  const p: Piece = { length: (r * deg * Math.PI) / 180, r, deg, sign };
-  if (x !== undefined) p.x = x;
-  return p;
-};
-
-/** Points along the pieces, about every STEP_MM, and the pose at the start of each piece. */
-function trace(pieces: readonly Piece[], start: Pose): { samples: Sample[]; starts: Pose[]; end: Pose; total: number } {
-  const samples: Sample[] = [];
-  const starts: Pose[] = [];
-  let pose = { ...start };
-  let s = 0;
-  pieces.forEach((p, k) => {
-    starts.push(pose);
-    if (p.sign === 0) {
-      const n = Math.max(1, Math.ceil(p.length / STEP_MM));
-      for (let q = 0; q < n; q++) {
-        const a = (p.length * q) / n;
-        samples.push({ x: pose.x + pose.hx * a, y: pose.y + pose.hy * a, s: s + a, piece: k });
-      }
-      pose = { x: pose.x + pose.hx * p.length, y: pose.y + pose.hy * p.length, hx: pose.hx, hy: pose.hy };
-    } else {
-      const t = TURNS[p.deg] as { cos: number; sin: number };
-      const sg = p.sign;
-      const cx = pose.x - sg * p.r * pose.hy;
-      const cy = pose.y + sg * p.r * pose.hx;
-      const vx = pose.x - cx;
-      const vy = pose.y - cy;
-      // Small equal turns: halve the angle until a step is short enough.
-      let c = t.cos;
-      let sn = t.sin;
-      let n = 1;
-      while ((p.length / n > STEP_MM || n < 4) && n < 256) {
-        const ch = Math.sqrt((1 + c) / 2);
-        sn = sn / (2 * ch);
-        c = ch;
-        n *= 2;
-      }
-      let rx = vx;
-      let ry = vy;
-      for (let q = 0; q < n; q++) {
-        samples.push({ x: cx + rx, y: cy + ry, s: s + (p.length * q) / n, piece: k });
-        const nx = rx * c - sg * ry * sn;
-        ry = sg * rx * sn + ry * c;
-        rx = nx;
-      }
-      // The end pose from the exact turn.
-      const ex = vx * t.cos - sg * vy * t.sin;
-      const ey = sg * vx * t.sin + vy * t.cos;
-      pose = {
-        x: cx + ex,
-        y: cy + ey,
-        hx: pose.hx * t.cos - sg * pose.hy * t.sin,
-        hy: sg * pose.hx * t.sin + pose.hy * t.cos,
-      };
-    }
-    s += p.length;
-  });
-  return { samples, starts, end: pose, total: s };
-}
-
-/**
- * Check the centerline: on the area, at least road.visit on each screen, and
- * two parts of the road that are far apart along the track keep the road gap.
- * Points of the X of a figure eight near its middle may come nearer.
- */
-function roadFits(samples: readonly Sample[], total: number, pieces: readonly Piece[], area: Area, road: Road, xMid?: { x: number; y: number; rho: number }): boolean {
-  for (const p of samples) if (!inArea(area.boxes, p.x, p.y)) return false;
-  const each = total / Math.max(1, samples.length);
-  for (const t of area.screens) {
-    let n = 0;
-    for (const p of samples) if (p.x > t.x && p.x < t.x + t.w && p.y > t.y && p.y < t.y + t.h) n++;
-    if (n * each < road.visit) return false;
-  }
-  const clear = road.clear - 0.5;
-  const near = 1.7 * road.clear;
-  const cell = road.clear;
-  const grid = new Map<number, number[]>();
-  const key = (x: number, y: number) => (Math.floor(x / cell) + 4096) * 8192 + Math.floor(y / cell) + 4096;
-  samples.forEach((p, i) => {
-    const k = key(p.x, p.y);
-    const list = grid.get(k);
-    if (list) list.push(i);
-    else grid.set(k, [i]);
-  });
-  const inX = (p: Sample): boolean => {
-    if (!xMid || !(pieces[p.piece] as Piece).x) return false;
-    const dx = p.x - xMid.x;
-    const dy = p.y - xMid.y;
-    return dx * dx + dy * dy < xMid.rho * xMid.rho;
-  };
-  for (let i = 0; i < samples.length; i++) {
-    const p = samples[i] as Sample;
-    const gx = Math.floor(p.x / cell) + 4096;
-    const gy = Math.floor(p.y / cell) + 4096;
-    for (let ox = -1; ox <= 1; ox++) {
-      for (let oy = -1; oy <= 1; oy++) {
-        const list = grid.get((gx + ox) * 8192 + gy + oy);
-        if (!list) continue;
-        for (const j of list) {
-          if (j <= i) continue;
-          const q = samples[j] as Sample;
-          const ds = q.s - p.s;
-          if ((ds < total - ds ? ds : total - ds) < near) continue;
-          const dx = p.x - q.x;
-          const dy = p.y - q.y;
-          if (dx * dx + dy * dy >= clear * clear) continue;
-          if (inX(p) && inX(q)) continue;
-          return false;
-        }
-      }
-    }
-  }
-  return true;
-}
 
 /** Radius of each corner: as large as the edges and the area allow, from road.rMax down to road.rMin. */
 function cornerRadii(poly: Polygon, area: Area, road: Road): number[] {
@@ -822,87 +506,6 @@ function loopPieces(poly: Polygon, radii: readonly number[]): { pieces: Piece[];
   const d = DIR[poly.dir[0] as number] as { x: number; y: number };
   const r0 = radii[0] as number;
   return { pieces, start: { x: (poly.x[0] as number) + d.x * r0, y: (poly.y[0] as number) + d.y * r0, hx: d.x, hy: d.y } };
-}
-
-/** Distance from the start area (start line and cars) to the edges of the best screen. < 0 when it is not on one screen. */
-function startMargin(area: Area, road: Road, x: number, y: number, hx: number, hy: number): number {
-  let best = -1;
-  for (const t of area.screens) {
-    let m = Infinity;
-    for (const along of [-1, 1]) {
-      for (const across of [-1, 1]) {
-        const cx = x + along * road.startHalf * hx - (across * road.width * hy) / 2;
-        const cy = y + along * road.startHalf * hy + (across * road.width * hx) / 2;
-        m = Math.min(m, cx - t.x, t.x + t.w - cx, cy - t.y, t.y + t.h - cy);
-      }
-    }
-    if (m > best) best = m;
-  }
-  return best;
-}
-
-/** Places for the start on the straights along the axes, the best first: far from the device edges, then near the middle of a long straight. */
-function startPlaces(pieces: readonly Piece[], starts: readonly Pose[], area: Area, road: Road): { piece: number; at: number }[] {
-  const out: { piece: number; at: number; score: number }[] = [];
-  const good = MARGIN_GOOD_MM * road.scale;
-  pieces.forEach((p, k) => {
-    if (p.sign !== 0 || p.x) return;
-    const pose = starts[k] as Pose;
-    if (Math.abs(pose.hx) > 1e-9 && Math.abs(pose.hy) > 1e-9) return;
-    for (let at = road.startHalf; at <= p.length - road.startHalf; at += 2) {
-      const m = startMargin(area, road, pose.x + pose.hx * at, pose.y + pose.hy * at, pose.hx, pose.hy);
-      if (m < 1) continue;
-      out.push({ piece: k, at, score: Math.min(m, good) * 1000 + p.length - Math.abs(at - p.length / 2) });
-    }
-  });
-  out.sort((a, b) => b.score - a.score);
-  const seen = new Set<string>();
-  const picked: { piece: number; at: number }[] = [];
-  for (const c of out) {
-    const key = `${c.piece}:${Math.round(c.at / 20)}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    picked.push(c);
-    if (picked.length >= 8) break;
-  }
-  return picked;
-}
-
-/** The pieces from a place on piece k: the rest of piece k first, the part of piece k before the place last. */
-function fromPlace(pieces: readonly Piece[], k: number, at: number): Piece[] {
-  const p = pieces[k] as Piece;
-  return [{ ...p, length: p.length - at }, ...pieces.slice(k + 1), ...pieces.slice(0, k), { ...p, length: at }].filter((q) => q.length > 1e-9);
-}
-
-function heading(pose: Pose): number {
-  if (pose.hx > 0.5) return 0;
-  if (pose.hy > 0.5) return Math.PI / 2;
-  if (pose.hx < -0.5) return Math.PI;
-  return (3 * Math.PI) / 2;
-}
-
-const toSegment = (p: Piece): Segment => (p.sign === 0 ? straight(p.length) : arc(p.r, p.deg, p.sign > 0 ? 'left' : 'right'));
-
-/** A track around the loop with two lane crossings (KONZEPT.md, section 4.4). null when no start or no crossings fit. */
-function loopTrack(pieces: readonly Piece[], starts: readonly Pose[], area: Area, road: Road, id: string, name: string): TrackDef | null {
-  for (const place of startPlaces(pieces, starts, area, road)) {
-    const from = fromPlace(pieces, place.piece, place.at);
-    // The first straight after the start has no crossing: the cars leave the start side by side.
-    const parts: Part[] = from.map((p, i) => ({ seg: toSegment(p), cand: p.sign === 0 && i > 0 }));
-    const shape = crossings(parts, road.zone);
-    if (!shape) continue;
-    const pose = starts[place.piece] as Pose;
-    const track: TrackDef = {
-      id,
-      name,
-      width: road.width,
-      segments: shape.segments,
-      laneSwaps: shape.swaps,
-      origin: { x: pose.x + pose.hx * place.at, y: pose.y + pose.hy * place.at, heading: heading(pose) },
-    };
-    return road.scale === 1 ? track : { ...track, scale: road.scale };
-  }
-  return null;
 }
 
 // ------------------------------------------------------------------- figure eight
@@ -1052,61 +655,7 @@ function eightTracks(poly: Polygon, radii: readonly number[], area: Area, road: 
   return [];
 }
 
-/** Tracks of a figure eight: the start on a straight along an axis, the crossing (and the bridge) on the two diagonals. */
-function eightFrom(pieces: readonly Piece[], starts: readonly Pose[], area: Area, road: Road, eights: EightKinds, id: string, name: string): TrackDef[] {
-  const place = startPlaces(pieces, starts, area, road)[0];
-  if (!place) return [];
-  const from = fromPlace(pieces, place.piece, place.at);
-  const diagonals = from.map((p, k) => (p.x === 2 ? k : -1)).filter((k) => k >= 0);
-  if (diagonals.length !== 2) return [];
-  const [a, b] = diagonals as [number, number];
-  const pose = starts[place.piece] as Pose;
-  const origin = { x: pose.x + pose.hx * place.at, y: pose.y + pose.hy * place.at, heading: heading(pose) };
-  // Directions of the two diagonals, from the trace of the pieces from the start.
-  const run = trace(from, { x: origin.x, y: origin.y, hx: pose.hx, hy: pose.hy });
-  const da = run.starts[a] as Pose;
-  const db = run.starts[b] as Pose;
-  const cos = da.hx * db.hx + da.hy * db.hy;
-  const sin = da.hx * db.hy - da.hy * db.hx;
-  const segments = from.map(toSegment);
-  const out: TrackDef[] = [];
-  for (const bridge of [false, true]) {
-    if (bridge ? !eights.bridge : !eights.cross) continue;
-    const track: TrackDef = {
-      id: `${id}-${bridge ? 'bridge' : 'cross'}`,
-      name,
-      width: road.width,
-      segments,
-      crossing: { a, b, cos, sin, bridge },
-      origin,
-    };
-    out.push(road.scale === 1 ? track : { ...track, scale: road.scale });
-  }
-  return out;
-}
-
 // ------------------------------------------------------------------- tracks
-
-/** Random numbers from a seed (mulberry32): the same layout gives the same tracks. */
-function random(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function hash(text: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 
 /** A loop that fits, with what is needed to make a figure eight from it. */
 interface Found {
@@ -1116,12 +665,6 @@ interface Found {
   radii: number[];
   area: Area;
   road: Road;
-}
-
-function lengthOf(track: TrackDef): number {
-  let sum = 0;
-  for (const s of track.segments) sum += s.length;
-  return sum;
 }
 
 /** Loops for one zoom step, or the problem when the zoom step cannot have one. */
@@ -1185,35 +728,29 @@ function value(track: TrackDef): number {
  * switched on), then the loops, the most valuable first (long, large zoom).
  */
 export function loopTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds = NO_EIGHTS, name = 'Freie Anordnung'): TrackDef[] {
-  if (tiles.length === 0) return [];
-  const layout = `${laneCount}|${tiles.map((t) => [t.x, t.y, t.w, t.h, t.frameX ?? 0, t.frameY ?? 0].map((v) => v.toFixed(2)).join(',')).join(';')}`;
-  const key = `${layout}|${eights.cross ? 1 : 0}${eights.bridge ? 1 : 0}|${name}`;
-  const known = cache.get(key);
-  if (known) return [...known];
-  const tracks = searchTracks(tiles, laneCount, eights, name, hash(layout));
-  cache.set(key, tracks);
-  if (cache.size > CACHE_SIZE) cache.delete(cache.keys().next().value as string);
-  return [...tracks];
+  return loopSearch(tiles, laneCount, eights, name).tracks.slice(0, MAX_LOOP_TRACKS);
 }
 
-/**
- * Last results of loopTracks. The lobby asks again after each change, often
- * for the same layout, and one search takes up to a few hundred ms.
- */
-const cache = new Map<string, TrackDef[]>();
-const CACHE_SIZE = 24;
+/** Loops of a layout: the tracks, and the corners of all loops at all zoom steps (the start of the free circuits). */
+export interface LoopSearch {
+  tracks: TrackDef[];
+  corners: Corners[];
+}
 
-function searchTracks(tiles: readonly TileRect[], laneCount: number, eights: EightKinds, name: string, seed: number): TrackDef[] {
+/** All loops of the search, in the order of loopTracks. */
+export function loopSearch(tiles: readonly TileRect[], laneCount: number, eights: EightKinds, name: string): LoopSearch {
+  if (tiles.length === 0) return { tracks: [], corners: [] };
+  const seed = layoutSeed(tiles, laneCount);
   const found: Found[] = [];
   let first = -1;
   for (let s = 0; s < TRACK_SCALES.length; s++) {
-    if (first >= 0 && s > first + EXTRA_SCALES) break;
+    if (first >= 0 && (s > first + EXTRA_SCALES || found.length >= ENOUGH)) break;
     const at = tracksAt(tiles, roadFor(laneCount, TRACK_SCALES[s] as number), seed + s, name);
     if ('kind' in at) continue;
     if (at.length > 0 && first < 0) first = s;
     found.push(...at);
   }
-  // Nearly the same shape: the same turns and nearly the same length.
+  // Nearly the same track: the same turns and nearly the same length.
   const seen = new Set<string>();
   const loops = found
     .sort((a, b) => value(b.track) - value(a.track))
@@ -1232,7 +769,7 @@ function searchTracks(tiles: readonly TileRect[], laneCount: number, eights: Eig
       if (eightList.length > 0) break;
     }
   }
-  return [...eightList, ...loops.map((f) => f.track)].slice(0, MAX_LOOP_TRACKS);
+  return { tracks: [...eightList, ...loops.map((f) => f.track)], corners: found.map((f) => f.poly) };
 }
 
 /**
