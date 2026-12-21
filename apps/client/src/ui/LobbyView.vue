@@ -10,6 +10,7 @@ import { VEHICLES } from '../game/vehicles.ts';
 import QrCode from './QrCode.vue';
 import FullscreenButton from './FullscreenButton.vue';
 import SoundButton from './SoundButton.vue';
+import LevelView from './LevelView.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -300,6 +301,8 @@ const showQr = ref(false);
 const showSettings = ref(false);
 // The own glider is shown large. A tap opens the list of all gliders.
 const pickGlider = ref(false);
+// Volume matching of the devices (KONZEPT.md, section 8.10). A new measurement opens it on all devices.
+const showLevel = ref(false);
 // The choice stays open after a tap on a glider, so the player can try several gliders. "Fertig" or a tap outside closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
@@ -470,6 +473,9 @@ function nextTrack(): void {
         <div class="corner">
           <FullscreenButton inline />
           <SoundButton inline />
+          <button class="icon" aria-label="Lautstärke angleichen" title="Lautstärke angleichen" @click="showLevel = true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20V9M12 20V5M18 20V12" /><path class="target" d="M3 12h18" /></svg>
+          </button>
           <button class="icon" aria-label="Verlassen" title="Verlassen" @click="leave">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></svg>
           </button>
@@ -511,6 +517,7 @@ function nextTrack(): void {
         <GliderPicker :selected="me.vehicle" :color="playerColor(me.color)" :stats="gliderStats" @choose="chooseGlider" />
       </div>
     </div>
+    <LevelView v-model:open="showLevel" :session="session" />
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
       <div class="qr-box"><QrCode :text="link" /></div>
       <div class="qr-code">Raum <strong>{{ st.code }}</strong></div>
@@ -588,6 +595,11 @@ header {
   stroke-width: 2;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+.icon svg .target {
+  stroke: var(--good);
+  stroke-width: 1.6;
+  stroke-dasharray: 2 2.5;
 }
 .sheet-back {
   position: absolute;
@@ -792,6 +804,15 @@ button.name {
 }
 .actions .wait {
   flex: 1;
+}
+/* Narrow phones: the start button and the four round buttons in one row. */
+@media (max-width: 380px) {
+  .actions .primary {
+    font-size: 16px;
+  }
+  .corner {
+    gap: 4px;
+  }
 }
 button {
   font: inherit;
