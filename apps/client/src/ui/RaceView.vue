@@ -35,7 +35,16 @@ watch(finishing, (on) => {
 onBeforeUnmount(() => {
   // The result shows the track of this device dim in the background (KONZEPT.md, section 5, step 7).
   trackShot.value = game?.trackPicture() ?? null;
-  game?.destroy();
+  // In the fade to the result, the old screen stays a short time on the page
+  // (NetApp.vue). The track runs until the screen is gone, so it does not go black.
+  const g = game;
+  game = null;
+  const el = host.value;
+  const end = (): void => {
+    if (el?.isConnected) window.setTimeout(end, 100);
+    else g?.destroy();
+  };
+  end();
 });
 </script>
 
