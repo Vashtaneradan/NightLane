@@ -3,6 +3,13 @@ import { TICK_RATE, type ResultRow } from '@nightlane/shared';
 /** No-break space: a time and its unit stay on one line. */
 const NBSP = '\u00a0';
 
+/**
+ * Length of the lane in the result, in seconds behind the winner. If all cars
+ * are closer than this, they stand near the finish line. A larger spread
+ * makes the lane longer, so that the last car still stands on its lane.
+ */
+export const LANE_SECONDS = 12;
+
 /** Seconds as "12,34", from one minute on as "1:04,37". */
 export function formatClock(seconds: number): string {
   const cs = Math.round(Math.max(0, seconds) * 100);
@@ -25,55 +32,64 @@ export interface ResultLine {
   /** 1 = winner. 0 = did not finish. */
   place: number;
   finished: boolean;
-  /** Time of the race, empty if the car did not finish. */
+  /** Time of the race for the winner ("1:04,37"), the time behind the winner for the others ("+0,84"). */
   time: string;
-  /** Time behind the winner ("+0,84"), empty for the winner and for cars that did not finish. */
-  gap: string;
-  /** Best lap ("12,74"), or "–" without a full lap. */
-  bestLap: string;
-  /** The fastest lap of the race. Can be true for more than one line. */
-  fastest: boolean;
-  /** "1 Abflug", "3 Abflüge". */
-  crashes: string;
+  /**
+   * Place of the glider on its lane: 0 at the finish line, 1 at the start of
+   * the lane. Null for a car that did not finish.
+   */
+  lane: number | null;
   /** The line of this device. */
   me: boolean;
 }
 
-export interface ResultBoard {
-  /** The winner, or null if no car finished. */
-  winner: ResultLine | null;
-  /** All other lines, in the order of the server (finished cars by time, then the others). */
-  others: ResultLine[];
+/** A player in a line below the list. */
+export interface ResultName {
+  name: string;
+  color: number;
 }
 
-export function crashText(n: number): string {
-  return n === 1 ? '1 Abflug' : `${n} Abflüge`;
+export interface ResultBoard {
+  /** All lines, in the order of the server (finished cars by time, then the others). */
+  lines: ResultLine[];
+  /** Players with the fastest lap and its time ("12,48"). Null if no car did a full lap. */
+  fastest: { players: ResultName[]; time: string } | null;
+  /** Players with the most crashes and the number. Null if no car crashed. */
+  crashes: { players: ResultName[]; count: number } | null;
 }
 
 /** Lines of the result screen from the rows of the server. */
 export function buildResult(rows: readonly ResultRow[], you: string | null): ResultBoard {
   const first = rows.find((r) => r.place === 1 && r.totalTicks > 0) ?? null;
-  const laps = rows.map((r) => r.bestLapTicks).filter((t) => t > 0);
-  const fastestTicks = laps.length > 0 ? Math.min(...laps) : 0;
-  const line = (r: ResultRow): ResultLine => {
-    const finished = r.place > 0 && r.totalTicks > 0;
-    const behind = finished && first && r !== first ? (r.totalTicks - first.totalTicks) / TICK_RATE : null;
+  const finished = (r: ResultRow) => r.place > 0 && r.totalTicks > 0;
+  const behind = (r: ResultRow) => (first ? (r.totalTicks - first.totalTicks) / TICK_RATE : 0);
+  const spread = Math.max(LANE_SECONDS, ...rows.filter(finished).map(behind));
+
+  const lines = rows.map((r): ResultLine => {
+    const done = finished(r);
+    const gap = done ? Math.max(0, behind(r)) : 0;
     return {
       player: r.player,
       name: r.name,
       color: r.color,
-      place: finished ? r.place : 0,
-      finished,
-      time: finished ? formatRaceTime(r.totalTicks / TICK_RATE) : '',
-      gap: behind === null ? '' : `+${formatClock(behind)}`,
-      bestLap: r.bestLapTicks > 0 ? formatClock(r.bestLapTicks / TICK_RATE) : '–',
-      fastest: r.bestLapTicks > 0 && r.bestLapTicks === fastestTicks,
-      crashes: crashText(r.crashes),
+      place: done ? r.place : 0,
+      finished: done,
+      time: !done ? '' : r === first ? formatRaceTime(r.totalTicks / TICK_RATE) : `+${formatClock(gap)}`,
+      lane: done ? gap / spread : null,
       me: r.player === you,
     };
-  };
+  });
+
+  const named = (r: ResultRow): ResultName => ({ name: r.name, color: r.color });
+  const laps = rows.filter((r) => r.bestLapTicks > 0);
+  const lap = laps.length > 0 ? Math.min(...laps.map((r) => r.bestLapTicks)) : 0;
+  const most = Math.max(0, ...rows.map((r) => r.crashes));
   return {
-    winner: first ? line(first) : null,
-    others: rows.filter((r) => r !== first).map(line),
+    lines,
+    fastest:
+      lap > 0
+        ? { players: laps.filter((r) => r.bestLapTicks === lap).map(named), time: formatClock(lap / TICK_RATE) }
+        : null,
+    crashes: most > 0 ? { players: rows.filter((r) => r.crashes === most).map(named), count: most } : null,
   };
 }

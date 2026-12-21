@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TICK_RATE, type ResultRow } from '@nightlane/shared';
-import { buildResult, crashText, formatClock, formatRaceTime } from './result.ts';
+import { buildResult, formatClock, formatRaceTime, LANE_SECONDS } from './result.ts';
 
 function row(player: string, place: number, total: number, best: number, crashes = 0): ResultRow {
   return {
@@ -42,14 +42,6 @@ describe('formatRaceTime', () => {
   });
 });
 
-describe('crashText', () => {
-  it('uses the singular for one', () => {
-    expect(crashText(0)).toBe('0 Abflüge');
-    expect(crashText(1)).toBe('1 Abflug');
-    expect(crashText(3)).toBe('3 Abflüge');
-  });
-});
-
 describe('buildResult', () => {
   const rows = [
     row('cem', 1, 64.37, 12.61),
@@ -58,45 +50,57 @@ describe('buildResult', () => {
     row('finn', 0, 0, 13.85, 6),
   ];
 
-  it('takes the winner out of the list', () => {
-    const board = buildResult(rows, 'andrea');
-    expect(board.winner?.player).toBe('cem');
-    expect(board.winner?.time).toBe('1:04,37');
-    expect(board.winner?.gap).toBe('');
-    expect(board.others.map((l) => l.player)).toEqual(['andrea', 'max', 'finn']);
+  it('shows the race time of the winner and the time behind the winner for the others', () => {
+    const board = buildResult(rows, null);
+    expect(board.lines.map((l) => l.time)).toEqual(['1:04,37', '+0,84', '+2,65', '']);
   });
 
-  it('shows the time behind the winner', () => {
-    const board = buildResult(rows, null);
-    expect(board.others.map((l) => l.gap)).toEqual(['+0,84', '+2,65', '']);
+  it('puts the winner at the finish line and the others behind it', () => {
+    const lanes = buildResult(rows, null).lines.map((l) => l.lane);
+    expect(lanes[0]).toBe(0);
+    expect(lanes[1]).toBeCloseTo(0.84 / LANE_SECONDS);
+    expect(lanes[2]).toBeCloseTo(2.65 / LANE_SECONDS);
+    expect(lanes[3]).toBeNull();
   });
 
-  it('marks the fastest lap, also when it is not the winner', () => {
-    const board = buildResult(rows, null);
-    expect(board.winner?.fastest).toBe(false);
-    expect(board.others.filter((l) => l.fastest).map((l) => l.player)).toEqual(['max']);
+  it('makes the lane longer when a car is far behind', () => {
+    const lanes = buildResult([row('a', 1, 60, 12), row('b', 2, 70, 13), row('c', 3, 90, 14)], null).lines.map(
+      (l) => l.lane,
+    );
+    expect(lanes[1]).toBeCloseTo(10 / 30);
+    expect(lanes[2]).toBe(1);
   });
 
   it('marks this device', () => {
     const board = buildResult(rows, 'andrea');
-    expect(board.others.filter((l) => l.me).map((l) => l.player)).toEqual(['andrea']);
+    expect(board.lines.filter((l) => l.me).map((l) => l.player)).toEqual(['andrea']);
   });
 
   it('shows a car that did not finish without time and place', () => {
-    const finn = buildResult(rows, null).others[2];
+    const finn = buildResult(rows, null).lines[3];
     expect(finn?.finished).toBe(false);
     expect(finn?.place).toBe(0);
     expect(finn?.time).toBe('');
-    expect(finn?.bestLap).toBe('13,85');
-    expect(finn?.crashes).toBe('6 Abflüge');
   });
 
-  it('has no winner when no car finished', () => {
-    const board = buildResult([row('a', 0, 0, 0), row('b', 0, 0, 5.2)], null);
-    expect(board.winner).toBeNull();
-    expect(board.others).toHaveLength(2);
-    expect(board.others[0]?.bestLap).toBe('–');
-    expect(board.others[0]?.fastest).toBe(false);
-    expect(board.others[1]?.fastest).toBe(true);
+  it('names the fastest lap, also when it is not from the winner', () => {
+    expect(buildResult(rows, null).fastest).toEqual({ players: [{ name: 'MAX', color: 0 }], time: '12,48' });
+  });
+
+  it('names the most crashes, also for a car that did not finish', () => {
+    expect(buildResult(rows, null).crashes).toEqual({ players: [{ name: 'FINN', color: 0 }], count: 6 });
+  });
+
+  it('names all players with the same value', () => {
+    const board = buildResult([row('a', 1, 60, 12, 2), row('b', 2, 61, 12, 2)], null);
+    expect(board.fastest?.players.map((p) => p.name)).toEqual(['A', 'B']);
+    expect(board.crashes?.players.map((p) => p.name)).toEqual(['A', 'B']);
+  });
+
+  it('has no lines below the list without a full lap and without a crash', () => {
+    const board = buildResult([row('a', 0, 0, 0), row('b', 0, 0, 0)], null);
+    expect(board.lines.every((l) => !l.finished)).toBe(true);
+    expect(board.fastest).toBeNull();
+    expect(board.crashes).toBeNull();
   });
 });

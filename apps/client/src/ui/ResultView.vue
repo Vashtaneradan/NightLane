@@ -1,58 +1,88 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { RACE_LAPS } from '@nightlane/shared';
-import { playerColor, playerColorAlpha } from '../game/colors.ts';
-import { buildResult } from '../game/result.ts';
+import { playerColor, playerColorAlpha, playerColorOn } from '../game/colors.ts';
+import { buildResult, type ResultLine } from '../game/result.ts';
 import type { Session } from '../net/session.ts';
+import GliderIcon from './GliderIcon.vue';
 
 /**
- * Result after the race (KONZEPT.md, section 5, step 7): the winner large with
- * the time, below it all others with the time behind the winner. Best lap and
- * crashes are small under each name. Times never wrap.
+ * Result after the race as a photo finish (KONZEPT.md, section 5, step 7):
+ * each player has a lane, the glider stands as far in front of the finish
+ * line as it was behind the winner. Right of the line the time of the winner
+ * and the time behind the winner for the others. Times never wrap.
  */
 const props = defineProps<{ session: Session }>();
 const st = props.session.state;
+
+/** Background of the road. The lanes and the names use it too. */
+const ROAD = '#0f1522';
+
 const board = computed(() => buildResult(st.result?.rows ?? [], st.you));
 const isHost = computed(() => st.lobby?.players.find((p) => p.id === st.you)?.host === true);
+
+/** Glider of the player. Without a choice, the server uses the color index. */
+function vehicleOf(line: ResultLine): number {
+  return st.lobby?.players.find((p) => p.id === line.player)?.vehicle ?? line.color;
+}
+
+function laneStyle(line: ResultLine): Record<string, string | number> {
+  return {
+    '--c': playerColor(line.color),
+    '--glow': playerColorAlpha(line.color, 0.6),
+    '--lane': line.lane ?? 0,
+    '--lane-line': playerColorAlpha(line.color, line.me ? 0.5 : 0.3),
+    '--lane-bg': line.me ? playerColorOn(line.color, 0.12, ROAD) : ROAD,
+  };
+}
 </script>
 
 <template>
   <main class="result">
-    <section v-if="board.winner" class="winner">
-      <div class="label">Sieger · {{ RACE_LAPS }} Runden</div>
-      <h1
-        class="name"
-        :style="{ color: playerColor(board.winner.color), textShadow: `0 0 22px ${playerColorAlpha(board.winner.color, 0.45)}` }"
-      >
-        {{ board.winner.name }}
-      </h1>
-      <div class="time">{{ board.winner.time }}</div>
-      <div class="meta">
-        <span :class="{ fastest: board.winner.fastest }">beste Runde {{ board.winner.bestLap }}</span> · {{ board.winner.crashes }}
-      </div>
-    </section>
-    <section v-else class="winner">
+    <header class="head">
+      <h1>Zieleinlauf</h1>
       <div class="label">{{ RACE_LAPS }} Runden</div>
-      <h1 class="title">Ergebnis</h1>
-    </section>
+    </header>
 
-    <ol class="list">
-      <li
-        v-for="r in board.others"
-        :key="r.player"
-        :class="{ out: !r.finished }"
-        :style="r.me ? { background: playerColorAlpha(r.color, 0.14) } : undefined"
-      >
-        <span class="place">{{ r.finished ? r.place : '–' }}</span>
-        <span class="who">
-          <span class="who-name" :style="{ color: playerColor(r.color) }">{{ r.name }}</span>
-          <span class="meta">
-            <span :class="{ fastest: r.fastest }">beste Runde {{ r.bestLap }}</span> · {{ r.crashes }}
+    <div class="road">
+      <div class="finish" aria-hidden="true" />
+      <ol class="lanes">
+        <li v-for="r in board.lines" :key="r.player" :class="{ out: !r.finished }" :style="laneStyle(r)">
+          <span class="line" aria-hidden="true" />
+          <span v-if="r.finished" class="car" aria-hidden="true">
+            <span class="trail" />
+            <GliderIcon class="glider" :vehicle="vehicleOf(r)" :color="playerColor(r.color)" />
           </span>
-        </span>
-        <span class="gap">{{ r.finished ? r.gap || r.time : 'nicht im Ziel' }}</span>
-      </li>
-    </ol>
+          <span v-else class="dnf">nicht im Ziel</span>
+          <span class="who">
+            <span class="place">{{ r.finished ? r.place : '–' }}</span>
+            <span class="name">{{ r.name }}</span>
+          </span>
+          <span v-if="r.finished" class="time">{{ r.time }}</span>
+        </li>
+      </ol>
+    </div>
+
+    <dl v-if="board.fastest || board.crashes" class="awards">
+      <div v-if="board.fastest">
+        <dt>Schnellste Runde</dt>
+        <dd>
+          <template v-for="(p, i) in board.fastest.players" :key="i">
+            <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
+          </template>
+          <span class="value fastest">{{ board.fastest.time }}</span>
+        </dd>
+      </div>
+      <div v-if="board.crashes">
+        <dt>Meiste Abflüge</dt>
+        <dd>
+          <template v-for="(p, i) in board.crashes.players" :key="i">
+            <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
+          </template>
+          <span class="value">{{ board.crashes.count }}</span>
+        </dd>
+      </div>
+    </dl>
 
     <div class="actions">
       <button v-if="isHost" class="primary" @click="session.send({ t: 'lobby' })">Zurück zur Lobby</button>
@@ -73,113 +103,223 @@ const isHost = computed(() => st.lobby?.players.find((p) => p.id === st.you)?.ho
     max(24px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr auto auto 1fr auto;
-  grid-template-areas: '.' 'winner' 'list' '.' 'actions';
+  grid-template-rows: 1fr auto auto auto 1fr auto;
+  grid-template-areas: '.' 'head' 'road' 'awards' '.' 'actions';
   white-space: nowrap;
 }
 
-.winner {
-  grid-area: winner;
+.head {
+  grid-area: head;
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 2px;
   padding: 0 10px;
-  min-width: 0;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
 }
 
 .label {
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
 }
 
-.winner .name,
-.winner .title {
-  margin: 4px 0 0;
-  font-size: clamp(30px, 11vw, 42px);
-  font-weight: 800;
-  line-height: 1.15;
+/* The road: one lane for each player, one finish line over all lanes. */
+.road {
+  --name-w: 128px;
+  --time-w: 80px;
+  --lane-h: 44px;
+  --glider-w: 36px;
+  --trail-w: 90px;
+  /* The glider can go this far under the fading end of the name. */
+  --under-name: 24px;
+  grid-area: road;
+  position: relative;
+  isolation: isolate;
+  margin-top: 18px;
+  padding: 6px 0;
+  border-radius: 14px;
+  background: #0f1522;
+  border-top: 1px solid rgba(143, 163, 199, 0.5);
+  border-bottom: 1px solid rgba(143, 163, 199, 0.5);
+  overflow: hidden;
+}
+
+.finish {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  right: var(--time-w);
+  width: 8px;
+  opacity: 0.75;
+  background: repeating-conic-gradient(var(--text) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+}
+
+.lanes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.lanes li {
+  position: relative;
+  height: var(--lane-h);
+  background: var(--lane-bg);
+}
+
+.line {
+  position: absolute;
+  left: 0;
+  right: var(--time-w);
+  top: 50%;
+  height: 1px;
+  background: var(--lane-line);
+}
+
+/* The nose stands at the finish line for the winner, further left for the others. */
+.car {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  width: var(--glider-w);
+  right: calc(
+    var(--time-w) + 8px + var(--lane) *
+      (100% - var(--time-w) - 8px - var(--name-w) + var(--under-name) - var(--glider-w))
+  );
+}
+
+.trail {
+  position: absolute;
+  top: calc(50% - 1px);
+  height: 2px;
+  right: calc(100% - 6px);
+  width: var(--trail-w);
+  background: linear-gradient(90deg, transparent, var(--c));
+  filter: drop-shadow(0 0 4px var(--c));
+}
+
+.glider {
+  position: absolute;
+  left: 0;
+  top: calc(50% - var(--glider-w) / 4);
+  width: var(--glider-w);
+  height: calc(var(--glider-w) / 2);
+  filter: drop-shadow(0 0 4px var(--glow));
+}
+
+.who {
+  position: absolute;
+  z-index: 3;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--name-w);
+  padding: 0 14px 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  background: linear-gradient(90deg, var(--lane-bg) 78%, transparent);
+}
+
+.place {
+  flex: none;
+  width: 14px;
+  font-weight: 700;
+}
+
+.name {
+  font-weight: 600;
+  color: var(--c);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.winner .time {
-  margin-top: 4px;
-  font-size: 34px;
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.01em;
+.time {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--time-w);
+  padding: 0 8px 0 6px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 15px;
+  font-weight: 600;
+  background: var(--lane-bg);
 }
 
-.winner .meta {
-  margin-top: 8px;
+.out .place {
+  color: var(--muted);
+}
+
+/* In the lane, in front of the finish line: the time column is too narrow for this text. */
+.dnf {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  right: calc(var(--time-w) + 14px);
+  padding: 0 8px;
+  display: flex;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--lane-bg);
+}
+
+/* Fastest lap and most crashes, below the road. */
+.awards {
+  grid-area: awards;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 18px 0 0;
+  padding: 12px 10px 0;
+  border-top: 1px solid var(--line);
   font-size: 13px;
 }
 
-.meta {
+.awards div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.awards dt {
+  flex: none;
   color: var(--muted);
+}
+
+.awards dd {
+  margin: 0;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.who-name {
+  font-weight: 600;
+}
+
+.value {
+  margin-left: 0.3em;
+  font-weight: 700;
 }
 
 .fastest {
   color: var(--good);
-}
-
-.list {
-  grid-area: list;
-  list-style: none;
-  margin: 26px 0 0;
-  padding: 10px 0 0;
-  border-top: 1px solid var(--line);
-  min-width: 0;
-}
-
-.list li {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  column-gap: 10px;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 10px;
-}
-
-.place {
-  font-size: 15px;
-  font-weight: 700;
-}
-
-.who {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.who-name {
-  font-size: 16px;
-  font-weight: 600;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.who .meta {
-  font-size: 12px;
-}
-
-.gap {
-  text-align: right;
-  font-size: 16px;
-  font-weight: 600;
-}
-
-.out .place,
-.out .gap {
-  color: var(--muted);
-}
-
-.out .gap {
-  font-size: 13px;
-  font-weight: 400;
 }
 
 .actions {
@@ -207,51 +347,98 @@ button {
   white-space: normal;
 }
 
-/* Very narrow phones (320 px): less space at the sides, so that the small line fits. */
+/* Very narrow phones (320 px): less space at the sides and for the names, more for the lanes. */
 @media (max-width: 359px) {
   .result {
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  .list li {
-    padding: 8px 8px;
+  .road {
+    --name-w: 116px;
   }
 }
 
-/* Lying across: winner and button on the left, the list on the right. */
+/* Lying across: title at the top, the road below it, at the bottom the lines and the button. */
 @media (orientation: landscape) {
   .result {
     max-width: 860px;
-    padding-top: max(24px, env(safe-area-inset-top));
-    padding-left: max(32px, env(safe-area-inset-left));
-    padding-right: max(32px, env(safe-area-inset-right));
-    grid-template-columns: minmax(0, min(290px, 40%)) minmax(0, 1fr);
-    grid-template-rows: auto auto;
-    grid-template-areas: 'winner list' 'actions list';
-    align-content: center;
-    column-gap: 32px;
+    padding: max(18px, env(safe-area-inset-top)) max(32px, env(safe-area-inset-right))
+      max(20px, env(safe-area-inset-bottom)) max(32px, env(safe-area-inset-left));
+    grid-template-columns: minmax(0, 1fr) min(220px, 36%);
+    grid-template-rows: 1fr auto auto auto 1fr;
+    grid-template-areas: '. .' 'head head' 'road road' 'awards actions' '. .';
+    column-gap: 20px;
   }
 
-  .actions {
-    align-self: end;
+  .head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 12px;
+    /* Not under the buttons in the top right corner. */
+    padding-right: 90px;
   }
 
-  .winner {
-    align-self: start;
-    padding: 18px 0 0;
+  .head h1 {
+    font-size: 26px;
   }
 
-  .list {
+  .road {
+    --name-w: 160px;
+    --time-w: 92px;
+    --lane-h: 33px;
+    --glider-w: 32px;
+    --trail-w: 120px;
+    margin: 10px 0;
+  }
+
+  .awards {
     align-self: center;
+    gap: 4px;
     margin: 0;
-    /* Below the buttons in the top right corner. */
-    padding: 30px 0 0;
+    padding: 0 0 0 10px;
     border-top: 0;
   }
 
-  .list li {
-    padding: 6px 10px;
+  .awards div {
+    justify-content: flex-start;
+    gap: 0.3em;
+  }
+
+  .actions {
+    align-self: center;
+    padding-top: 0;
+  }
+}
+
+/* Lying across on a low screen (phone with browser bars): all six lanes and the button stay visible. */
+@media (orientation: landscape) and (max-height: 379px) {
+  .result {
+    padding-top: max(12px, env(safe-area-inset-top));
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+
+  .head h1 {
+    font-size: 22px;
+  }
+
+  .road {
+    --lane-h: 28px;
+    --glider-w: 30px;
+    margin: 8px 0;
+  }
+
+  button {
+    min-height: 44px;
+    padding: 8px 16px;
+  }
+}
+
+/* Lying across on a large screen: lanes as high as on a phone held upright. */
+@media (orientation: landscape) and (min-height: 560px) {
+  .road {
+    --lane-h: 44px;
+    --glider-w: 36px;
   }
 }
 </style>
