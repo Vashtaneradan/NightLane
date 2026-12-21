@@ -36,6 +36,8 @@ export type TrackPlan =
       reason: string;
       /** Tile of the lowest device, when the line is too low. */
       lowTile?: number | undefined;
+      /** Tiles of the devices that the reason is about. */
+      tiles?: number[] | undefined;
     };
 
 /** Smallest radius of the centerline, so that the innermost lane keeps MIN_LANE_RADIUS_MM. */

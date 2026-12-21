@@ -600,6 +600,24 @@ Schon im Generator vorgesehen (Schritt 4). Die Haarnadel ist eine 180°-Kurve mi
 | Spurtausch | zwei Kreuzungen pro Runde, Längenausgleich, Zusammenstoß | mittel | eingebaut |
 | Tunnel, Sprungschanze, Wendeschleife | Abwechslung | mittel | offen |
 
+### 7.6 Freie Formen und Verkleinern (seit Dezember 2026)
+
+Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets dazwischen. Der Generator `loopTracks` (`packages/shared/src/track/loopTrack.ts`) baut dafür Strecken ohne festes Muster:
+
+1. **Fläche:** Auf jedem Bildschirm ein Band mit Abstand zum Rand (halbe Straßenbreite plus 6 mm), dazu über jeder gemeinsamen Kante ein Steg über die Gehäuseränder. Eine Kante trägt zwei Straßen (hin und zurück), wenn sie mindestens eine Kehre (zweimal der kleinste Radius) lang ist, sonst eine. Jede Gruppe von Geräten braucht zwei Straßen über ihre Kanten. Sonst gibt es keine Strecke, und die Lobby nennt die Geräte.
+2. **Raster:** Linien an den Kanten der Bänder und Stege und dazwischen, mindestens eine Kehre auseinander. Jede Kante zwischen zwei Geräten bekommt zuerst ihre Linien.
+3. **Suche:** Eine zufällige lokale Suche (Schwellenwert-Verfahren) wählt Zellen des Rasters. Der Rand der gewählten Zellen ist immer eine einfache geschlossene Runde. Die Bewertung zählt die Länge in der Fläche und zieht Stücke außerhalb, Geräte ohne Strecke und Ecken ab.
+4. **Runden:** Jede Ecke wird ein Viertelkreis mit dem größten Radius, der passt (bis 40 mm), mindestens mit dem kleinsten Radius.
+5. **Prüfen:** Die ganze Straße liegt auf den Bildschirmen oder über den Gehäuserändern an gemeinsamen Kanten. Zwei Teile der Straße halten Abstand (Straßenbreite plus 6 mm). Jedes Gerät hat mindestens 40 mm Strecke.
+6. **Start und Spurtausch:** Start auf einer Geraden ganz auf einem Gerät, zwei Spurkreuzungen mit 180° dazwischen, damit alle Spuren gleich lang sind.
+7. **Acht:** Hat die Runde eine Taille (zwei gegenüberliegende Kanten ohne etwas dazwischen), wird ein Teil gespiegelt. Die zwei Diagonalen (45° oder 60°) kreuzen sich auf einem Gerät, als Kreuzung oder als Brücke.
+
+**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner. Die Lobby zeigt den Faktor neben der Länge.
+
+**Auswahl:** Bei freier Anordnung stehen die Umrisse aus 7.1 (`freeTracks`) und die Runden des Generators in einer Liste: Achten zuerst, dann nach Wert (Länge mal Faktor²). Bei der Linie kommen zuerst die festen Formen, dann die Runden. Damit geht auch eine Linie mit einem quer liegenden Handy. „Andere Strecke“ blättert durch bis zu 16 Strecken.
+
+**Rechenzeit:** 10 bis 300 ms für eine Anordnung (Node). Der Generator ist deterministisch (der Startwert kommt aus der Anordnung) und merkt sich die letzten Ergebnisse, damit die Lobby nicht bei jeder Änderung neu rechnet.
+
 ---
 
 ## 8. Optik und Sound
@@ -875,17 +893,16 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis, eigene Farbe als Rahmen, Display bleibt an (Wake Lock, nur mit HTTPS) |
-| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
+| Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
 **Offen** (ohne Reihenfolge):
 
 - Verbinden an der Kante auf echten Geräten testen (6.5): Zeitfenster 300 ms, Ausrichten bis 12 mm, Drehung des Browsers.
-- Mehr Strecken für freie Anordnungen, zum Beispiel Serpentinen in einem Teil des Umrisses (heute oft nur eine Strecke).
+- Generator für freie Formen auf echten Geräten testen (7.6): Formen, Größe der verkleinerten Strecken, Rechenzeit auf dem Server. Kurze Kanten (unter einer Kehre plus Rand) lassen heute nur eine Straße durch.
 - Pause bei Verbindungsabbruch (`pause` / `resume`).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
-- Acht auch in freien Anordnungen ohne großes gemeinsames Rechteck.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
 - Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind eine erste Version.
@@ -905,6 +922,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | **Determinismus** | Keine Trigonometrie in der Simulation, Krümmungstabellen vom Server, Hash-Vergleich mit Snapshot bei Abweichung. |
 | **Kreuzungen machen das Rennen zu chaotisch** | Host kann Elemente abschalten, höchstens zwei Kreuzungen, Feintuning der Kreuzungsfläche im Prototyp. |
 | **Verschiedene Display-Größen und Ränder** | Rechnen in mm, Strecke mit Abstand zu abgerundeten Ecken und Notch. |
+| **Rechenzeit des Generators im Server** | Bis zu 300 ms für eine neue Anordnung. Die letzten Ergebnisse bleiben im Speicher. Wenn das zu viel ist: weniger Suchläufe oder im Client vorrechnen und im Server nur prüfen. |
 
 ---
 

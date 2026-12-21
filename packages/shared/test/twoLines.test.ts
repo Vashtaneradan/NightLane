@@ -8,6 +8,7 @@ import {
   seamsOf,
   totalTurn,
   TrackGeometry,
+  trackScale,
   twoLineLayout,
   freeTracks,
   type DeviceSetup,
@@ -82,9 +83,14 @@ describe('template "Zwei Linien"', () => {
     });
   }
 
-  it('explains when no track fits (3 phones)', () => {
-    const plan = planTrack('twoLines', twoLineLayout([0, 1, 2].map(phone)), 3);
-    expect(plan.ok).toBe(false);
-    if (!plan.ok) expect(plan.reason).toContain('anders hin');
+  it('finds a smaller track for 3 phones (track generator, KONZEPT.md, section 7.6)', () => {
+    const tiles = twoLineLayout([0, 1, 2].map(phone));
+    const plan = planTrack('twoLines', tiles, 3);
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(trackScale(plan.track)).toBeLessThan(1);
+    const geo = new TrackGeometry(plan.track);
+    const cells = cellsOf(tiles);
+    for (const p of geo.sampleOffsetLine(0, 5)) expect(cells.some((t) => p.x >= t.x && p.x <= t.x + t.w && p.y >= t.y && p.y <= t.y + t.h)).toBe(true);
   });
 });
