@@ -612,7 +612,7 @@ Die Geräte können in jeder Lage liegen: Handys hochkant oder quer, Tablets daz
 6. **Start und Spurtausch:** Start auf einer Geraden ganz auf einem Gerät, zwei Spurkreuzungen mit 180° dazwischen, damit alle Spuren gleich lang sind.
 7. **Acht:** Hat die Runde eine Taille (zwei gegenüberliegende Kanten ohne etwas dazwischen), wird ein Teil gespiegelt. Die zwei Diagonalen (45° oder 60°) kreuzen sich auf einem Gerät, als Kreuzung oder als Brücke.
 
-**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner. Die Lobby zeigt den Faktor neben der Länge.
+**Verkleinern:** Passt keine Strecke in voller Größe, versucht der Generator 85 %, 70 %, 60 % und 50 %. Die Strecke speichert den Faktor als `scale`, alle Längen bleiben in Welt-mm. Die Simulation multipliziert Geschwindigkeiten, Kräfte, Haftgrenze, Fahrhilfe und die Größe der Autos mit dem Faktor. So fährt sich ein Rennen auf einer halb so großen Strecke wie auf der großen, nur kleiner (ein Test prüft das). Der Renderer zeichnet die Gleiter, die Lichtspuren und die Details der Straße um den Faktor kleiner.
 
 **Auswahl:** siehe 7.7. Die Runden sind auch der Anfang für die freien Kurse dort.
 
