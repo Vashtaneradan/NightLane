@@ -145,6 +145,8 @@ export interface ResultRow {
   totalTicks: number;
   bestLapTicks: number;
   crashes: number;
+  /** Presses of the gas before the finish, from the countdown on. */
+  presses: number;
 }
 
 export type ClientMessage =
