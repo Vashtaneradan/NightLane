@@ -82,7 +82,7 @@ Unser Server wartet nicht auf dieses Image. Er holt sich jeden neuen Stand von `
 docker compose pull && docker compose up -d    # neueste Version holen und starten
 ```
 
-`PORT=9000` davor ändert den Port (Standard 8080), `PUBLIC_URL=https://…` setzt die öffentliche Adresse für die Link-Vorschau (siehe unten). Ohne Compose geht es so:
+`PORT=9000` davor ändert den Port (Standard 8080), `PUBLIC_URL=https://…` setzt die öffentliche Adresse dieses Servers für die Link-Vorschau (siehe unten). Ohne Compose geht es so:
 
 ```sh
 docker run -d -p 8080:8080 -v nightlane:/data ghcr.io/vashtaneradan/nightlane:latest
@@ -98,7 +98,7 @@ docker run -d -p 8080:8080 -v nightlane:/data ghcr.io/vashtaneradan/nightlane:la
 
 **Cloudflare** geht weiterhin: `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
-**Link-Vorschau und `PUBLIC_URL`:** Wer einen Link zum Spiel teilt, sieht in WhatsApp, iMessage, Signal und Co. das Bild `apps/client/public/og-image.jpg` mit Titel und Text aus `apps/client/index.html` (KONZEPT.md 8.5). Die meisten Dienste laden das Bild nur über eine absolute Adresse. Deshalb braucht jeder Server die öffentliche Adresse des Spiels in `PUBLIC_URL`, auch unserer. Das Skript `apps/client/scripts/link-preview.mjs` schreibt sie in `dist/index.html`: beim Build (`PUBLIC_URL=https://nightlane.example pnpm --filter @nightlane/server deploy` für Cloudflare) und bei jedem Start des Containers. Von Hand geht es mit `PUBLIC_URL=… node apps/client/scripts/link-preview.mjs apps/client/dist/index.html`. Ohne `PUBLIC_URL` bleibt die Adresse relativ, und viele Dienste zeigen kein Bild. Messenger merken sich eine Vorschau eine Zeit lang, eine Änderung zeigt sich also nicht sofort. Das Bild ist aus dem Logo erzeugt. Wenn sich das Logo ändert, muss es neu erzeugt werden.
+**Link-Vorschau und `PUBLIC_URL`:** Wer einen Link zum Spiel teilt, sieht in WhatsApp, iMessage, Signal und Co. das Bild `apps/client/public/og-image.jpg` mit Titel und Text aus `apps/client/index.html` (KONZEPT.md 8.5). Die meisten Dienste laden das Bild nur über eine absolute Adresse. In `index.html` steht deshalb die Adresse unseres Servers (`https://nightlane.kanti.dev/og-image.jpg`). Ein anderer Server muss dafür nichts tun, das Bild kommt dann von unserem Server. Soll es vom eigenen Server kommen, setzt `PUBLIC_URL` dessen öffentliche Adresse. Das Skript `apps/client/scripts/link-preview.mjs` schreibt sie in `dist/index.html`: beim Build (`PUBLIC_URL=https://nightlane.example pnpm --filter @nightlane/server deploy` für Cloudflare) und bei jedem Start des Containers. Von Hand geht es mit `PUBLIC_URL=… node apps/client/scripts/link-preview.mjs apps/client/dist/index.html`. Zieht unser Server auf eine andere Adresse um, muss sie in `apps/client/index.html` geändert werden. Messenger merken sich eine Vorschau eine Zeit lang, eine Änderung zeigt sich also nicht sofort. Das Bild ist aus dem Logo erzeugt. Wenn sich das Logo ändert, muss es neu erzeugt werden.
 
 ## Debug-Modus (ein Gerät, ohne Server)
 

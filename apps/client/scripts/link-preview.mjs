@@ -1,11 +1,11 @@
 // Link preview (KONZEPT.md, section 8.5): messengers and social networks show the
-// image of a shared link only with an absolute address. This sets the public
-// address of the game in the meta tags of index.html.
+// image of a shared link only with an absolute address. index.html has the address
+// of our server. For an other server, this sets its public address in the meta tags.
 //
 //   PUBLIC_URL=https://nightlane.example node scripts/link-preview.mjs dist/index.html
 //
 // "pnpm build" runs it, and the Docker container runs it at the start. Without
-// PUBLIC_URL the file does not change, and the image address stays relative.
+// PUBLIC_URL the file does not change, and the preview uses the image of our server.
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 
@@ -51,6 +51,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exit(1);
     }
   } else {
-    console.log('Link preview: PUBLIC_URL is not set. The image address stays relative, so many messengers show no image.');
+    console.log('Link preview: PUBLIC_URL is not set. The preview image comes from the address in index.html.');
   }
 }
