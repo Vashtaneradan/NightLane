@@ -16,8 +16,15 @@ const TAGS = /(<meta\s+(?:property|name)="(?:og:image|twitter:image)"\s+content=
 
 /** The address without a slash at the end and safe in an HTML attribute. Error if it is not http or https. */
 export function publicBase(url) {
-  const u = new URL(url.trim());
-  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`PUBLIC_URL must start with https:// or http://, not "${url}".`);
+  let u = null;
+  try {
+    u = new URL(url.trim());
+  } catch {
+    // Not an address. The error follows.
+  }
+  if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) {
+    throw new Error(`PUBLIC_URL must be an address that starts with https:// or http://, not "${url}".`);
+  }
   return `${u.origin}${u.pathname}`.replace(/\/+$/, '').replaceAll('&', '&amp;');
 }
 
@@ -35,9 +42,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exit(2);
   }
   if (url) {
-    const html = await readFile(file, 'utf8');
-    await writeFile(file, setPublicUrl(html, url));
-    console.log(`Link preview: ${publicBase(url)}${PREVIEW_IMAGE}`);
+    try {
+      const html = await readFile(file, 'utf8');
+      await writeFile(file, setPublicUrl(html, url));
+      console.log(`Link preview: ${publicBase(url)}${PREVIEW_IMAGE}`);
+    } catch (e) {
+      console.error(`Link preview: ${e instanceof Error ? e.message : e}`);
+      process.exit(1);
+    }
   } else {
     console.log('Link preview: PUBLIC_URL is not set. The image address stays relative, so many messengers show no image.');
   }

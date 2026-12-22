@@ -72,7 +72,7 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
-**Link-Vorschau und `PUBLIC_URL`:** Wer einen Link zum Spiel teilt, sieht in WhatsApp, iMessage, Signal und Co. das Bild `apps/client/public/og-image.jpg` mit Titel und Text aus `apps/client/index.html` (KONZEPT.md 8.5). Die meisten Dienste laden das Bild nur über eine absolute Adresse. Deshalb braucht der Build die öffentliche Adresse des Spiels, zum Beispiel `PUBLIC_URL=https://nightlane.example pnpm --filter @nightlane/server deploy`. Das Skript `apps/client/scripts/link-preview.mjs` schreibt sie nach dem Build in `dist/index.html`. Es lässt sich auch später auf einem fertigen Build ausführen, etwa beim Start eines Containers: `PUBLIC_URL=… node apps/client/scripts/link-preview.mjs apps/client/dist/index.html`. Ohne `PUBLIC_URL` bleibt die Adresse relativ, und viele Dienste zeigen kein Bild. Messenger merken sich eine Vorschau eine Zeit lang, eine Änderung zeigt sich also nicht sofort. Das Bild ist aus dem Logo erzeugt. Wenn sich das Logo ändert, muss es neu erzeugt werden.
+**Link-Vorschau und `PUBLIC_URL`:** Wer einen Link zum Spiel teilt, sieht in WhatsApp, iMessage, Signal und Co. das Bild `apps/client/public/og-image.jpg` mit Titel und Text aus `apps/client/index.html` (KONZEPT.md 8.5). Die meisten Dienste laden das Bild nur über eine absolute Adresse. Deshalb braucht der Build die öffentliche Adresse des Spiels, zum Beispiel `PUBLIC_URL=https://nightlane.example pnpm --filter @nightlane/server deploy`. Das Skript `apps/client/scripts/link-preview.mjs` schreibt sie nach dem Build in `dist/index.html`. Es lässt sich auch später auf einem fertigen Build ausführen: `PUBLIC_URL=… node apps/client/scripts/link-preview.mjs apps/client/dist/index.html`. Der Docker-Container macht das bei jedem Start (siehe unten). Ohne `PUBLIC_URL` bleibt die Adresse relativ, und viele Dienste zeigen kein Bild. Messenger merken sich eine Vorschau eine Zeit lang, eine Änderung zeigt sich also nicht sofort. Das Bild ist aus dem Logo erzeugt. Wenn sich das Logo ändert, muss es neu erzeugt werden.
 
 ### Docker
 
@@ -82,9 +82,10 @@ Ohne Cloudflare-Konto läuft NightLane auch auf einem eigenen Server. Jeder Push
 docker run -d -p 8080:8080 -v nightlane:/data ghcr.io/vashtaneradan/nightlane:latest
 ```
 
-Oder mit `docker-compose.yml`: `docker compose pull && docker compose up -d` holt die neueste Version, `docker compose up -d --build` baut sie aus dem Code. `PORT=9000` ändert den Port.
+Oder mit `docker-compose.yml`: `docker compose pull && docker compose up -d` holt die neueste Version, `docker compose up -d --build` baut sie aus dem Code. `PORT=9000` ändert den Port, `PUBLIC_URL=https://nightlane.example` setzt die öffentliche Adresse für die Link-Vorschau.
 
 - Im Container liefert nginx den Client aus und leitet `/api` an den Worker weiter. Der Worker läuft in `workerd` (über `wrangler dev`).
+- Beim Start schreibt der Container `PUBLIC_URL` in die Link-Vorschau (`apps/client/scripts/link-preview.mjs`), mit `docker run` über `-e PUBLIC_URL=https://…`. Ohne `PUBLIC_URL` zeigen viele Messenger beim geteilten Link kein Bild. Ein Fehler dabei stoppt den Start nicht.
 - Die Räume liegen in `/data` und bleiben bei einem Neustart erhalten. Ein laufendes Rennen geht dabei verloren.
 - Der Build des Images führt auch `pnpm typecheck` und `pnpm test` aus. Schlägt etwas fehl, erscheint kein neues Image.
 
