@@ -780,6 +780,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 - **Ganz unten** „Rennen starten“ (Host). Die anderen sehen, wer das Rennen startet.
 - **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Strecke einstellen“ (nur Host: Elemente und Eigenschaften der Gleiter, die Karte bleibt darüber sichtbar), Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
 - **Handy quer:** links die Karte, rechts alles andere.
+- **Startseite quer:** links das Logo, rechts die Eingabefelder. Hoch und quer passt alles ohne Scrollen auf den Bildschirm, auf niedrigen Bildschirmen ist das Logo kleiner (`StartScreen.vue`).
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
 - Raumcode groß und gut abtippbar (4 Zeichen, ohne verwechselbare Zeichen wie 0/O, 1/I).
