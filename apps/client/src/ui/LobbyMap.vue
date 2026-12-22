@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { boundsOf, trackDifficulty, TrackGeometry, type Difficulty, type LobbyPlan, type PlayerInfo } from '@nightlane/shared';
+import { boundsOf, TrackGeometry, type LobbyPlan, type PlayerInfo } from '@nightlane/shared';
 import { playerColor } from '../game/colors.ts';
 import { labelSpot } from '../game/lobbyMap.ts';
 import GliderIcon from './GliderIcon.vue';
@@ -8,8 +8,7 @@ import GliderIcon from './GliderIcon.vue';
 /**
  * Map of the lobby (KONZEPT.md, section 8.5): the devices as they lie on the
  * table, seen from the host, with the track and with the glider and the name of
- * each player next to the road. The difficulty of the track is on the lower
- * frame of the map. For the host, a pen next to it opens the track settings.
+ * each player next to the road.
  */
 const props = defineProps<{
   plan: LobbyPlan;
@@ -17,10 +16,8 @@ const props = defineProps<{
   you: string | null;
   /** The devices have links at their edges. */
   linked: boolean;
-  /** Show the pen next to the difficulty: this player can change the track. */
-  editable?: boolean;
 }>();
-const emit = defineEmits<{ choose: [tile: number]; edit: [] }>();
+const emit = defineEmits<{ choose: [tile: number] }>();
 
 const root = ref<HTMLElement | null>(null);
 /** Free area for the map in px. */
@@ -79,16 +76,11 @@ const track = computed(() => {
   return { line, road: path(line), width: def.width, start: s0 ? { x: s0.x, y: s0.y, angle: (s0.heading * 180) / Math.PI } : null, banked, over };
 });
 
-const DIFFICULTY_NAMES: Record<Difficulty, string> = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
-const difficulty = computed(() => (props.plan.track ? trackDifficulty(props.plan.track) : null));
-
 /** Size of a label with the glider, and of a label with only the name, in px. */
 const GLIDER_LABEL = { w: 48, h: 44 };
 const NAME_HEIGHT = 22;
 /** Space for the labels above a line of narrow devices, in px. */
 const ABOVE = 46;
-/** Space for the lower half of the difficulty label and of the pen, below the devices, in px. */
-const BELOW = 16;
 
 /** One line of devices: none lies above another one. */
 const oneLine = computed(() => {
@@ -102,8 +94,7 @@ const oneLine = computed(() => {
  * devices only have the name.
  */
 const view = computed(() => {
-  const w = area.value.w;
-  const h = area.value.h - BELOW;
+  const { w, h } = area.value;
   const b = box.value;
   // Too low for a map, for example a phone across in the connect mode.
   if (w <= 0 || h < 50 || props.plan.tiles.length === 0) return null;
@@ -114,15 +105,12 @@ const view = computed(() => {
     labels = oneLine.value && h > 2 * ABOVE ? 'above' : 'name';
     if (labels === 'above') scale = Math.min(w / b.w, (h - ABOVE) / b.h);
   }
-  // The difficulty is at the lower right corner of the lowest device, the right one of two.
-  const corner = props.plan.tiles.reduce((a, t) => (t.y < a.y - 1 || (t.y < a.y + 1 && t.x > a.x) ? t : a));
   const road = (track.value?.line ?? []).map((p) => ({ x: (p.x - b.x) * scale, y: (-p.y - b.y) * scale }));
   return {
     scale,
     labels,
     width: b.w * scale,
     height: b.h * scale,
-    corner: { x: (corner.x + corner.w - b.x) * scale, y: (-corner.y - b.y) * scale },
     names: tiles.value.map((t) => {
       const px = { x: (t.x - b.x) * scale, y: (-(t.y + t.h) - b.y) * scale, w: t.w * scale, h: t.h * scale };
       const base = { tile: t.tile, player: t.player, color: t.color, loose: t.loose, max: labels === 'name' ? px.w : px.w - 4 };
@@ -184,12 +172,6 @@ const view = computed(() => {
         <GliderIcon v-if="n.player && view.labels !== 'name'" :vehicle="n.player.vehicle" :color="n.color" />
         <span>{{ n.player?.name ?? '' }}</span>
       </div>
-      <div v-if="difficulty || editable" class="about" :class="difficulty" :style="{ left: `${view.corner.x}px`, top: `${view.corner.y}px` }">
-        <span v-if="difficulty" class="difficulty" title="Schwierigkeit der Strecke">{{ DIFFICULTY_NAMES[difficulty] }}</span>
-        <button v-if="editable" class="edit" aria-label="Strecke einstellen" title="Strecke einstellen" @click="emit('edit')">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" /></svg>
-        </button>
-      </div>
     </div>
   </div>
 </template>
@@ -207,12 +189,10 @@ const view = computed(() => {
   left: 50%;
   top: 50%;
   transform: translate(-50%, -50%);
-  /* The label below the devices counts for the height. */
-  margin-top: -8px;
 }
 .fit.above {
   /* The labels above the devices count too. */
-  margin-top: 18px;
+  margin-top: 22px;
 }
 svg {
   display: block;
@@ -309,63 +289,5 @@ path,
 .fit.name .who {
   padding: 3px 4px;
   font-size: 12px;
-}
-/* In the middle of the frame line, next to the round corner. */
-.about {
-  position: absolute;
-  transform: translate(calc(-100% - 6px), -50%);
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  color: #8fa3c7;
-  pointer-events: none;
-}
-.about.easy {
-  color: #5fe08a;
-}
-.about.medium {
-  color: #ffc53d;
-}
-.about.hard {
-  color: #ff7a6e;
-}
-.difficulty {
-  padding: 2px 8px;
-  border: 1.5px solid currentColor;
-  border-radius: 999px;
-  background: #0a1020;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.25;
-}
-/* The pen belongs to the label: the same color and line, side by side. */
-.edit {
-  position: relative;
-  flex: none;
-  width: 30px;
-  height: 30px;
-  padding: 6px;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  background: #0a1020;
-  color: inherit;
-  cursor: pointer;
-  pointer-events: auto;
-}
-/* The area for the finger is larger than the button. */
-.edit::before {
-  content: '';
-  position: absolute;
-  inset: -8px;
-  border-radius: 50%;
-}
-.edit:active {
-  background: #1b2742;
-}
-.edit path {
-  stroke: currentColor;
-  stroke-width: 2.2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 </style>

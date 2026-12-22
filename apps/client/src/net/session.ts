@@ -60,8 +60,6 @@ const VEHICLE_KEY = 'nightlane.vehicle';
 const SCALE_FIX_KEY = 'nightlane.scaleFix';
 /** Set when this device drove a race to its end. */
 const DROVE_KEY = 'nightlane.drove';
-/** Set when the player of this device swiped to another track in the lobby. */
-const SWIPED_KEY = 'nightlane.swiped';
 
 export function savedName(): string {
   return storage.get(NAME_KEY) ?? '';
@@ -70,14 +68,6 @@ export function savedName(): string {
 /** True until this device drove its first race to the end: then the race shows how to drive (KONZEPT.md, section 5, step 5). */
 export function isFirstRace(): boolean {
   return storage.get(DROVE_KEY) === null;
-}
-
-/** True until the player of this device swiped to another track: then the lobby shows how to do it (KONZEPT.md, section 8.5). */
-export function knowsSwipe(): boolean {
-  return storage.get(SWIPED_KEY) !== null;
-}
-export function rememberSwipe(): void {
-  storage.set(SWIPED_KEY, '1');
 }
 
 /** Glider that this device chose last time, or undefined. */

@@ -2,7 +2,7 @@
 import { LAP_CHOICES } from '@nightlane/shared';
 
 /**
- * Number of laps next to the track in the lobby (KONZEPT.md, section 8.5): a
+ * Number of laps in the top row of the track card (KONZEPT.md, section 8.5): a
  * short, a medium and a long race. The host has a button for each. All other
  * players only see the number that the host chose.
  */
@@ -16,34 +16,34 @@ const emit = defineEmits<{ choose: [laps: number] }>();
     <button v-for="n in LAP_CHOICES" :key="n" :aria-pressed="n === laps" :aria-label="`${n} Runden`" :title="`${n} Runden`" :class="{ on: n === laps }" @click="emit('choose', n)">{{ n }}</button>
   </div>
   <div v-else class="laps">
-    <strong>{{ laps }}</strong>
     <span>Runden</span>
+    <strong>{{ laps }}</strong>
   </div>
 </template>
 
 <style scoped>
 .laps {
-  /* Above the map, also while a swipe moves it. */
-  position: relative;
-  z-index: 1;
-  flex: none;
-  align-self: center;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: 46px;
+  gap: 4px;
+  min-height: 34px;
   font-variant-numeric: tabular-nums;
+}
+span {
+  margin-right: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c3cde3;
 }
 button {
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 38px;
+  height: 34px;
   padding: 0;
-  border: 1.5px solid #46536f;
-  border-radius: 50%;
-  background: #0a1020;
-  color: #c3cde3;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: none;
+  color: #a9b7d3;
   font: inherit;
   font-size: 17px;
   font-weight: 700;
@@ -53,26 +53,19 @@ button {
 button::before {
   content: '';
   position: absolute;
-  inset: -5px;
-  border-radius: 50%;
+  inset: -7px -3px;
 }
 button:active {
   background: #1b2742;
 }
 button.on {
   border-color: var(--accent);
-  background: var(--accent);
-  color: #04211f;
-}
-span {
-  font-size: 12px;
-  font-weight: 600;
-  color: #a9b7d3;
+  background: rgba(63, 230, 216, 0.16);
+  color: var(--accent);
 }
 strong {
-  margin-bottom: -10px;
-  font-size: 24px;
+  font-size: 19px;
   font-weight: 800;
-  line-height: 1.2;
+  line-height: 1;
 }
 </style>

@@ -3,8 +3,8 @@ import { curvesOf, type Curve } from './elements.ts';
 import { GRIP_FACTOR, trackScale, type Segment, type TrackDef } from './track.ts';
 
 /**
- * Difficulty of a track, for the label on the map of the lobby (KONZEPT.md,
- * section 7.8).
+ * Difficulty of a track, for the label on the track card of the lobby
+ * (KONZEPT.md, section 7.8).
  *
  * The score is about the number of crashes per lap of a driver who knows the
  * track but releases the gas a little too early or too late. The weights come

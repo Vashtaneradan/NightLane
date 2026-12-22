@@ -150,14 +150,14 @@ Befehle stehen in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md#deploy).
 | C → S | `name` | neuer Name in der Lobby |
 | C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
 | C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
-| C → S | `track` / `elements` / `laps` | Host wählt die nächste oder die vorige Strecke, die Streckenelemente und die Zahl der Runden |
+| C → S | `track` / `elements` / `laps` | Host wählt die nächste, die vorige oder eine bestimmte Strecke, die Streckenelemente und die Zahl der Runden |
 | C → S | `start` / `lobby` | Host startet das Rennen (auch direkt aus dem Ergebnis) bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `away` | Handy zeigt eine andere App oder ist gesperrt, bzw. ist wieder da (3.7) |
 | C → S | `goOn` | Host beendet die Pause ohne die fehlenden Geräte (3.7) |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Zahl der Runden, Kachelbelegung, Host, ob die Strecke passt |
+| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Zahl der Runden, Kachelbelegung, Host, ob die Strecke passt, ein kleines Bild und die Schwierigkeit jeder passenden Strecke |
 | S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
@@ -680,7 +680,7 @@ Die Liste ist auch zu Ende, wenn jede übrige Strecke fast aussieht wie eine aus
 
 ### 7.8 Schwierigkeit: Easy, Medium, Hard (seit Dezember 2026)
 
-Jede Strecke bekommt eine Stufe, die auf der Karte der Lobby steht (8.5). `difficultyScore` in `difficulty.ts` rechnet sie aus der Strecke aus:
+Jede Strecke bekommt eine Stufe, die in der Lobby auf dem Rahmen um die Karte steht (8.5). `difficultyScore` in `difficulty.ts` rechnet sie aus der Strecke aus:
 
 - **Tempo wegnehmen:** Für jede Kurve die höchste Geschwindigkeit, mit der man ganz durchkommt (Radius, Winkel, Steilkurve), und die Geschwindigkeit, mit der man bei Vollgas ankommt. Was dazwischen liegt, muss man wegnehmen. Das zählt am meisten.
 - **Kurven:** die Summe aller Kurvenwinkel einer Runde.
@@ -778,23 +778,26 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 
 ```
   Raum 59NB  [Einladen] ...
-  +-----------------------+
-  |   +----+----+  Runden |
-  |   |Kim |Mika|   (3)   |  Karte, rechts daneben
-  |   +----+----+   [5]   |  die Zahl der Runden
-  |   |Jo  |Rob.|   (8)   |  unten rechts am Rahmen
-  |   +-Easy(Stift)       |  Schwierigkeit und Stift
-  |       o * o o o       |  Punkte: wischen für andere Strecken
+  +--------(Easy)---------+  Schwierigkeit auf dem Rahmen
+  | Runden 3 [5] 8 (Stift)|  Zahl der Runden, Strecke einstellen
+  |      +----+----+      |
+  |      |Kim |Mika|      |  Karte: wischen für andere Strecken
+  |      +----+----+      |
+  |      |Jo  |Rob.|      |
+  |      +----+----+      |
+  | [o] [8] [O] [S] [C] [ |  Streckenleiste: alle Strecken als Bild
   +-----------------------+
   [ Gleiter  Kim (Stift)  ]  Karte mit dem eigenen Gleiter
   [    Rennen starten     ]
 ```
 
 - **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
-- **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Unten rechts auf dem Rahmen des untersten Geräts steht, wie schwer die Strecke ist: „Easy“ (grün), „Medium“ (gelb) oder „Hard“ (rot), siehe 7.8. Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
-- **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host mit einem Wisch über die Karte durch die Strecken, die passen (nach links: nächste, nach rechts: vorherige, `swipe.ts`). Pfeile neben der Karte gibt es seit Dezember 2026 nicht mehr. Beim Wischen folgt die Karte dem Finger, die neue Strecke kommt von der anderen Seite herein. Zuerst kommen alle leichten Strecken, dann die mittleren, dann die schweren (7.8). Punkte darunter zeigen, die wievielte es ist. Bis zum ersten Wisch auf einem Gerät ruckt die Karte alle paar Sekunden kurz zur Seite, und darunter steht „Wischen für andere Strecken“. Am Rechner geht es auch mit gezogener Maus, mit den Pfeiltasten und mit zwei Fingern auf dem Trackpad, der Hinweis nennt dort Maus und Pfeiltasten. Passt nur eine Strecke, gibt es keine Punkte und kein Wischen.
-- **Zahl der Runden** (`LapPicker.vue`): Rechts neben der Karte wählt der Host mit drei runden Tasten ein kurzes, mittleres oder langes Rennen: 3, 5 oder 8 Runden (`LAP_CHOICES`), am Anfang 5. Die anderen sehen dort nur die gewählte Zahl. Sie gilt auch für Revanche und nächste Strecke. In der Simulation dauert eine Runde je nach Strecke 2 bis 14 s, im Mittel gut 6 s. Ein Rennen ohne Abflug dauert damit im Mittel etwa 20 s, 30 s oder 50 s, auf den größten Anordnungen (6 iPads) bis etwa 40 s, 70 s oder 110 s. Im langen Rennen liegen die Autos weiter auseinander, darum haben die anderen nach dem ersten Zieleinlauf 4 s pro Runde, mindestens 20 s (`finishGraceMs`).
-- **Strecke einstellen** (`TrackSettings.vue`): Direkt neben „Easy“, „Medium“ oder „Hard“ sitzt ein runder Knopf mit einem Stift, in derselben Farbe. Es gibt ihn nur einmal, auch bei sechs Geräten: am untersten Gerät, wie das Label. Nur der Host sieht ihn. Die anderen sehen jede Änderung sofort auf ihrer Karte. Das Menü legt sich von unten über die Lobby (Handy quer: von rechts), die Karte dahinter behält ihre Größe. Es geht mit dem X oder einem Tipp daneben zu. Jedes Element hat eine Kachel mit Name, kurzem Text und einem bewegten Bild (`ElementPicture.vue`) im Aussehen des Rennens: In der Steilkurve liegt die Fahrbahn schräg (Blick leicht von der Seite), auf der Kreuzung stoßen zwei Gleiter zusammen, auf der Brücke fährt einer über den anderen. Ein Tipp auf die Kachel schaltet das Element an oder aus. Aus heißt: grau und ohne Bewegung. Mit „weniger Bewegung“ stehen alle Bilder still. Sind die Geräte noch nicht verbunden, gibt es im Menü auch „Andere Strecke“.
+- **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
+- **Rahmen um die Karte** (`TrackCard.vue`, seit Dezember 2026, Entwurf 4 von vier Vorschlägen): Alles, was zur Strecke gehört, liegt in einem Rahmen: oben links die Zahl der Runden, oben rechts der Stift, in der Mitte die Karte, darunter die Streckenleiste. Auf der oberen Rahmenlinie, halb drinnen und halb draußen, steht, wie schwer die Strecke ist: „Easy“ (grün), „Medium“ (gelb) oder „Hard“ (rot), siehe 7.8. So verdeckt das Label nie einen Namen auf der Karte.
+- **Streckenleiste** (`TrackStrip.vue`): Sind alle Geräte verbunden, sieht der Host unter der Karte alle Strecken, die passen, als kleine Bilder. Zuerst kommen alle leichten, dann die mittleren, dann die schweren (7.8), ein Strich unter jedem Bild hat die Farbe der Schwierigkeit. Ein Tipp springt direkt zu einer Strecke. Die gewählte ist hervorgehoben und rückt in die Mitte der Leiste. Passen nicht alle Bilder nebeneinander, lässt sich die Leiste schieben. Der Server schickt die Bilder mit der Lobby (`trackPicture`, zusammen höchstens etwa 6 KB). Die anderen Geräte sehen nur die gewählte Strecke. Passt nur eine Strecke, gibt es keine Leiste.
+- **Strecke wechseln durch Wischen:** Ein Wisch über die Karte führt zur nächsten (nach links) oder vorherigen Strecke (nach rechts, `swipe.ts`). Beim Wischen folgt die Karte dem Finger, die neue Strecke kommt von der anderen Seite herein. Am Rechner geht es auch mit gezogener Maus, mit den Pfeiltasten und mit zwei Fingern auf dem Trackpad. Pfeile neben der Karte, Punkte darunter und einen Hinweis auf das Wischen gibt es nicht mehr, denn die Leiste zeigt, dass es mehr Strecken gibt.
+- **Zahl der Runden** (`LapPicker.vue`): Oben links im Rahmen wählt der Host mit drei Tasten ein kurzes, mittleres oder langes Rennen: 3, 5 oder 8 Runden (`LAP_CHOICES`), am Anfang 5. Die anderen sehen dort nur die gewählte Zahl. Sie gilt auch für Revanche und nächste Strecke. In der Simulation dauert eine Runde je nach Strecke 2 bis 14 s, im Mittel gut 6 s. Ein Rennen ohne Abflug dauert damit im Mittel etwa 20 s, 30 s oder 50 s, auf den größten Anordnungen (6 iPads) bis etwa 40 s, 70 s oder 110 s. Im langen Rennen liegen die Autos weiter auseinander, darum haben die anderen nach dem ersten Zieleinlauf 4 s pro Runde, mindestens 20 s (`finishGraceMs`).
+- **Strecke einstellen** (`TrackSettings.vue`): Oben rechts im Rahmen sitzt ein runder Knopf mit einem Stift. Es gibt ihn nur einmal, auch bei sechs Geräten. Nur der Host sieht ihn. Die anderen sehen jede Änderung sofort auf ihrer Karte. Das Menü legt sich von unten über die Lobby (Handy quer: von rechts), die Karte dahinter behält ihre Größe. Es geht mit dem X oder einem Tipp daneben zu. Jedes Element hat eine Kachel mit Name, kurzem Text und einem bewegten Bild (`ElementPicture.vue`) im Aussehen des Rennens: In der Steilkurve liegt die Fahrbahn schräg (Blick leicht von der Seite), auf der Kreuzung stoßen zwei Gleiter zusammen, auf der Brücke fährt einer über den anderen. Ein Tipp auf die Kachel schaltet das Element an oder aus. Aus heißt: grau und ohne Bewegung. Mit „weniger Bewegung“ stehen alle Bilder still. Sind die Geräte noch nicht verbunden, gibt es im Menü auch „Andere Strecke“.
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
 - **Karte mit dem eigenen Gleiter:** Ein Tipp öffnet die Auswahl aller Gleiter (8.8), ein Tipp auf den Namen mit dem Stift ändert den Namen. Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit dem X oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
@@ -802,7 +805,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 - **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Anleitung“, Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
 - **Anleitung** (`GuideView.vue`): Vier kurze Schritte mit Bild erklären das Spiel: allein oder zusammen fahren, was ein Gleiter ist, Gas geben (drücken und loslassen, egal wo auf dem eigenen Gerät), Kurven und Ziel. Alle können sie öffnen, nicht nur der Host.
 - **Schließen:** Jedes Menü hat oben rechts denselben runden Knopf mit einem X (`CloseButton.vue`), auch „Geräte verbinden“, der Name, der QR-Code, „Lautstärke angleichen“ (während der Messung bricht das X sie ab), der Vollbild-Hinweis auf dem iPhone und das Debug-Panel. „Fertig“, „Speichern“ oder „Schließen“ gibt es nicht: Jede Änderung gilt sofort, der Name beim Schließen.
-- **Handy quer:** links die Karte, rechts alles andere.
+- **Handy quer:** links der Rahmen mit der Karte, rechts alles andere. Die Streckenleiste steht dann als Spalte links neben der Karte, so behält die Karte ihre Höhe.
 - **Startseite quer:** links das Logo, rechts die Eingabefelder. Hoch und quer passt alles ohne Scrollen auf den Bildschirm, auf niedrigen Bildschirmen ist das Logo kleiner (`StartScreen.vue`).
 
 - Gleicher Stil: dunkler Hintergrund, leuchtende Spielerfarben, schlanke, gut lesbare Schrift.
@@ -1026,7 +1029,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Betrieb als Docker-Container auf einem eigenen Server (2.4), Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
-| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
+| Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), alle Strecken als kleine Bilder unter der Karte, Wischen über die Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
