@@ -78,30 +78,32 @@ async function join(): Promise<void> {
 <template>
   <main class="start">
     <h1><NightLaneLogo animated /></h1>
-    <label>
-      Dein Name
-      <input v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" placeholder="Name" />
-    </label>
+    <div class="fields">
+      <label>
+        Dein Name
+        <input v-model="name" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" placeholder="Name" />
+      </label>
 
-    <form class="join" @submit.prevent="join">
-      <input
-        :value="code"
-        class="code"
-        maxlength="4"
-        autocapitalize="characters"
-        autocomplete="off"
-        autocorrect="off"
-        spellcheck="false"
-        placeholder="CODE"
-        @input="onCode"
-      />
-      <button :disabled="busy" type="submit">Beitreten</button>
-    </form>
+      <form class="join" @submit.prevent="join">
+        <input
+          :value="code"
+          class="code"
+          maxlength="4"
+          autocapitalize="characters"
+          autocomplete="off"
+          autocorrect="off"
+          spellcheck="false"
+          placeholder="CODE"
+          @input="onCode"
+        />
+        <button :disabled="busy" type="submit">Beitreten</button>
+      </form>
 
-    <div class="or">oder</div>
-    <button class="primary" :disabled="busy" @click="create">Neuen Raum erstellen</button>
+      <div class="or">oder</div>
+      <button class="primary" :disabled="busy" @click="create">Neuen Raum erstellen</button>
 
-    <p v-if="error" class="err">{{ error }}</p>
+      <p v-if="error" class="err">{{ error }}</p>
+    </div>
   </main>
 </template>
 
@@ -110,8 +112,8 @@ async function join(): Promise<void> {
   height: 100%;
   overflow: auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
-  justify-items: stretch;
   gap: 14px;
   max-width: 360px;
   margin: 0 auto;
@@ -119,12 +121,26 @@ async function join(): Promise<void> {
   -webkit-user-select: text;
   user-select: text;
 }
-/* The logo uses the whole width of the column, the gliders fly in from outside. */
+/* The logo uses the whole width of the column, the gliders fly in from outside. On a low screen it is smaller, so the page fits. */
 h1 {
+  justify-self: center;
+  width: min(100% + 48px, max(140px, (100dvh - 310px) * 1.62));
   margin: 0 -24px 4px;
+}
+/* On a very low screen the page starts at the top, so you can scroll to all of it. With @supports, because the build removes a second align-content in the same rule. */
+@supports (align-content: safe center) {
+  .start {
+    align-content: safe center;
+  }
+}
+.fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
 }
 label {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
   color: var(--muted);
   font-size: 14px;
@@ -173,5 +189,25 @@ button:disabled {
 .err {
   color: #ff6b3d;
   margin: 0;
+}
+
+/* Phone across: the logo on the left, the fields on the right. Full width, so the gliders fly in from the edge of the screen. */
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 560px) {
+  .start {
+    --side: max(20px, (100% - 780px) / 2);
+    grid-template-columns: minmax(0, 1.25fr) minmax(250px, 1fr);
+    align-items: center;
+    column-gap: clamp(16px, 5vw, 56px);
+    max-width: none;
+    padding: 10px max(var(--side), env(safe-area-inset-right)) 10px max(var(--side), env(safe-area-inset-left));
+  }
+  /* The whole logo fits in the height. */
+  h1 {
+    width: min(100%, (100dvh - 20px) * 1.62);
+    margin: 0;
+  }
+  .fields {
+    gap: 10px;
+  }
 }
 </style>
