@@ -155,6 +155,10 @@ interface Race {
   pause: { missing: string[]; until: number } | null;
   /** Players that are gone, and the race goes on without them. */
   without: Set<string>;
+  /** Presses of the gas of each car before its finish. */
+  presses: number[];
+  /** Last gas input of each car, so that only a new press counts. */
+  gas: boolean[];
 }
 
 /** Time that the server waits for late inputs, in ms. */
@@ -709,6 +713,8 @@ export class RoomCore {
       firstFinishTick: 0,
       pause: null,
       without: new Set(),
+      presses: lineup.map(() => 0),
+      gas: lineup.map(() => false),
     };
     for (const id of setup.cars) if (!this.heardAt.has(id)) this.heardAt.set(id, this.env.now());
     this.phase = 'race';
@@ -721,6 +727,9 @@ export class RoomCore {
   private input(car: number, tick: number, gas: boolean, seq: number): void {
     const race = this.race;
     if (!race) return;
+    // For the result: only a new press before the finish counts.
+    if (gas && !race.gas[car] && race.finishTicks[car] === 0) race.presses[car] = (race.presses[car] ?? 0) + 1;
+    race.gas[car] = gas;
     // Make the state final up to the tolerance first, so a late input moves to the earliest open tick.
     race.sim.advanceTo(this.finalTick(race));
     const now = Math.floor(raceTick(race.setup, this.env.now()));
@@ -845,6 +854,7 @@ export class RoomCore {
         totalTicks: race.finishTicks[i] ?? 0,
         bestLapTicks: car?.bestLapTicks ?? 0,
         crashes: car?.crashes ?? 0,
+        presses: race.presses[i] ?? 0,
       };
     });
     // Finished cars by time, then the others by distance.

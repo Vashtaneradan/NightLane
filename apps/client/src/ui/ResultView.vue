@@ -76,23 +76,16 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
       </ol>
     </div>
 
-    <dl v-if="board.fastest || board.crashes" class="awards">
-      <div v-if="board.fastest">
-        <dt>Schnellste Runde</dt>
+    <dl v-if="board.awards.length > 0" class="awards">
+      <div v-for="a in board.awards" :key="a.title">
+        <dt>{{ a.title }}</dt>
         <dd>
-          <template v-for="(p, i) in board.fastest.players" :key="i">
-            <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
-          </template>
-          <span class="value fastest">{{ board.fastest.time }}</span>
-        </dd>
-      </div>
-      <div v-if="board.crashes">
-        <dt>Meiste Abflüge</dt>
-        <dd>
-          <template v-for="(p, i) in board.crashes.players" :key="i">
-            <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
-          </template>
-          <span class="value">{{ board.crashes.count }}</span>
+          <span class="names">
+            <template v-for="(p, i) in a.players" :key="i">
+              <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
+            </template>
+          </span>
+          <span class="value" :class="{ good: a.good }">{{ a.value }}</span>
         </dd>
       </div>
     </dl>
@@ -198,6 +191,8 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   border-radius: 14px;
   background: #0f1522;
   overflow: hidden;
+  /* Never lower than its lanes: without room, the page scrolls. */
+  min-height: max-content;
 }
 
 .finish {
@@ -327,7 +322,7 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   background: var(--lane-bg);
 }
 
-/* Fastest lap and most crashes, below the road. */
+/* Fastest lap, most presses of the gas and most crashes, below the road. */
 .awards {
   grid-area: awards;
   display: flex;
@@ -350,8 +345,14 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   color: var(--muted);
 }
 
+/* Without room, the names end with "…". The value always shows. */
 .awards dd {
+  display: flex;
   margin: 0;
+  min-width: 0;
+}
+
+.names {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -362,11 +363,12 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 }
 
 .value {
+  flex: none;
   margin-left: 0.3em;
   font-weight: 700;
 }
 
-.fastest {
+.value.good {
   color: var(--good);
 }
 
@@ -430,6 +432,33 @@ button.primary {
 
   button.primary {
     font-size: 15px;
+  }
+}
+
+/* Low phones held upright (320 × 568): smaller gaps and lanes, so six lanes and the buttons fit. */
+@media (orientation: portrait) and (max-height: 619px) {
+  .result {
+    padding-top: max(56px, calc(env(safe-area-inset-top) + 50px));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .head h1 {
+    font-size: 26px;
+  }
+
+  .road {
+    --lane-h: 40px;
+    margin-top: 12px;
+  }
+
+  .awards {
+    gap: 6px;
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+
+  .actions {
+    padding-top: 14px;
   }
 }
 
@@ -506,6 +535,33 @@ button.primary {
   button {
     min-height: 44px;
     padding: 8px 11px;
+  }
+}
+
+/* Narrow phones lying across: smaller buttons and gaps, more room for the awards. */
+@media (orientation: landscape) and (max-width: 699px) {
+  .result {
+    padding-left: max(20px, env(safe-area-inset-left));
+    padding-right: max(20px, env(safe-area-inset-right));
+    column-gap: 12px;
+  }
+
+  .awards {
+    padding-left: 4px;
+    font-size: 12px;
+  }
+
+  .buttons {
+    gap: 6px;
+  }
+
+  button {
+    font-size: 14px;
+    padding: 8px 8px;
+  }
+
+  button.primary {
+    font-size: 15px;
   }
 }
 

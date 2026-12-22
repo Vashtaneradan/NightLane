@@ -49,13 +49,37 @@ export interface ResultName {
   color: number;
 }
 
+/** A line below the lanes: a title, the players with the best value, and the value. */
+export interface ResultAward {
+  title: string;
+  players: ResultName[];
+  value: string;
+  /** A good value, like the fastest lap. It shows green. */
+  good: boolean;
+}
+
 export interface ResultBoard {
   /** All lines, in the order of the server (finished cars by time, then the others). */
   lines: ResultLine[];
-  /** Players with the fastest lap and its time ("12,48"). Null if no car did a full lap. */
-  fastest: { players: ResultName[]; time: string } | null;
-  /** Players with the most crashes and the number. Null if no car crashed. */
-  crashes: { players: ResultName[]; count: number } | null;
+  /** At most three lines below the lanes. A line with no value above 0 does not show. */
+  awards: ResultAward[];
+}
+
+export function crashText(n: number): string {
+  return n === 1 ? '1 Abflug' : `${n} Abflüge`;
+}
+
+/** The rows with the lowest or highest value above 0, or null if no row has a value above 0. */
+function top(
+  rows: readonly ResultRow[],
+  value: (r: ResultRow) => number,
+  lowest: boolean,
+): { rows: ResultRow[]; value: number } | null {
+  const valid = rows.filter((r) => value(r) > 0);
+  if (valid.length === 0) return null;
+  const values = valid.map(value);
+  const best = lowest ? Math.min(...values) : Math.max(...values);
+  return { rows: valid.filter((r) => value(r) === best), value: best };
 }
 
 /** Lines of the result screen from the rows of the server. */
@@ -80,16 +104,13 @@ export function buildResult(rows: readonly ResultRow[], you: string | null): Res
     };
   });
 
-  const named = (r: ResultRow): ResultName => ({ name: r.name, color: r.color });
-  const laps = rows.filter((r) => r.bestLapTicks > 0);
-  const lap = laps.length > 0 ? Math.min(...laps.map((r) => r.bestLapTicks)) : 0;
-  const most = Math.max(0, ...rows.map((r) => r.crashes));
-  return {
-    lines,
-    fastest:
-      lap > 0
-        ? { players: laps.filter((r) => r.bestLapTicks === lap).map(named), time: formatClock(lap / TICK_RATE) }
-        : null,
-    crashes: most > 0 ? { players: rows.filter((r) => r.crashes === most).map(named), count: most } : null,
+  const awards: ResultAward[] = [];
+  const add = (title: string, best: ReturnType<typeof top>, value: (n: number) => string, good = false) => {
+    if (best) awards.push({ title, players: best.rows.map((r) => ({ name: r.name, color: r.color })), value: value(best.value), good });
   };
+  add('Schnellste Runde', top(rows, (r) => r.bestLapTicks, true), (t) => formatClock(t / TICK_RATE), true);
+  // Old servers send no presses: then this line does not show.
+  add('Nervöser Finger', top(rows, (r) => r.presses, false), (n) => `${n}× Gas`);
+  add('Crasher', top(rows, (r) => r.crashes, false), crashText);
+  return { lines, awards };
 }
