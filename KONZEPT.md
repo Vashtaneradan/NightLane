@@ -81,6 +81,7 @@ NightLane läuft auf einem eigenen Server, nicht bei Cloudflare (Entscheidung vo
 - **Ein Container** enthält das ganze Spiel. nginx liefert den Client aus und leitet `/api` mit den WebSockets an den Worker weiter.
 - **Image:** Jeder Merge auf `main` baut das Image und legt es auf ghcr.io ab. Der Build führt Typecheck und Tests aus. Schlägt etwas fehl, gibt es kein neues Image.
 - **HTTPS** kommt nicht aus dem Container, sondern von einem Reverse Proxy davor. Ohne HTTPS gehen Wake Lock und Mikrofon nicht.
+- **Öffentliche Adresse:** `PUBLIC_URL` sagt dem Container, unter welcher Adresse das Spiel erreichbar ist. Die Link-Vorschau braucht sie für die Adresse ihres Bildes (8.5).
 - **Räume** liegen in einem Volume und überstehen einen Neustart. Ein laufendes Rennen liegt nur im Arbeitsspeicher und geht bei jeder neuen Version verloren (3.7).
 - Der Deploy zu Cloudflare bleibt möglich.
 
