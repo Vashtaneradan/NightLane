@@ -1,7 +1,7 @@
 # NightLane – Konzept
 
 > Name: **NightLane – race across screens**
-> Stand: 21.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit eigenen Eigenschaften, Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen, Lautstärke der Geräte per Mikrofon angleichen)
+> Stand: 22.12.2026 (überarbeitet: elf Gleiter als Fahrzeuge mit eigenen Eigenschaften (zweite Version der Werte), Fahrhilfe, Spurausgleich der Haftung, Vorlagen statt Wischen als Hauptweg, Abstand zwischen den Geräten (Gehäuserand), Streckenelemente wie Kreuzung, Optik „Miniaturstadt bei Nacht“, Verbinden der Geräte per Tipp an der Kante statt Vorlagen, Lautstärke der Geräte per Mikrofon angleichen)
 
 NightLane ist eine digitale Slotbahn für 2 bis 6 Personen. Mehrere Handys liegen nebeneinander auf dem Tisch, und die Rennstrecke läuft über alle Bildschirme hinweg. Wer auf sein Display drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
 
@@ -823,7 +823,7 @@ Alle Töne entstehen live mit der Web Audio API. Keine Audiodateien, kein Lizenz
 
 - **Ton dort, wo der Gleiter ist:** Jedes Handy spielt die Gleiter, die gerade auf seinem Bildschirm fahren, mit ihrem Antrieb, Rutschen, Kreuzung, Abflug, Zusammenstoß, Runde und Ziel. Fährt ein Gleiter zum nächsten Handy, wandert sein Ton mit: Über 24 mm an der Bildschirmkante blenden die beiden Handys mit gleicher Leistung über (12 mm vor und 12 mm hinter der Kante). Alle Handys rechnen alle Gleiter (7.4), darum braucht das keine Nachrichten. Ein Abflug klingt auf dem Handy, wo der Gleiter die Spur verlässt, und auf dem, wo er aufschlägt. Startampel und FINISH spielen alle Handys. Die Vibration beim Rutschen und beim Abflug bleibt beim eigenen Handy. Ein Gerät ohne eigenen Ausschnitt spielt keine Gleiter. Im Solo-Modus auf einem Gerät ist nur der eigene Gleiter zu hören.
 - **Antrieb:** Kein Automotor, sondern eine elektrische Schwebeturbine: zwei leicht verstimmte Oszillatoren durch einen resonanten Tiefpass, darüber ein Turbinen-Pfeifen, Luftrauschen ab mittlerem Tempo und ein leichtes Pulsieren beim Schweben. Tonhöhe und Pfeifen folgen dem Tempo, mit Gas wird der Klang heller und lauter. Im Stand summt der Gleiter leise. Die Stimme gehört zum Gleiter, den die Person in der Lobby wählt. Beim Wählen spielt das Handy kurz den Antrieb des Gleiters an.
-- **Eine eigene Stimme pro Gleiter** (8.8), passend zu Form und Gewicht (8.9). Je schwerer, desto tiefer: bis Gewicht 100 ist der Grundton 188 Hz minus Gewicht, darüber fällt er um 1,3 Hz pro Punkt (Neptune 42 Hz, Hammerhead 51 Hz). Dazu hat jeder Gleiter einen eigenen Charakter:
+- **Eine eigene Stimme pro Gleiter** (8.8), passend zu Form und Gewicht (8.9). Je schwerer, desto tiefer: Die Reihenfolge der Grundtöne ist immer die Reihenfolge der Gewichte, vom Mosquito (113 Hz) über den Shuriken (88 Hz) bis zum Neptune (42 Hz). Mit den neuen Werten vom 22. Dezember 2026 klingen Pollux (vorher 68, jetzt 97 Hz), Shortcut (96, jetzt 108 Hz) und Dragonfly (102, jetzt 110 Hz) höher als vorher. Dazu hat jeder Gleiter einen eigenen Charakter:
 
   | Gleiter | Klang |
   |---|---|
@@ -914,15 +914,15 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 ### 8.9 Eigenschaften der Gleiter
 
-**Stand: erste Version, eingebaut (Dezember 2026).** Die Werte können sich nach Tests auf echten Geräten noch ändern. Im Debug-Panel (`?debug`) sind sie pro Gleiter einstellbar, dazu die Folgen von „angeschlagen“ (Tempo, Grip, Runden bis zur Reparatur). „Werte kopieren“ gibt alle Werte als JSON aus.
+**Stand: zweite Version, eingebaut am 22. Dezember 2026.** Die Werte können sich nach Tests auf echten Geräten noch ändern. Im Debug-Panel (`?debug`) sind sie pro Gleiter einstellbar, dazu die Folgen von „angeschlagen“ (Tempo, Grip, Runden bis zur Reparatur). „Werte kopieren“ gibt alle Werte als JSON aus.
 
 **Im Code:** Die Tabelle ist `GLIDER_STATS` in [`packages/shared/src/sim/gliders.ts`](packages/shared/src/sim/gliders.ts), in der Reihenfolge der Formen. Die Werte gelten für die Standard-Physik (`DEFAULT_PARAMS`). Ändert man im Debug-Panel die allgemeinen Werte (zum Beispiel die Haftgrenze), ändern sich alle Gleiter um denselben Faktor. Der Server schickt mit dem Rennstart die Werte jedes Autos (`RaceSetup.gliders`). Schild, „angeschlagen“ und die sauberen Runden sind Teil des Zustands und des Hashs, alle Geräte rechnen sie gleich.
 
 Jeder Gleiter hat vier Werte:
 
-- **Gewicht** (Shuriken = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb: bis Gewicht 100 Grundton ≈ 188 Hz − Gewicht, darüber 88 Hz − 1,3 × (Gewicht − 100). Die Stimmen aus 8.6 liegen so (höchstens 2 Hz daneben).
-- **Höchstgeschwindigkeit** (`maxSpeed`), 316 bis 372 mm/s. Wirkt vor allem auf langen Strecken mit vielen Geräten.
-- **Grip** (Haftgrenze `grip`), 1236 bis 1364 mm/s². Wirkt vor allem auf kleinen, engen Strecken.
+- **Gewicht** (Shuriken = 100). Alle Gleiter haben denselben Schub, darum bestimmt das Gewicht die Beschleunigung: `motorAccel = 900 × 100 / Gewicht` (mm/s²). Schwere Gleiter rollen beim Loslassen weiter: `brakeDrag = 3 × 100 / Gewicht`. Das ändert die Rundenzeit kaum, fühlt sich aber träger an. Je schwerer, desto tiefer der Antrieb (8.6).
+- **Höchstgeschwindigkeit** (`maxSpeed`), 306 bis 372 mm/s. Wirkt vor allem auf langen Strecken mit vielen Geräten.
+- **Grip** (Haftgrenze `grip`), 1236 bis 1400 mm/s². Wirkt vor allem auf kleinen, engen Strecken.
 - **Body:** Schildpunkte, 1 bis 5.
 
 **Body-Regel:**
@@ -932,32 +932,41 @@ Jeder Gleiter hat vier Werte:
 - Warum auch weniger Grip: Ein Gleiter, der nur langsamer fährt, fliegt auch seltener raus. In der Simulation war ein Gleiter mit Body 1 dann nicht langsamer als einer mit Body 5. Mit weniger Grip spart Body 5 einem wilden Fahrer etwa 0,5 bis 0,9 s pro Rennen.
 - Verworfen: Totalschaden mit 3 s Pause und Ausfall aus dem Rennen (wer ausfällt, schaut nur noch zu).
 
-**Werte (erste Version):**
+**Werte (zweite Version):**
 
-| Nr. | Name | Rolle | Gewicht | Beschleunigung (mm/s²) | Höchstgeschw. (mm/s) | Grip (mm/s²) | Body |
-|---|---|---|---|---|---|---|---|
-| 1 | Stiletto | Sprinter | 82 | 1098 | 372 | 1236 | 2 |
-| 2 | Pollux | Boxer | 115 | 783 | 348 | 1316 | 4 |
-| 3 | Nightjar | Kurvenjäger | 120 | 750 | 332 | 1348 | 4 |
-| 4 | Redeye | Langstreckler | 104 | 865 | 356 | 1284 | 4 |
-| 5 | Neptune | Urgewalt | 135 | 667 | 364 | 1332 | 5 |
-| 6 | Shuriken | Allrounder | 100 | 900 | 340 | 1300 | 3 |
-| 7 | Mosquito | Blitzstarter | 75 | 1200 | 340 | 1252 | 1 |
-| 8 | Hammerhead | Brecher | 128 | 703 | 372 | 1316 | 4 |
-| 9 | Antares | Haftwunder | 110 | 818 | 316 | 1364 | 2 |
-| 10 | Shortcut | Schlitzohr | 92 | 978 | 332 | 1316 | 1 |
-| 11 | Dragonfly | Luftakrobat | 86 | 1047 | 324 | 1316 | 2 |
+| Nr. | Name | Rolle | Gewicht | Beschleunigung (mm/s²) | Höchstgeschw. (mm/s) | Grip (mm/s²) | Body | Erste Version (Gewicht / Höchstgeschw. / Grip / Body) |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Stiletto | Sprinter | 82 | 1098 | 372 | 1236 | 2 | gleich |
+| 2 | Pollux | Boxer | 84 | 1071 | 310 | 1320 | 5 | 115 / 348 / 1316 / 4 |
+| 3 | Nightjar | Kurvenjäger | 126 | 714 | 326 | 1348 | 4 | 120 / 332 / 1348 / 4 |
+| 4 | Redeye | Nachtexpress | 108 | 833 | 368 | 1284 | 4 | 104 / 356 / 1284 / 4 |
+| 5 | Neptune | Urgewalt | 156 | 577 | 352 | 1344 | 5 | 135 / 364 / 1332 / 5 |
+| 6 | Shuriken | Allrounder | 100 | 900 | 340 | 1300 | 3 | gleich |
+| 7 | Mosquito | Blitzstarter | 56 | 1607 | 326 | 1264 | 1 | 75 / 340 / 1252 / 1 |
+| 8 | Hammerhead | Brecher | 142 | 634 | 368 | 1324 | 4 | 128 / 372 / 1316 / 4 |
+| 9 | Antares | Haftwunder | 114 | 789 | 306 | 1400 | 2 | 110 / 316 / 1364 / 2 |
+| 10 | Shortcut | Schlitzohr | 78 | 1154 | 350 | 1268 | 1 | 92 / 332 / 1316 / 1 |
+| 11 | Dragonfly | Luftakrobat | 62 | 1452 | 310 | 1284 | 2 | 86 / 324 / 1316 / 2 |
 
-Der Shuriken fährt genau wie heute (`DEFAULT_PARAMS`).
+Der Shuriken fährt mit den Standardwerten (`DEFAULT_PARAMS`).
 
-**Nachgerechnet:** Jeder Gleiter ist mit der Simulation aus `packages/shared` 5 Runden auf 15 Strecken gefahren (2 Handys bis 4 iPads, mit Acht, Brücke und Steilkurven), mit vier Fahrertypen: Profi (am Limit, ohne Abflug), sauber (mit Abstand zur Haftgrenze), wild (etwa 2 Abflüge pro Rennen) und sehr wild (3 bis 5). Profis sind mit Stiletto und Hammerhead am schnellsten, wilde Fahrer mit Antares und Nightjar. In einer Mischung aus 65 % sauberen und 35 % wilden Fahrern liegt jeder Gleiter innerhalb von ±0,6 % vom Schnitt. Kein Gleiter ist überall vorne.
+**Warum neue Werte:** Die erste Version war ausgewogen, aber viele Gleiter lagen zu nah beieinander. Der Shortcut war auf der Karte in der Lobby nirgends besser als der Dragonfly, der Antares nirgends besser als der Nightjar. Pollux fuhr sich fast wie der Shuriken, Redeye wie ein schwächerer Hammerhead, und der „Blitzstarter“ Mosquito beschleunigte nicht schneller als der Stiletto. Darum liegen Gewicht (56 bis 156, vorher 75 bis 135) und Höchstgeschwindigkeit jetzt weiter auseinander. Stiletto und Shuriken sind gleich geblieben. Der Redeye heißt jetzt „Nachtexpress“ statt „Langstreckler“, denn auf langen Strecken war er nie besser als auf kurzen. Rauswerfen war die Alternative (am ehesten den Shortcut, er fehlt als Einziger im Logo), aber die übrigen zehn wären dadurch kaum weiter auseinandergerückt. Ein Test prüft, dass auf der Karte kein Gleiter in allen vier Werten gleich gut oder schlechter ist als ein anderer.
+
+**Nachgerechnet:** Jeder Gleiter ist mit derselben Fahrphysik auf 156 Strecken aus 15 Anordnungen gefahren (2 Handys bis 4 iPads), mit 3, 5 und 8 Runden und fünf Fahrertypen. Die Fahrer machen Zeitfehler beim Gas, vom Profi (12 ms) bis zum Anfänger (100 ms). In einem Rennen über 5 Runden (24 bis 29 s) sind das die Ergebnisse:
+
+- Wer sauber fährt, ist mit jedem Gleiter höchstens 0,5 s neben dem Schnitt (vorher 0,3 s). Kein Gleiter ist überall vorne, und jeder ist auf manchen Strecken der schnellste.
+- Wer oft rausfliegt, ist mit Antares und Pollux am schnellsten (Anfänger −1,8 und −1,6 s) und mit dem Stiletto am langsamsten (+3,1 s, vorher +2,9 s).
+- Die Rundenzahl ändert an der Reihenfolge fast nichts. Antares ist auf schweren Strecken am besten.
+- Von den 55 Paaren fahren sich noch 7 sehr ähnlich (im Mittel weniger als 4 % Tempounterschied entlang der Strecke), vorher 21.
+- **Der Schild wirkt kaum:** Zwischen 3 und 5 Punkten liegen selbst bei Anfängern nur etwa 0,1 s, zwischen 1 und 5 etwa 0,6 s. Das liegt an der Body-Regel, nicht an den Werten. Offen.
+- Nicht in der Rechnung: Zusammenstöße in den Kreuzungen, jeder Gleiter fuhr allein.
 
 **Zusammenspiel:**
 
 - **Fahrhilfe** (4.2) bleibt wie sie ist: +25 mm/s² pro Abflug, höchstens +100. Das sind bei allen Gleitern 7 bis 8 % mehr Grip. Auch ein angeschlagener Gleiter bekommt sie.
 - **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
 - **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
-- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Die Eigenschaften gelten immer. Der frühere Schalter für den Host ist entfernt (Dezember 2026).
+- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Die Stufen der Beschleunigung folgen dem Gewicht logarithmisch, sonst drückt der leichte Mosquito alle anderen nach unten (`gliderCard.ts`). Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Die Eigenschaften gelten immer. Der frühere Schalter für den Host ist entfernt (Dezember 2026).
 - **Rennen:** Unten im Tacho (8.4) steht ein Schild-Symbol pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Umriss. Ein angeschlagener Gleiter zeigt die Umrisse in Bernstein, darunter „Angeschlagen · Reparatur 1/2“, und auf dem Tacho den Bereich der verlorenen Höchstgeschwindigkeit. Er raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 
@@ -1044,7 +1053,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Brücke: sichtbares Herunterfallen beim Abflug.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
 - Grand-Prix-Modus (4.5).
-- Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind eine erste Version.
+- Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind die zweite Version.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Lautstärke angleichen auf echten Geräten testen (8.10): Grenzen für das Ziel (−65 und −45 dB am Mikrofon), 3 dB pro Tastendruck, iPhone nach dem Mikrofon, zwei verschiedene Modelle mit zwei Geräten.
 

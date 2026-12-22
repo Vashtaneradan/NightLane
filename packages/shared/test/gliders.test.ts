@@ -97,8 +97,8 @@ describe('glider physics', () => {
     const state = createWorld(ctx);
     for (let t = 0; t < TICK_RATE / 10; t++) step(ctx, state, [true, true]);
     const [mosquito, neptune] = state.cars;
-    // Weight 75 against 135: at the start the motor force is 1.8 times as high.
-    expect(mosquito!.v).toBeGreaterThan(neptune!.v * 1.6);
+    // Weight 56 against 156: at the start the motor force is 2.8 times as high.
+    expect(mosquito!.v).toBeGreaterThan(neptune!.v * 2);
   });
 
   it('brakes a light glider faster than a heavy one', () => {
@@ -113,7 +113,7 @@ describe('glider physics', () => {
     const ctx = createContext(straight, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, ANTARES]));
     const state = createWorld(ctx);
     expect(carMaxSpeed(ctx, 0, state.cars[0]!)).toBe(372);
-    expect(carMaxSpeed(ctx, 1, state.cars[1]!)).toBe(316);
+    expect(carMaxSpeed(ctx, 1, state.cars[1]!)).toBe(306);
     let max = 0;
     for (let t = 0; t < 20 * TICK_RATE; t++) {
       step(ctx, state, [true, true]);
@@ -121,7 +121,7 @@ describe('glider physics', () => {
     }
     expect(max).toBeGreaterThan(DEFAULT_PARAMS.maxSpeed);
     expect(max).toBeLessThan(372);
-    expect(state.cars[1]!.v).toBeLessThan(316);
+    expect(state.cars[1]!.v).toBeLessThan(306);
     ctx.params.maxSpeed = 680;
     expect(carMaxSpeed(ctx, 0, state.cars[0]!)).toBe(744);
   });
@@ -130,9 +130,9 @@ describe('glider physics', () => {
     const ctx = createContext(TEST_TRACK, 2, { ...DEFAULT_PARAMS }, 0, gliderStats([STILETTO, ANTARES]));
     const state = createWorld(ctx);
     expect(carBaseGrip(ctx, 0, state.cars[0]!)).toBe(1236);
-    expect(carBaseGrip(ctx, 1, state.cars[1]!)).toBe(1364);
+    expect(carBaseGrip(ctx, 1, state.cars[1]!)).toBe(1400);
     ctx.params.grip = 2600;
-    expect(carBaseGrip(ctx, 1, state.cars[1]!)).toBe(2728);
+    expect(carBaseGrip(ctx, 1, state.cars[1]!)).toBe(2800);
     // The driving aid comes on top of the grip of the glider.
     expect(carGrip(ctx.params, 0.5, 1236)).toBe(1236 + 0.5 * ctx.params.assistMax);
   });
@@ -206,7 +206,7 @@ describe('shield', () => {
     expect([car.damaged, car.cleanLaps]).toEqual([true, 1]);
     cleanLap(ctx, state);
     expect([car.damaged, car.cleanLaps, car.shield]).toEqual([false, 0, 1]);
-    expect(carMaxSpeed(ctx, 0, car)).toBe(340);
+    expect(carMaxSpeed(ctx, 0, car)).toBe(326);
   });
 
   it('starts the count for the repair again after a crash of a damaged glider', () => {

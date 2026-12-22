@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { GLIDER_STATS, STANDARD_GLIDER, STANDARD_WEIGHT, type GliderStats } from '@nightlane/shared';
+import { CARD_STEPS, gliderCard, MAX_SHIELD } from './gliderCard.ts';
 
 /**
  * Properties of one glider (KONZEPT.md, section 8.9): five segments for each
@@ -9,39 +9,20 @@ import { GLIDER_STATS, STANDARD_GLIDER, STANDARD_WEIGHT, type GliderStats } from
  */
 const props = defineProps<{ vehicle: number; color: string }>();
 
-/** Number of segments of a row. */
-const STEPS = 5;
-const accel = (g: GliderStats) => STANDARD_WEIGHT / g.weight;
-const ROWS: { label: string; value: (g: GliderStats) => number }[] = [
-  { label: 'Beschleunigung', value: accel },
-  { label: 'Tempo', value: (g) => g.maxSpeed },
-  { label: 'Grip', value: (g) => g.grip },
-];
-const MAX_SHIELD = Math.max(...GLIDER_STATS.map((g) => g.shield));
-
-/** Filled segments: 1 for the lowest value of all gliders, 5 for the highest. */
-function level(value: (g: GliderStats) => number, g: GliderStats): number {
-  const all = GLIDER_STATS.map(value);
-  const min = Math.min(...all);
-  const max = Math.max(...all);
-  return max > min ? 1 + Math.round(((STEPS - 1) * (value(g) - min)) / (max - min)) : STEPS;
-}
-
-const stats = computed(() => GLIDER_STATS[props.vehicle] ?? (GLIDER_STATS[STANDARD_GLIDER] as GliderStats));
-const rows = computed(() => ROWS.map((r) => ({ label: r.label, level: level(r.value, stats.value) })));
+const card = computed(() => gliderCard(props.vehicle));
 </script>
 
 <template>
   <div class="stats" :style="{ '--c': color }">
-    <template v-for="row in rows" :key="row.label">
+    <template v-for="row in card.rows" :key="row.label">
       <span class="label">{{ row.label }}</span>
-      <span class="segs" role="img" :aria-label="`${row.label} ${row.level} von ${STEPS}`">
-        <i v-for="n in STEPS" :key="n" :class="{ full: n <= row.level }" />
+      <span class="segs" role="img" :aria-label="`${row.label} ${row.level} von ${CARD_STEPS}`">
+        <i v-for="n in CARD_STEPS" :key="n" :class="{ full: n <= row.level }" />
       </span>
     </template>
     <span class="label">Schild</span>
-    <span class="shields" role="img" :aria-label="`Schild ${stats.shield} von ${MAX_SHIELD}`">
-      <svg v-for="n in MAX_SHIELD" :key="n" viewBox="0 0 12 14" :class="{ full: n <= stats.shield }">
+    <span class="shields" role="img" :aria-label="`Schild ${card.shield} von ${MAX_SHIELD}`">
+      <svg v-for="n in MAX_SHIELD" :key="n" viewBox="0 0 12 14" :class="{ full: n <= card.shield }">
         <path d="M6 1L11 3V7C11 10 8.8 12.2 6 13C3.2 12.2 1 10 1 7V3Z" />
       </svg>
     </span>

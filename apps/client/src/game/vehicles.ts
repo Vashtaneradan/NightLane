@@ -173,7 +173,7 @@ export const VEHICLE_ROLES: readonly string[] = [
   'Sprinter',
   'Boxer',
   'Kurvenjäger',
-  'Langstreckler',
+  'Nachtexpress',
   'Urgewalt',
   'Allrounder',
   'Blitzstarter',

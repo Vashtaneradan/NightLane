@@ -63,36 +63,36 @@ export interface GliderVoice {
 /**
  * One voice for each glider, in the order of VEHICLES in game/vehicles.ts
  * (KONZEPT.md, sections 8.6, 8.8 and 8.9). A test makes sure that the names
- * agree. The heavier the glider, the deeper the base pitch: 188 Hz minus the
- * weight up to a weight of 100, then 1.3 Hz less for each point above 100.
+ * agree. The heavier the glider, the deeper the base pitch. The order of the
+ * pitches is always the order of the weights (a test makes sure of this).
  */
 export const GLIDER_VOICES: readonly Readonly<GliderVoice>[] = [
   // Weight 82. Long, thin and high, like a needle: a clean, high jet.
   { name: 'Stiletto', sound: 'hoch und sauber wie eine kleine Düse', base: 106, range: 4.2, wave: 'square', detune: 6, q: 7, bright: 10, whine: 8, whineLevel: 0.55, air: 0.55, pulseRest: 10, pulseTop: 30, pulseDepth: 0.12, pulseWave: 'sine', body: 0.3, rumble: 0, strain: 0, rattle: 0 },
-  // Weight 115. Two engines that beat against each other.
-  { name: 'Pollux', sound: 'zwei Motoren, die gegeneinander schweben', base: 68, range: 3.4, wave: 'sawtooth', detune: 34, q: 6, bright: 8, whine: 5, whineLevel: 0.5, air: 0.45, pulseRest: 6, pulseTop: 18, pulseDepth: 0.2, pulseWave: 'sine', body: 0.5, rumble: 0.35, strain: 0, rattle: 0 },
-  // Weight 120. Wide crescent with two engines far apart: soft and wide, with a rumble.
+  // Weight 84. Two engines that beat against each other.
+  { name: 'Pollux', sound: 'zwei Motoren, die gegeneinander schweben', base: 97, range: 3.4, wave: 'sawtooth', detune: 34, q: 6, bright: 8, whine: 5, whineLevel: 0.5, air: 0.45, pulseRest: 6, pulseTop: 18, pulseDepth: 0.2, pulseWave: 'sine', body: 0.5, rumble: 0.35, strain: 0, rattle: 0 },
+  // Weight 126. Wide crescent with two engines far apart: soft and wide, with a rumble.
   { name: 'Nightjar', sound: 'weich und breit, wummert leicht', base: 62, range: 3.3, wave: 'sawtooth', detune: 20, q: 4, bright: 7, whine: 5.5, whineLevel: 0.45, air: 0.6, pulseRest: 4.5, pulseTop: 13, pulseDepth: 0.3, pulseWave: 'sine', body: 0.55, rumble: 0.5, strain: 0, rattle: 0 },
-  // Weight 104. Round head and one engine in the tail: warm, with much air.
+  // Weight 108. Round head and one engine in the tail: warm, with much air.
   { name: 'Redeye', sound: 'warm, mit viel Luft', base: 83, range: 3.6, wave: 'triangle', detune: 12, q: 6, bright: 9, whine: 6, whineLevel: 0.55, air: 0.7, pulseRest: 7, pulseTop: 22, pulseDepth: 0.3, pulseWave: 'sine', body: 0.6, rumble: 0.15, strain: 0, rattle: 0 },
-  // Weight 135, the heaviest. Broad rear with two engines: the deepest, growls and rumbles.
+  // Weight 156, the heaviest. Broad rear with two engines: the deepest, growls and rumbles.
   { name: 'Neptune', sound: 'am tiefsten, grollt und wummert', base: 42, range: 3.3, wave: 'sawtooth', detune: 11, q: 8, bright: 6, whine: 4.5, whineLevel: 0.45, air: 0.7, pulseRest: 3, pulseTop: 10, pulseDepth: 0.5, pulseWave: 'sine', body: 0.8, rumble: 1, strain: 0, rattle: 0 },
   // Weight 100, the reference. Star with facets: a ringing tone.
   { name: 'Shuriken', sound: 'klingt wie eine Glocke', base: 88, range: 3.5, wave: 'triangle', detune: 18, q: 12, bright: 7, whine: 7.5, whineLevel: 0.65, air: 0.35, pulseRest: 5, pulseTop: 15, pulseDepth: 0.35, pulseWave: 'sine', body: 0.4, rumble: 0, strain: 0, rattle: 0 },
-  // Weight 75, the lightest. Sister of the Stiletto, but in too low a gear: spins up early and screams.
+  // Weight 56, the lightest. Sister of the Stiletto, but in too low a gear: spins up early and screams.
   { name: 'Mosquito', sound: 'zu kleiner Gang: dreht früh hoch und kreischt', base: 113, range: 5, wave: 'square', detune: 5, q: 9, bright: 12, whine: 9, whineLevel: 0.5, air: 0.45, pulseRest: 11, pulseTop: 32, pulseDepth: 0.1, pulseWave: 'sine', body: 0.2, rumble: 0, strain: 0.9, rattle: 0 },
-  // Weight 128. One big engine behind a wide bar: heavy, with a slow, deep beat.
+  // Weight 142. One big engine behind a wide bar: heavy, with a slow, deep beat.
   { name: 'Hammerhead', sound: 'schwer, langsames tiefes Wummern', base: 51, range: 3, wave: 'sawtooth', detune: 14, q: 3, bright: 7, whine: 4.5, whineLevel: 0.4, air: 0.6, pulseRest: 2.5, pulseTop: 8, pulseDepth: 0.6, pulseWave: 'sine', body: 0.7, rumble: 0.9, strain: 0, rattle: 0 },
-  // Weight 110. Pincers: a mechanical rattle, like loose sheet metal.
+  // Weight 114. Pincers: a mechanical rattle, like loose sheet metal.
   { name: 'Antares', sound: 'rattert wie loses Blech', base: 75, range: 3.4, wave: 'square', detune: 22, q: 8, bright: 7, whine: 6.5, whineLevel: 0.35, air: 0.4, pulseRest: 9, pulseTop: 28, pulseDepth: 0.7, pulseWave: 'square', body: 0.4, rumble: 0, strain: 0, rattle: 1 },
-  // Weight 92. A blade on one side: a cutting whine.
-  { name: 'Shortcut', sound: 'schneidendes Pfeifen', base: 96, range: 3.8, wave: 'sawtooth', detune: 16, q: 6, bright: 10, whine: 7, whineLevel: 0.75, air: 0.5, pulseRest: 6, pulseTop: 20, pulseDepth: 0.2, pulseWave: 'sine', body: 0.35, rumble: 0, strain: 0, rattle: 0 },
-  // Weight 86. Racing drone with four pods: a fast, buzzing rotor.
-  { name: 'Dragonfly', sound: 'sirrt wie die Rotoren einer Renn-Drohne', base: 102, range: 3.6, wave: 'square', detune: 32, q: 5, bright: 9, whine: 5, whineLevel: 0.55, air: 0.45, pulseRest: 16, pulseTop: 48, pulseDepth: 0.45, pulseWave: 'sawtooth', body: 0.3, rumble: 0, strain: 0, rattle: 0.2 },
+  // Weight 78. A blade on one side: a cutting whine.
+  { name: 'Shortcut', sound: 'schneidendes Pfeifen', base: 108, range: 3.8, wave: 'sawtooth', detune: 16, q: 6, bright: 10, whine: 7, whineLevel: 0.75, air: 0.5, pulseRest: 6, pulseTop: 20, pulseDepth: 0.2, pulseWave: 'sine', body: 0.35, rumble: 0, strain: 0, rattle: 0 },
+  // Weight 62. Racing drone with four pods: a fast, buzzing rotor.
+  { name: 'Dragonfly', sound: 'sirrt wie die Rotoren einer Renn-Drohne', base: 110, range: 3.6, wave: 'square', detune: 32, q: 5, bright: 9, whine: 5, whineLevel: 0.55, air: 0.45, pulseRest: 16, pulseTop: 48, pulseDepth: 0.45, pulseWave: 'sawtooth', body: 0.3, rumble: 0, strain: 0, rattle: 0.2 },
 ];
 
 /** Version of GLIDER_VOICES. Raise it when the voices change: the sound lab then drops tuned values of the old voices. */
-export const VOICE_VERSION = 2;
+export const VOICE_VERSION = 3;
 
 export function gliderVoice(i: number): GliderVoice {
   const n = GLIDER_VOICES.length;
