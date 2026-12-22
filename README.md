@@ -57,7 +57,7 @@ Statt Autos fahren flache Gleiter, die knapp über der Straße schweben. Jeder h
 | **Schild** | Neptune, Pollux |
 | **Ausgewogen** | Shuriken |
 
-Jeder Abflug kostet einen Punkt vom Schild. Ist er leer, macht der nächste Abflug den Gleiter langsamer, bis zwei saubere Runden ihn reparieren. Der kleine Mosquito zieht am schnellsten los, verzeiht aber fast nichts. Der schwere Neptune steckt am meisten weg.
+Jeder Abflug kostet einen Punkt vom Schild. Ist er leer, macht der nächste Abflug den Gleiter langsamer, bis zwei saubere Runden ihn reparieren. Der kleine Mosquito zieht am schnellsten los, verzeiht aber fast nichts. Der schwere Neptune und der flinke Pollux stecken am meisten weg.
 
 <br clear="right">
 

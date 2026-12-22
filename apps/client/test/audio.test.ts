@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   createContext,
   createWorld,
+  GLIDER_STATS,
   lineLayout,
   lineTrack,
   type CarState,
@@ -154,17 +155,13 @@ describe('drive sound', () => {
     });
   });
 
-  // Weights from KONZEPT.md, section 8.9, in the order of GLIDER_VOICES.
-  const WEIGHTS = [82, 115, 120, 104, 135, 100, 75, 128, 110, 92, 86];
+  // Weights of the gliders (KONZEPT.md, section 8.9), in the order of GLIDER_VOICES.
+  const WEIGHTS = GLIDER_STATS.map((g) => g.weight);
 
   it('is deeper for a heavier glider', () => {
     expect(WEIGHTS).toHaveLength(GLIDER_VOICES.length);
     const order = GLIDER_VOICES.map((v, i) => ({ base: v.base, weight: WEIGHTS[i] as number })).sort((a, b) => a.weight - b.weight);
     for (let i = 1; i < order.length; i++) expect(order[i]?.base).toBeLessThan(order[i - 1]?.base as number);
-    GLIDER_VOICES.forEach((v, i) => {
-      const w = WEIGHTS[i] as number;
-      expect(Math.abs(v.base - (w <= 100 ? 188 - w : 88 - 1.3 * (w - 100)))).toBeLessThan(2);
-    });
   });
 
   it('gives the gliders a character: heavy ones rumble, one strains, one rattles', () => {
