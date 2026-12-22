@@ -64,7 +64,7 @@ nightlane/
 
 - **packages/shared** enthält alles, was Server und Client identisch rechnen müssen: Fahrphysik, Abflug-Logik, Streckengenerator, Krümmungstabellen-Format, Nachrichtentypen.
 - **apps/client:** Vue 3 für Lobby, Raum-Code, Namens- und Farbwahl, Ergebnisse. PixiJS (WebGL) für das eigentliche Rennen mit 60 fps.
-- **apps/server:** Cloudflare Worker als Einstieg (HTTP, WebSocket-Upgrade). **Ein Durable Object pro Raum** hält den Zustand des Raums, die Verbindungen und die verbindliche Simulation.
+- **apps/server:** Cloudflare Worker als Einstieg (HTTP, WebSocket-Upgrade). **Ein Durable Object pro Raum** hält den Zustand des Raums, die Verbindungen und die verbindliche Simulation. Beides läuft auch ohne Cloudflare in einem Docker-Container (2.4).
 
 ### 2.3 Warum Cloudflare Workers mit Durable Objects
 
@@ -73,6 +73,18 @@ nightlane/
 - Ein Durable Object ist genau „ein Raum“: ein Ort, an dem alle WebSockets eines Spiels zusammenlaufen.
 - Derselbe TypeScript-Code (packages/shared) läuft auf Server und Client.
 - WebSocket Hibernation spart Kosten, wenn ein Raum in der Lobby wartet.
+
+### 2.4 Betrieb auf einem eigenen Server mit Docker
+
+NightLane soll auf einem eigenen Server laufen, nicht bei Cloudflare (Entscheidung vom Dezember 2026). Der Code des Servers bleibt dafür gleich: `workerd`, die offene Laufzeit von Cloudflare Workers, führt Worker und Durable Objects auch außerhalb von Cloudflare aus.
+
+- **Ein Container** enthält das ganze Spiel. nginx liefert den Client aus und leitet `/api` mit den WebSockets an den Worker weiter.
+- **Image:** Jeder Merge auf `main` baut das Image und legt es auf ghcr.io ab. Der Build führt Typecheck und Tests aus. Schlägt etwas fehl, gibt es kein neues Image.
+- **HTTPS** kommt nicht aus dem Container, sondern von einem Reverse Proxy davor. Ohne HTTPS gehen Wake Lock und Mikrofon nicht.
+- **Räume** liegen in einem Volume und überstehen einen Neustart. Ein laufendes Rennen liegt nur im Arbeitsspeicher und geht bei jeder neuen Version verloren (3.7).
+- Der Deploy zu Cloudflare bleibt möglich.
+
+Befehle stehen in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md#deploy).
 
 ---
 
@@ -998,7 +1010,7 @@ Die Werte in dB am Mikrofon sind eine erste Schätzung: Ein Handy-Mikrofon zeigt
 - Optional `?debug=6&lag=80`: künstliche Latenz und Jitter, um Rollback und Uhrenabgleich zu testen.
 - Overlay mit Uhren-Offset, Ping, Rollbacks pro Sekunde und Hash-Abweichungen.
 - **Tests:** Unit-Tests für Simulation und Streckengenerator in packages/shared (Vitest). Determinismus-Test: gleiche Eingaben auf Server und Client müssen exakt denselben Hash ergeben.
-- Lokal: `wrangler dev` für den Server, Vite-Devserver für den Client, Zugriff aus dem WLAN über HTTPS-Tunnel oder lokales Zertifikat (für Handytests).
+- Lokal: `wrangler dev` für den Server, Vite-Devserver für den Client, Zugriff aus dem WLAN über HTTPS-Tunnel oder lokales Zertifikat (für Handytests). Docker braucht es dafür nicht.
 
 ---
 
@@ -1011,7 +1023,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Bereich | Stand |
 |---|---|
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
-| Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
+| Netz | Cloudflare Worker mit Durable Object, Betrieb als Docker-Container auf einem eigenen Server (2.4), Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
 | Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
