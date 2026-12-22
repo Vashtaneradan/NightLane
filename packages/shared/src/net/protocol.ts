@@ -234,7 +234,8 @@ export type ServerMessage =
   | ({ t: 'input' } & InputChange)
   | { t: 'hash'; tick: number; hash: string }
   | { t: 'state'; state: WorldState; inputs: InputChange[] }
-  | { t: 'result'; raceId: number; rows: ResultRow[] }
+  /** The race is over. endedAt is the server time of its end, in ms, so all devices can start an effect together. */
+  | { t: 'result'; raceId: number; endedAt: number; rows: ResultRow[] }
   | { t: 'error'; message: string };
 
 export function encode(msg: ClientMessage | ServerMessage): string {
