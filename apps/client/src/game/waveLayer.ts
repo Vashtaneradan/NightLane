@@ -48,13 +48,17 @@ export class WaveLayer {
       return null;
     }
     const front = waveFront(this.plan, now);
-    this.ring.visible = front !== null;
+    // Before the start, the ring has no size. The GPU gets its shader then, so the first frame of the wave is not late.
+    this.ring.visible = front !== null || now < this.plan.startAt;
     if (front !== null) this.moveRing(this.ring, front);
     return front;
   }
 
-  destroy(): void {
-    this.view.destroy();
+  /**
+   * Remove the color gradient. Call this after the app is destroyed: the mesh
+   * shader of Pixi holds the last texture until then. The view goes with the app.
+   */
+  destroyTexture(): void {
     this.texture?.destroy(true);
   }
 

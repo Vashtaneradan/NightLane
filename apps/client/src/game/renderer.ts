@@ -312,9 +312,9 @@ export class Renderer {
   }
 
   destroy(): void {
-    this.wave?.layer.destroy();
-    this.wave = null;
     this.app.destroy(true, { children: true });
+    this.wave?.layer.destroyTexture();
+    this.wave = null;
   }
 
   /**
