@@ -61,7 +61,7 @@ Jeder Abflug kostet einen Punkt vom Schild. Ist er leer, macht der nächste Abfl
 
 ## Technik
 
-NightLane ist eine Web-App (PWA) in TypeScript: Vue 3 für die Lobby, PixiJS für das Rennen, ein Cloudflare Worker mit einem Durable Object pro Raum als Server. Alle Geräte rechnen dieselbe Simulation und gleichen sich über Uhrenabgleich und Rollback an. Alle Töne entstehen live im Browser, ohne Audiodateien.
+NightLane ist eine Web-App (PWA) in TypeScript: Vue 3 für die Lobby, PixiJS für das Rennen, ein Cloudflare Worker mit einem Durable Object pro Raum als Server. Für den Betrieb auf einem eigenen Server gibt es ein Docker-Image. Alle Geräte rechnen dieselbe Simulation und gleichen sich über Uhrenabgleich und Rollback an. Alle Töne entstehen live im Browser, ohne Audiodateien.
 
 - [KONZEPT.md](KONZEPT.md): Spielidee, Regeln, Netzwerk, Streckengenerator und offene Punkte
 - [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md): Stand im Detail, Tests mit mehreren Geräten, Debug-Modus, Sound, Deploy und Aufbau des Codes
@@ -84,3 +84,5 @@ pnpm dev
 Ohne Handys geht es auch: Jedes Browserfenster am Rechner zählt als ein Gerät, Gas gibt die Leertaste.
 
 Mit `pnpm dev:https` läuft alles über HTTPS. Dann bleibt das Display der Handys an, und das Angleichen der Lautstärke per Mikrofon funktioniert. Das Zertifikat ist selbst signiert, darum warnt der Browser einmal.
+
+Auf einem eigenen Server läuft NightLane mit Docker. Wie das geht, steht in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md#deploy). Zum Ausprobieren und Entwickeln am eigenen Rechner braucht es kein Docker.

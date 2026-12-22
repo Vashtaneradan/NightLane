@@ -32,7 +32,7 @@ pnpm typecheck
 pnpm build
 ```
 
-Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` startet den Client mit HTTPS (selbst signiertes Zertifikat, im Browser einmal bestätigen). Nur dann bleibt im WLAN-Test das Display an (Wake Lock). Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
+Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` startet den Client mit HTTPS (selbst signiertes Zertifikat, im Browser einmal bestätigen). Nur dann bleibt im WLAN-Test das Display an (Wake Lock), und nur dann geht das Mikrofon. Die Handys öffnen dann die `Network`-Adresse mit `https://`. Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
 
 ### Mehrspieler lokal testen
 
@@ -70,23 +70,32 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 ### Deploy
 
-`pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
+NightLane läuft als Docker-Container auf einem eigenen Server. Zum Entwickeln und Testen am eigenen Rechner braucht es kein Docker, dafür reicht `pnpm dev`.
 
-### Docker
+**Was ein Merge auf `main` auslöst:** GitHub baut das Image `ghcr.io/vashtaneradan/nightlane:latest` (`.github/workflows/docker.yml`). Der Build führt auch `pnpm typecheck` und `pnpm test` aus. Schlägt etwas fehl, erscheint kein neues Image.
 
-Ohne Cloudflare-Konto läuft NightLane auch auf einem eigenen Server. Jeder Push auf `main` baut das Image `ghcr.io/vashtaneradan/nightlane:latest` (`.github/workflows/docker.yml`):
+Unser Server wartet nicht auf dieses Image. Er holt sich jeden neuen Stand von `main` selbst, und wenig später ist er live. **Ein Merge auf `main` ist also ein Deploy**, und ein laufendes Rennen bricht dabei ab. Vor einem Spieleabend nichts mehr mergen.
+
+**Auf einem weiteren Server** startet man das Image von Hand (mit `docker-compose.yml` aus dem Repo):
+
+```sh
+docker compose pull && docker compose up -d    # neueste Version holen und starten
+```
+
+`PORT=9000` davor ändert den Port (Standard 8080). Ohne Compose geht es so:
 
 ```sh
 docker run -d -p 8080:8080 -v nightlane:/data ghcr.io/vashtaneradan/nightlane:latest
 ```
 
-Oder mit `docker-compose.yml`: `docker compose pull && docker compose up -d` holt die neueste Version, `docker compose up -d --build` baut sie aus dem Code. `PORT=9000` ändert den Port.
-
 - Im Container liefert nginx den Client aus und leitet `/api` an den Worker weiter. Der Worker läuft in `workerd` (über `wrangler dev`).
 - Die Räume liegen in `/data` und bleiben bei einem Neustart erhalten. Ein laufendes Rennen geht dabei verloren.
-- Der Build des Images führt auch `pnpm typecheck` und `pnpm test` aus. Schlägt etwas fehl, erscheint kein neues Image.
+- Für Handys braucht es davor einen Reverse Proxy mit HTTPS, der WebSockets weiterleitet. Ohne HTTPS bleibt das Display nicht an, und das Angleichen der Lautstärke geht nicht.
+- Eine ältere Version startet man mit dem Hash ihres Commits statt `latest`, z. B. `ghcr.io/vashtaneradan/nightlane:<commit>`.
 
-Für Handys braucht es davor einen Reverse Proxy mit HTTPS, der WebSockets weiterleitet. Ohne HTTPS bleibt das Display nicht an, und das Angleichen der Lautstärke geht nicht.
+**Das Image selbst bauen** (nur nötig, wenn man am Container etwas ändert, braucht Docker): `docker compose up -d --build` startet das Spiel aus dem eigenen Code auf `http://localhost:8080`.
+
+**Cloudflare** geht weiterhin: `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
 ## Debug-Modus (ein Gerät, ohne Server)
 
