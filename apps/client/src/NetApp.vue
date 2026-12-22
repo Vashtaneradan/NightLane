@@ -152,7 +152,7 @@ onBeforeUnmount(() => {
     <Transition :css="false" @enter="fadeIn" @leave="stayUnder">
       <div :key="screen" class="screen">
         <RaceView v-if="state.race && state.you" :session="session" :race="state.race" :you="state.you" :stats="stats" />
-        <ResultView v-else-if="state.result" :session="session" />
+        <ResultView v-else-if="state.result" :session="session" @leave="leave" />
         <LobbyView v-else :session="session" @leave="leave" />
       </div>
     </Transition>
