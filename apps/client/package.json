@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --host",
     "dev:https": "vite --host --mode https",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build && node scripts/link-preview.mjs dist/index.html",
     "preview": "vite preview --host",
     "typecheck": "vue-tsc --noEmit",
     "test": "vitest run",

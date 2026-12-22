@@ -72,6 +72,8 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
+**Link-Vorschau und `PUBLIC_URL`:** Wer einen Link zum Spiel teilt, sieht in WhatsApp, iMessage, Signal und Co. das Bild `apps/client/public/og-image.jpg` mit Titel und Text aus `apps/client/index.html` (KONZEPT.md 8.5). Die meisten Dienste laden das Bild nur über eine absolute Adresse. Deshalb braucht der Build die öffentliche Adresse des Spiels, zum Beispiel `PUBLIC_URL=https://nightlane.example pnpm --filter @nightlane/server deploy`. Das Skript `apps/client/scripts/link-preview.mjs` schreibt sie nach dem Build in `dist/index.html`. Es lässt sich auch später auf einem fertigen Build ausführen, etwa beim Start eines Containers: `PUBLIC_URL=… node apps/client/scripts/link-preview.mjs apps/client/dist/index.html`. Ohne `PUBLIC_URL` bleibt die Adresse relativ, und viele Dienste zeigen kein Bild. Messenger merken sich eine Vorschau eine Zeit lang, eine Änderung zeigt sich also nicht sofort. Das Bild ist aus dem Logo erzeugt. Wenn sich das Logo ändert, muss es neu erzeugt werden.
+
 ## Debug-Modus (ein Gerät, ohne Server)
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.

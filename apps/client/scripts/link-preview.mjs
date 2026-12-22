@@ -1,0 +1,44 @@
+// Link preview (KONZEPT.md, section 8.5): messengers and social networks show the
+// image of a shared link only with an absolute address. This sets the public
+// address of the game in the meta tags of index.html.
+//
+//   PUBLIC_URL=https://nightlane.example node scripts/link-preview.mjs dist/index.html
+//
+// "pnpm build" runs it, and the Docker container runs it at the start. Without
+// PUBLIC_URL the file does not change, and the image address stays relative.
+import { readFile, writeFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+
+/** Path of the preview image (apps/client/public). */
+export const PREVIEW_IMAGE = '/og-image.jpg';
+
+const TAGS = /(<meta\s+(?:property|name)="(?:og:image|twitter:image)"\s+content=")[^"]*(")/g;
+
+/** The address without a slash at the end and safe in an HTML attribute. Error if it is not http or https. */
+export function publicBase(url) {
+  const u = new URL(url.trim());
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') throw new Error(`PUBLIC_URL must start with https:// or http://, not "${url}".`);
+  return `${u.origin}${u.pathname}`.replace(/\/+$/, '').replaceAll('&', '&amp;');
+}
+
+/** index.html with the absolute address of the preview image. Can run again with an other address. */
+export function setPublicUrl(html, url) {
+  const base = publicBase(url);
+  return html.replace(TAGS, (_, start, end) => `${start}${base}${PREVIEW_IMAGE}${end}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const file = process.argv[2];
+  const url = process.env.PUBLIC_URL?.trim();
+  if (!file) {
+    console.error('Usage: PUBLIC_URL=https://… node scripts/link-preview.mjs <index.html>');
+    process.exit(2);
+  }
+  if (url) {
+    const html = await readFile(file, 'utf8');
+    await writeFile(file, setPublicUrl(html, url));
+    console.log(`Link preview: ${publicBase(url)}${PREVIEW_IMAGE}`);
+  } else {
+    console.log('Link preview: PUBLIC_URL is not set. The image address stays relative, so many messengers show no image.');
+  }
+}
