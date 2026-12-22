@@ -76,7 +76,7 @@ nightlane/
 
 ### 2.4 Betrieb auf einem eigenen Server mit Docker
 
-NightLane soll auf einem eigenen Server laufen, nicht bei Cloudflare (Entscheidung vom Dezember 2026). Der Code des Servers bleibt dafür gleich: `workerd`, die offene Laufzeit von Cloudflare Workers, führt Worker und Durable Objects auch außerhalb von Cloudflare aus.
+NightLane läuft auf einem eigenen Server, nicht bei Cloudflare (Entscheidung vom Dezember 2026). Er holt sich jeden neuen Stand von `main` selbst. Der Code des Servers bleibt dafür gleich: `workerd`, die offene Laufzeit von Cloudflare Workers, führt Worker und Durable Objects auch außerhalb von Cloudflare aus.
 
 - **Ein Container** enthält das ganze Spiel. nginx liefert den Client aus und leitet `/api` mit den WebSockets an den Worker weiter.
 - **Image:** Jeder Merge auf `main` baut das Image und legt es auf ghcr.io ab. Der Build führt Typecheck und Tests aus. Schlägt etwas fehl, gibt es kein neues Image.
