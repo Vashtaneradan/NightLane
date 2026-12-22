@@ -1,109 +1,86 @@
-# NightLane – race across screens
+<p align="center">
+  <img src="docs/images/logo.webp" width="100%" alt="NightLane – race across screens">
+</p>
 
-Ein Slotbahn-Rennspiel für 2 bis 6 Handys. Die Handys liegen nebeneinander, und die Strecke läuft über alle Bildschirme. Wer drückt, gibt Gas. Wer in der Kurve zu schnell ist, fliegt raus.
+**Legt eure Handys nebeneinander auf den Tisch, und die Rennstrecke läuft über alle Bildschirme.** NightLane ist eine Slotbahn für 2 bis 6 Leute, mitten in einer Miniaturstadt bei Nacht. Jedes Handy und jedes iPad ist ein Stück der Strecke und gleichzeitig euer Gaspedal.
 
-Web-App (PWA), keine Installation nötig. Details stehen in [KONZEPT.md](KONZEPT.md).
+<p align="center">
+  <img src="docs/images/rennen.webp" width="100%" alt="Vier Gleiter fahren ein Rennen über drei Handys und ein iPad. Der gelbe Gleiter führt, ist in einer Kurve zu schnell und fliegt raus.">
+</p>
 
-## Stand
+Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer vor der Kurve zu spät loslässt, fliegt raus, quer über die Dächer und die Handys der anderen.
 
-- **Server** (`apps/server`): Cloudflare Worker mit einem Durable Object pro Raum. Raumcode mit 4 Zeichen, Lobby, Host, Wiederverbinden über ein Token.
-- **Uhrenabgleich** per Ping wie bei NTP, nur die schnellsten Antworten zählen.
-- **Rollback** auf jedem Gerät: die eigene Eingabe wirkt sofort, späte fremde Eingaben rechnen die letzten Ticks neu.
-- **Server ist verbindlich:** er nimmt Eingaben bis 100 ms zu spät an, schickt regelmäßig einen Hash seines Zustands und bei einer Abweichung einen Snapshot. Die Physikwerte sind Teil des Hashs.
-- **Verbinden an der Kante:** Mit „Jetzt verbinden“ leuchten die Ränder. Zwei Finger tippen gleichzeitig auf die Ränder zweier Geräte, die aneinanderliegen. Daraus folgen Anordnung und Drehung, die Geräte können beliebig liegen. Die Strecke passt sich an. Ohne Verbinden liegen die Geräte in einer Linie. Zur Kontrolle zeigt jeder Rand Name und Farbe des Nachbarn, auch bei zwei Geräten an einer Kante.
-- **Strecke** als Runde über alle Geräte. Zwischen zwei Displays rechnet das Spiel mit dem Gehäuserand (Handy 2,5 mm, iPad 9,5 mm, `?bezel=` ändert den Wert). Jedes Gerät zeigt nur seinen Ausschnitt, in echten mm.
-- Beitreten per Raumcode, Link oder QR-Code in der Lobby.
-- **Streckenelemente** (der Host schaltet sie in der Lobby): Acht mit Kreuzung oder Brücke, Steilkurve.
-- **Elf Gleiter mit eigenen Eigenschaften** (Gewicht, Höchstgeschwindigkeit, Grip, Schild), bei der Wahl in der Lobby eine Kachel mit den Werten des gewählten Gleiters, alle Gleiter in Gruppen nach ihrer stärksten Eigenschaft. Wer mit leerem Schild abfliegt, fährt angeschlagen weiter, bis zwei saubere Runden ihn reparieren. Der Host kann die Eigenschaften ausschalten.
-- Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
-- Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. Beim ersten Rennen auf einem Gerät steht dabei, wie man fährt. 5 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen. Von dort startet der Host direkt die Revanche oder die nächste Strecke.
-- **Pause bei Verbindungsabbruch:** Fällt ein Gerät aus (kein Netz, andere App, gesperrt), hält das Rennen für alle an. Ist es wieder da, geht es nach einem kurzen Countdown an derselben Stelle weiter, spätestens nach 30 s ohne das Gerät.
-- **HUD mit Tacho:** Geschwindigkeit in km/h (Maßstab 1:450), Rutschanzeige und Schild im runden Tacho, daneben Platz, Runde und Rundenzeit. Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist.
+> **Noch in Entwicklung:** NightLane ist noch nicht fertig und läuft noch auf keinem öffentlichen Server. Wer jetzt schon fahren will, startet es auf dem eigenen Rechner. Wie das geht, steht [ganz unten](#lokal-ausprobieren).
 
-Offene Punkte stehen in [KONZEPT.md, Abschnitt 11](KONZEPT.md#11-stand-und-offene-punkte). Der Debug-Modus für ein einzelnes Gerät ist unter `?debug` erreichbar (siehe unten).
+## So läuft ein Rennen
 
-## Entwicklung
+<table>
+  <tr>
+    <td width="25%"><img src="docs/images/start.webp" alt="Startseite mit Logo, Namensfeld, Feld für den Raumcode und der Taste „Neuen Raum erstellen“"></td>
+    <td width="25%"><img src="docs/images/verbinden.webp" alt="Geräte verbinden: Die Ränder des Handys leuchten in den Farben der Nachbarn, in der Mitte liegt die Karte mit sechs Geräten"></td>
+    <td width="25%"><img src="docs/images/lobby.webp" alt="Lobby mit der Karte der Strecke über sechs Handys, dem eigenen Gleiter und der Taste „Rennen starten“"></td>
+    <td width="25%"><img src="docs/images/zieleinlauf.webp" alt="Zieleinlauf mit sechs Gleitern an der Ziellinie, der Letzte liegt 1,21 Sekunden hinter dem Ersten"></td>
+  </tr>
+  <tr>
+    <td valign="top"><b>1. Treffen</b><br>Eine Person macht einen Raum auf, alle anderen scannen den QR-Code. Es läuft im Browser, auf Android und iOS, ohne App Store.</td>
+    <td valign="top"><b>2. Verbinden</b><br>Geräte hinlegen, wie ihr wollt. Dann tippt ihr dort, wo sich zwei berühren, gleichzeitig auf beide Ränder.</td>
+    <td valign="top"><b>3. Strecke wählen</b><br>Das Spiel baut Strecken, die genau auf eure Anordnung passen, von Easy bis Hard. Ihr blättert durch und nehmt die schönste.</td>
+    <td valign="top"><b>4. Fahren</b><br>Fünf Runden, dann das Fotofinish. Und dann natürlich die Revanche.</td>
+  </tr>
+</table>
 
-Voraussetzungen: Node.js 22.12 oder neuer und pnpm 10 (`corepack enable`).
+## Sechs Handys, eine Strecke
+
+<p align="center">
+  <img src="docs/images/sechs-handys.webp" width="70%" alt="Rennen mit sechs Gleitern über sechs Handys in zwei Reihen. Jedes Handy zeigt seinen Teil der Strecke und den Tacho seines Gleiters.">
+</p>
+
+- **Nahtlos über die Kanten:** Das Spiel rechnet in echten Millimetern und kennt sogar den Gehäuserand zwischen zwei Displays. So passt die Strecke auch zusammen, wenn Handys und iPads gemischt liegen.
+- **Jeder hat seine Spur:** Gefährlich wird es dort, wo sich die Spuren kreuzen. Wer gleichzeitig mit jemand anderem in die Kreuzung fährt, reißt beide aus der Spur.
+- **Achten, Brücken, Steilkurven:** Je nach Strecke kommen sie dazu, oder der Host schaltet sie ab.
+- **Der Sound fährt mit:** Jeder Gleiter klingt aus dem Handy, auf dem er gerade unterwegs ist. Das Motorengeräusch wandert also über den Tisch.
+- **Alle sehen dasselbe:** Die eigene Eingabe wirkt sofort, und fällt ein Gerät kurz aus, wartet das Rennen auf es.
+
+## Elf Gleiter
+
+<img src="docs/images/gleiter.webp" align="right" width="30%" alt="Gleiter wählen: der Shuriken mit seinen Werten für Beschleunigung, Tempo, Grip und Schild, darunter alle elf Gleiter als Tasten">
+
+Statt Autos fahren flache Gleiter, die knapp über der Straße schweben. Jeder hat eine eigene Form, eigene Werte und einen eigenen Klang.
+
+| Stärke | Gleiter |
+|---|---|
+| **Beschleunigung** | Mosquito, Dragonfly, Shortcut |
+| **Tempo** | Stiletto, Hammerhead, Redeye |
+| **Grip** | Antares, Nightjar |
+| **Schild** | Neptune, Pollux |
+| **Ausgewogen** | Shuriken |
+
+Jeder Abflug kostet einen Punkt vom Schild. Ist er leer, macht der nächste Abflug den Gleiter langsamer, bis zwei saubere Runden ihn reparieren. Der kleine Mosquito zieht am schnellsten los, verzeiht aber fast nichts. Der schwere Neptune steckt am meisten weg.
+
+<br clear="right">
+
+## Technik
+
+NightLane ist eine Web-App (PWA) in TypeScript: Vue 3 für die Lobby, PixiJS für das Rennen, ein Cloudflare Worker mit einem Durable Object pro Raum als Server. Alle Geräte rechnen dieselbe Simulation und gleichen sich über Uhrenabgleich und Rollback an. Alle Töne entstehen live im Browser, ohne Audiodateien.
+
+- [KONZEPT.md](KONZEPT.md): Spielidee, Regeln, Netzwerk, Streckengenerator und offene Punkte
+- [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md): Stand im Detail, Tests mit mehreren Geräten, Debug-Modus, Sound, Deploy und Aufbau des Codes
+
+## Lokal ausprobieren
+
+Du brauchst [Node.js](https://nodejs.org) ab Version 22.12 und pnpm 10 (`corepack enable`).
 
 ```sh
+git clone https://github.com/Vashtaneradan/NightLane.git
+cd NightLane
 pnpm install
-pnpm dev        # Server (wrangler dev, Port 8787) und Client (Vite, Port 5173) zusammen
-pnpm test       # Vitest für packages/shared, apps/server und apps/client
-pnpm typecheck
-pnpm build
+pnpm dev
 ```
 
-Einzeln geht es mit `pnpm dev:server` und `pnpm dev:client`. `pnpm dev:https` startet den Client mit HTTPS (selbst signiertes Zertifikat, im Browser einmal bestätigen). Nur dann bleibt im WLAN-Test das Display an (Wake Lock). Vite leitet `/api` an den Server weiter, die Handys brauchen also nur die Vite-Adresse.
+1. Im Terminal steht eine `Network`-Adresse, zum Beispiel `http://192.168.x.y:5173/`. Öffne sie auf einem Handy im selben WLAN und tippe auf „Neuen Raum erstellen“.
+2. In der Lobby zeigt „Einladen“ den QR-Code für die anderen Geräte.
+3. Geräte aneinanderlegen, „Jetzt verbinden“, „Rennen starten“.
 
-### Mehrspieler lokal testen
+Ohne Handys geht es auch: Jedes Browserfenster am Rechner zählt als ein Gerät, Gas gibt die Leertaste.
 
-1. `pnpm dev` starten. Vite zeigt eine `Network`-Adresse an, z. B. `http://192.168.x.y:5173/`.
-2. Auf dem ersten Gerät die Adresse öffnen, Namen eingeben, „Neuen Raum erstellen“. Den Namen kann man auch später in der Lobby ändern (auf den Namen mit dem Stift tippen).
-3. Auf den anderen Geräten dieselbe Adresse öffnen und mit dem Raumcode beitreten, oder in der Lobby „Einladen“ antippen und den QR-Code scannen. Link und QR-Code führen direkt in die Lobby.
-4. Geräte bündig aneinanderlegen, in beliebiger Lage. „Jetzt verbinden“ tippen, dann an jeder Kante, an der zwei Geräte aneinanderliegen, mit je einem Finger gleichzeitig auf beide leuchtenden Ränder tippen. Treffen sich die Striche am Rand nicht über die Kante, auf einem Gerät mit „−“/„+“ die Größe angleichen. Sind alle verbunden: „Fertig“. Ohne Verbinden gilt eine Linie in der Reihenfolge des Beitritts (Handys hochkant). Jeder Rand zeigt den Nachbarn mit Name und Farbe.
-5. Der Host blättert mit den Pfeilen neben der Karte durch die Strecken, die passen, und startet das Rennen. Drücken heißt Gas, auch Leertaste am Rechner. Ein leuchtender Rahmen und ein Farbpunkt mit dem Namen zeigen die eigene Farbe, im Countdown steht „Du bist Blau“ o. ä.
-6. Wer 5 Runden fertig hat, hält direkt hinter der Ziellinie, mit Platz und Name auf der Spur. Oben links steht „Im Ziel“. Sind alle im Ziel, steht kurz „FINISH“ über der Strecke, dann kommt das Ergebnis.
-7. Im Ergebnis startet der Host mit „Revanche“ dasselbe Rennen noch einmal, mit „Nächste Strecke“ ein Rennen auf der nächsten Strecke, oder geht zurück in die Lobby.
-
-Ohne Handys geht es auch mit mehreren Browserfenstern am Rechner. Ein Fenster ist dann ein Gerät.
-
-| URL-Option | Wirkung |
-|---|---|
-| `?room=CODE` | direkt diesem Raum beitreten |
-| `?stats` | Anzeige mit FPS, Uhren-Offset, Ping, Rollbacks pro Sekunde, Hash-Prüfungen und Snapshots |
-| `?lag=80` | künstliche Latenz von 80 ms (Hin und Rück zusammen) mit Schwankung, um Rollback und Uhrenabgleich zu testen |
-| `?mmpx=0.15` | Größe eines CSS-Pixels in mm, wenn das Handy vom Standard 0,16 abweicht |
-| `?soundlab` | Klanglabor: alle Töne zum Durchhören und Abstimmen (siehe unten) |
-
-Strecke: Serpentinen mit 2, 4, 6 … Reihen, Umrisse der Anordnung und freie Kurse mit Dellen, Schikanen, Diagonalen und Achten (KONZEPT.md 7.7). Die Straße ist 20 mm (2 Spieler) bis 36 mm (6 Spieler) breit. Zwei Kreuzungen pro Runde machen alle Spuren gleich lang (KONZEPT.md 4.4), darum starten alle auf einer Linie. Wer genau gleichzeitig mit einem anderen Auto in einer Kreuzung ist, kracht mit ihm zusammen. Jedes Auto bleibt auf seiner Spur, die als Linie in seiner Farbe zu sehen ist. Start und Ziel liegen immer ganz auf einem Gerät.
-
-Bekannte Grenzen: Handys nur hochkant (siehe KONZEPT.md 6.2). Die Drehung des Browsers bei flach liegenden Handys wird ausgeglichen, ist aber noch nicht auf echten Geräten geprüft.
-
-### Sound
-
-Alle Töne entstehen live mit der Web Audio API, ohne Audiodateien (KONZEPT.md 8.6). Jeder Gleiter klingt auf dem Handy, auf dem er gerade fährt, und sein Ton wandert mit ihm zum nächsten Handy. Jeder Gleiter hat einen eigenen Antrieb (bei der Wahl in der Lobby kurz zum Anhören), dazu kommen Rutschen, Abflug, Zusammenstoß, Kreuzung, Startampel, Runde, Ziel und Klicks in den Menüs. Wer im Countdown Gas gibt, lässt seinen Gleiter an der Startampel aufheulen. Der Ton startet beim ersten Tippen. Das Lautsprecher-Symbol (Startseite und Ergebnis oben rechts, Lobby im Menü hinter den drei Punkten) schaltet ihn aus, im Debug-Panel gibt es dazu die Lautstärke.
-
-**Lautstärke angleichen** (Lobby, im Menü hinter den drei Punkten): Ein Gerät hält man etwa 40 cm über die Mitte und tippt auf „Messen“. Die anderen Geräte spielen nacheinander einen kurzen Testton, das Mikrofon misst sie, und jedes Gerät zeigt „lauter“, „leiser“ oder „passt“. Das messende Gerät selbst misst danach ein zweites Gerät mit „Mit diesem Gerät ergänzen“. Das Mikrofon braucht HTTPS (`pnpm dev:https`). Details in KONZEPT.md, Abschnitt 8.10.
-
-`?soundlab` öffnet das Klanglabor: ein kleines Rennen über drei virtuelle Handys (Bot oder selbst fahren), eine Taste für jeden Effekt, Regler für Lautstärke und für die Stimme der elf Gleiter. `pnpm --filter @nightlane/client soundlab` baut das Klanglabor als eine HTML-Datei ohne Spiel (`apps/client/dist-soundlab/index.html`).
-
-Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web Audio, wann was klingt, und hat Tests (`pnpm test`).
-
-### Deploy
-
-`pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
-
-## Debug-Modus (ein Gerät, ohne Server)
-
-`?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
-
-`?debug&devices=6` zeigt die Mehrspieler-Linie aus 6 virtuellen Handys in einem Fenster, mit der Strecke, die der Server dafür baut. Weitere Optionen: `&px=820x1180&mm=0.192` (andere Geräte, hier ein iPad), `&variant=2` oder Taste V (nächste Strecke), `&template=two` (zwei Linien, mit dem Generator für freie Anordnungen). Mit B fahren Bots.
-
-`?gleiter=7,8,9` gibt Auto 1, 2, 3 … andere Gleiter, mit ihrer Nummer aus dem Konzept (Abschnitt 8.8). Ohne die Option fährt jedes Auto den Gleiter mit seiner Farbnummer. Beispiel: `?debug=6&gleiter=7,8,9,10,11,1`. Im Debug-Panel lassen sich die Eigenschaften jedes Gleiters einstellen (KONZEPT.md 8.9), „Werte kopieren“ gibt sie mit den Physikwerten als JSON aus.
-
-`?scale=mm` zeigt die Strecke in echter Größe (0,16 mm pro CSS-Pixel, wie später im Spiel), und die Kamera folgt Auto 1. Das hilft beim Abstimmen auf dem Handy. Beide Optionen lassen sich verbinden: `?debug&scale=mm`.
-
-| Taste | Wirkung |
-|---|---|
-| 1–6 | Gas für Auto 1–6 |
-| B | Bots fahren alle Autos außer Auto 1 |
-| V | nächste Strecke (nur mit `devices`) |
-| P | Pause |
-| N | ein Tick weiter (in der Pause) |
-| Z | Zeitlupe (¼) |
-| R | Neustart |
-| H | Debug-Panel ein/aus |
-
-Im Debug-Panel lassen sich alle Werte der Physik mit Reglern ändern. Die Werte bleiben im Browser gespeichert. Mit „Werte kopieren“ kommen sie als JSON in die Zwischenablage. Gute Werte trägt man in `DEFAULT_PARAMS` in [`packages/shared/src/sim/params.ts`](packages/shared/src/sim/params.ts) ein.
-
-## Aufbau
-
-```
-packages/shared   Simulation (deterministisch, ohne Math.sin/cos), Strecke, Spuren,
-                  Geräteanordnung, Protokoll, Uhrenabgleich, Rollback, Server-Simulation
-apps/server       Cloudflare Worker + Durable Object pro Raum
-apps/client       Vite + Vue 3 (Start, Lobby, HUD, Debug-Panel) + PixiJS (Rennen)
-```
-
-Der ganze Code in `packages/shared/src` außer `track/geometry.ts` nutzt nur `+ - * /` und `Math.sqrt`, keine Uhr und keinen Zufall. Ein Test prüft das. `geometry.ts` berechnet Positionen für die Anzeige und darf Trigonometrie nutzen.
+Mit `pnpm dev:https` läuft alles über HTTPS. Dann bleibt das Display der Handys an, und das Angleichen der Lautstärke per Mikrofon funktioniert. Das Zertifikat ist selbst signiert, darum warnt der Browser einmal.
