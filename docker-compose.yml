@@ -1,0 +1,14 @@
+services:
+  nightlane:
+    image: ghcr.io/vashtaneradan/nightlane:latest
+    build: .
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:8080"
+    volumes:
+      - data:/data
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:
