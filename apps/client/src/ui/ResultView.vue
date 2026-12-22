@@ -14,6 +14,7 @@ import { trackShot } from './trackShot.ts';
  * all of it, the track of this device from the end of the race, very dim.
  */
 const props = defineProps<{ session: Session }>();
+const emit = defineEmits<{ leave: [] }>();
 const st = props.session.state;
 
 /** Background of the road. The lanes and the names use it too. */
@@ -21,6 +22,11 @@ const ROAD = '#0f1522';
 
 const board = computed(() => buildResult(st.result?.rows ?? [], st.you));
 const isHost = computed(() => st.lobby?.players.find((p) => p.id === st.you)?.host === true);
+
+/** A guest does not have to wait for the host: back to the start screen, like "Raum verlassen" in the lobby. */
+function leave(): void {
+  if (window.confirm('Raum verlassen?')) emit('leave');
+}
 /**
  * The next race starts right from here, when the devices that are connected now have a track.
  * Else, the lobby shows what is missing.
@@ -90,7 +96,13 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
     </dl>
 
     <div class="actions">
-      <p v-if="!isHost" class="wait">{{ plan?.ok ? 'Der Host startet das nächste Rennen.' : 'Der Host geht zurück zur Lobby.' }}</p>
+      <div v-if="!isHost" class="guest">
+        <p class="wait">{{ plan?.ok ? 'Der Host startet das nächste Rennen.' : 'Der Host geht zurück zur Lobby.' }}</p>
+        <button class="leave" @click="leave">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5M10 8l-4 4 4 4M6 12h10" /></svg>
+          Verlassen
+        </button>
+      </div>
       <div v-else-if="plan?.ok" class="buttons">
         <button class="primary" @click="again(false)">Revanche</button>
         <button v-if="plan.variants > 1" @click="again(true)">Nächste Strecke</button>
@@ -409,6 +421,37 @@ button.primary {
   white-space: normal;
 }
 
+/* Guests: the hint and a quiet way out of the room. */
+.guest {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.guest .wait {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  font-size: 14px;
+}
+
+.leave {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.leave svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 /* Very narrow phones (320 px): less space at the sides and for the names, more for the lanes. */
 @media (max-width: 359px) {
   .result {
@@ -511,6 +554,11 @@ button.primary {
     align-self: center;
     min-width: 220px;
     padding-top: 0;
+  }
+
+  /* Two short lines, so the awards keep their room. */
+  .guest .wait {
+    max-width: 11em;
   }
 }
 
