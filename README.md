@@ -20,13 +20,13 @@ Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer
   <tr>
     <td width="25%"><img src="docs/images/start.webp" alt="Startseite mit Logo, Namensfeld, Feld für den Raumcode und der Taste „Neuen Raum erstellen“"></td>
     <td width="25%"><img src="docs/images/verbinden.webp" alt="Geräte verbinden: Die Ränder des Handys leuchten in den Farben der Nachbarn, in der Mitte liegt die Karte mit sechs Geräten"></td>
-    <td width="25%"><img src="docs/images/lobby.webp" alt="Lobby mit der Karte der Strecke über sechs Handys, daneben 3, 5 oder 8 Runden zur Wahl, darunter der eigene Gleiter und die Taste „Rennen starten“"></td>
+    <td width="25%"><img src="docs/images/lobby.webp" alt="Lobby mit der Karte der Strecke über sechs Handys. Darüber stehen 3, 5 oder 8 Runden zur Wahl, darunter liegen weitere Strecken als kleine Bilder, dann kommen der eigene Gleiter und die Taste „Rennen starten“"></td>
     <td width="25%"><img src="docs/images/zieleinlauf.webp" alt="Zieleinlauf mit sechs Gleitern an der Ziellinie, die ersten drei liegen 0,23 Sekunden auseinander. Darunter stehen „Schnellste Runde“, „Nervöser Finger“ und „Crasher“"></td>
   </tr>
   <tr>
     <td valign="top"><b>1. Treffen</b><br>Eine Person macht einen Raum auf, alle anderen scannen den QR-Code. Es läuft im Browser, auf Android und iOS, ohne App Store.</td>
     <td valign="top"><b>2. Verbinden</b><br>Geräte hinlegen, wie ihr wollt. Dann tippt ihr dort, wo sich zwei berühren, gleichzeitig auf beide Ränder.</td>
-    <td valign="top"><b>3. Strecke wählen</b><br>Das Spiel baut Strecken, die genau auf eure Anordnung passen, von Easy bis Hard. Ihr wischt durch und nehmt die schönste.</td>
+    <td valign="top"><b>3. Strecke wählen</b><br>Das Spiel baut Strecken, die genau auf eure Anordnung passen, von Easy bis Hard. Wer den Raum aufgemacht hat, tippt unter der Karte auf die schönste.</td>
     <td valign="top"><b>4. Fahren</b><br>Drei, fünf oder acht Runden, dann das Fotofinish mit Titeln wie „Crasher“ und „Nervöser Finger“. Und dann natürlich die Revanche.</td>
   </tr>
 </table>
