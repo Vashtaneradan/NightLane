@@ -3,7 +3,9 @@ import {
   createContext,
   createWorld,
   DEFAULT_BEZEL_MM,
+  DEFAULT_LAPS,
   GLIDER_STATS,
+  LAP_CHOICES,
   LEVEL_LEAD_MS,
   LEVEL_RESULT_WAIT_MS,
   LEVEL_SLOT_MS,
@@ -224,6 +226,37 @@ describe('lobby', () => {
     expect(b.last('race')!.track.id).toBe(second.track!.id);
   });
 
+  it('lets the host choose a short, a medium or a long race', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    expect(a.last('lobby')!.laps).toBe(DEFAULT_LAPS);
+    room.message(b, { t: 'laps', laps: 8 });
+    room.message(a, { t: 'laps', laps: 4 });
+    room.message(a, { t: 'laps', laps: '8' as unknown as number });
+    expect(b.last('lobby')!.laps).toBe(DEFAULT_LAPS);
+    for (const laps of LAP_CHOICES) {
+      room.message(a, { t: 'laps', laps });
+      expect(b.last('lobby')!.laps).toBe(laps);
+    }
+    room.message(a, { t: 'laps', laps: 3 });
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.laps).toBe(3);
+    // Not during a race, and not while the result shows the laps of the last race.
+    room.message(a, { t: 'laps', laps: 8 });
+    for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+      advance(50);
+      for (const c of [a, b]) room.message(c, { t: 'input', seq: ms, tick: Number.NaN, gas: ms % 600 < 350 });
+      room.update();
+    }
+    expect(a.last('lobby')!.phase).toBe('result');
+    room.message(a, { t: 'laps', laps: 8 });
+    expect(b.last('lobby')!.laps).toBe(3);
+    // The next race has the same laps until the host changes them in the lobby.
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.laps).toBe(3);
+  });
+
   it('uses the frame of each device between the screens', () => {
     const { room, join, phone } = setup();
     const a = join('A');
@@ -354,6 +387,10 @@ describe('race', () => {
     // Two cars on a small loop finish 5 laps in 40 s.
     const result = a.last('result')!;
     expect(result.rows.map((r) => r.place).sort()).toEqual([1, 2]);
+    // The light wave of the winner starts from this time on all devices.
+    expect(result.endedAt).toBeGreaterThan(race.startAt + (Math.max(...result.rows.map((r) => r.totalTicks)) * 1000) / TICK_RATE);
+    expect(result.endedAt).toBeLessThanOrEqual(now());
+    expect(b.last('result')).toEqual(result);
     // The late inputs of B were moved to the earliest open tick.
     const lateB = b.all('input').filter((m) => m.car === 1);
     expect(lateB.every((m) => m.tick >= 0)).toBe(true);
@@ -375,6 +412,27 @@ describe('race', () => {
     expect(a.last('result')!.rows.map((r) => r.place)).toEqual([1, 2]);
     room.message(a, { t: 'start' });
     expect(a.last('race')!.startAt - now()).toBe(3000);
+  });
+
+  it('counts the presses of the gas for the result', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'start' });
+    let seq = 0;
+    room.message(b, { t: 'input', seq: ++seq, tick: Number.NaN, gas: true });
+    for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+      advance(50);
+      // A sends each state many times. Only a change from release to press counts.
+      room.message(a, { t: 'input', seq: ++seq, tick: Number.NaN, gas: ms % 600 < 350 });
+      if (ms % 1000 === 0) room.message(b, { t: 'input', seq: ++seq, tick: Number.NaN, gas: true });
+      room.update();
+    }
+    const rows = a.last('result')!.rows;
+    const presses = (id: string) => rows.find((r) => r.name === id)!.presses;
+    expect(presses('B')).toBe(1);
+    expect(presses('A')).toBeGreaterThan(10);
+    expect(presses('A')).toBeLessThan(200000 / 600);
   });
 
   it('starts the next race right from the result, on the same or on the next track', () => {

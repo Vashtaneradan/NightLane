@@ -19,12 +19,17 @@ export const MAX_FUTURE_TICKS = 60;
 export const COUNTDOWN_MS = 3000;
 /** The same with a player who drives for the first time. This player reads how to drive in the countdown. */
 export const FIRST_COUNTDOWN_MS = 5000;
-/** Laps of one race. */
-export const RACE_LAPS = 5;
+/** Numbers of laps that the host can choose from: a short, a medium and a long race (KONZEPT.md, section 8.5). */
+export const LAP_CHOICES = [3, 5, 8] as const;
+export type LapChoice = (typeof LAP_CHOICES)[number];
+/** Laps of a race in a new room. */
+export const DEFAULT_LAPS: LapChoice = 5;
 /** The server sends the hash of its state every this many ticks. */
 export const HASH_INTERVAL_TICKS = 30;
-/** After the first car finishes, the others have this much time, in ms. */
+/** After the first car finishes, the others have at least this much time, in ms. */
 export const FINISH_GRACE_MS = 20000;
+/** In a long race the cars are farther apart. So the others have this much time for each lap, in ms. */
+export const FINISH_GRACE_LAP_MS = 4000;
 /**
  * A pause stops the race this many ticks (300 ms) after the server started it.
  * So the message is on all devices before that tick, and no glider jumps back.
@@ -42,6 +47,16 @@ export const VEHICLE_COUNT = 11;
 /** True for a valid glider number, 0 to VEHICLE_COUNT - 1. */
 export function isVehicle(n: unknown): n is number {
   return typeof n === 'number' && Number.isInteger(n) && n >= 0 && n < VEHICLE_COUNT;
+}
+
+/** True for a number of laps that the host can choose. */
+export function isLapChoice(n: unknown): n is LapChoice {
+  return LAP_CHOICES.some((laps) => laps === n);
+}
+
+/** Time for the others after the first car finishes a race with this many laps, in ms. */
+export function finishGraceMs(laps: number): number {
+  return Math.max(FINISH_GRACE_MS, laps * FINISH_GRACE_LAP_MS);
 }
 
 export type Phase = 'lobby' | 'race' | 'result';
@@ -145,6 +160,8 @@ export interface ResultRow {
   totalTicks: number;
   bestLapTicks: number;
   crashes: number;
+  /** Presses of the gas before the finish, from the countdown on. */
+  presses: number;
 }
 
 export type ClientMessage =
@@ -181,6 +198,8 @@ export type ClientMessage =
   | { t: 'track'; back?: boolean | undefined }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
   | { t: 'elements'; elements: Partial<TrackElements> }
+  /** Host: number of laps of the next races, one of LAP_CHOICES. */
+  | { t: 'laps'; laps: number }
   /** New name of this player, in the lobby. */
   | { t: 'name'; name: string }
   /** New glider of this player, in the lobby. */
@@ -220,6 +239,8 @@ export type ServerMessage =
       links?: LobbyLink[] | undefined;
       /** Track elements that the host switched on. */
       elements: TrackElements;
+      /** Number of laps that the host chose. After a race, the laps of this race. */
+      laps: number;
       players: PlayerInfo[];
       /** Can the host start, and if not, why. With the track for the preview. */
       plan: LobbyPlan;
@@ -234,7 +255,8 @@ export type ServerMessage =
   | ({ t: 'input' } & InputChange)
   | { t: 'hash'; tick: number; hash: string }
   | { t: 'state'; state: WorldState; inputs: InputChange[] }
-  | { t: 'result'; raceId: number; rows: ResultRow[] }
+  /** The race is over. endedAt is the server time of its end, in ms, so all devices can start an effect together. */
+  | { t: 'result'; raceId: number; endedAt: number; rows: ResultRow[] }
   | { t: 'error'; message: string };
 
 export function encode(msg: ClientMessage | ServerMessage): string {

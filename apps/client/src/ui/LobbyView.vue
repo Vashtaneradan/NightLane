@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { DEFAULT_ELEMENTS, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
+import { DEFAULT_ELEMENTS, DEFAULT_LAPS, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
 import { playerColor, playerColorAlpha } from '../game/colors.ts';
 import { EDGES, edgeSpans } from '../game/lobbyMap.ts';
 import { deviceMmPerPx } from '../net/deviceScale.ts';
-import type { Session } from '../net/session.ts';
+import { knowsSwipe, rememberSwipe, type Session } from '../net/session.ts';
 import CloseButton from './CloseButton.vue';
 import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
 import GuideView from './GuideView.vue';
+import LapPicker from './LapPicker.vue';
 import LevelView from './LevelView.vue';
 import LobbyMap from './LobbyMap.vue';
 import LobbyMenu from './LobbyMenu.vue';
@@ -76,6 +77,11 @@ const edgeSides = computed(() => new Set(neighbors.value.map((n) => n.edge)));
 const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEFAULT_ELEMENTS });
 function toggleElement(key: keyof TrackElements): void {
   props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
+}
+// Number of laps, next to the map.
+const laps = computed(() => lobby.value?.laps ?? DEFAULT_LAPS);
+function chooseLaps(n: number): void {
+  props.session.send({ t: 'laps', laps: n });
 }
 
 // Connect mode (KONZEPT.md, section 6.5): two fingers, one on the edge of each device, at the same time.
@@ -258,16 +264,34 @@ function leave(): void {
 }
 const localOnly = computed(() => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname));
 
-// The host goes through the tracks that fit, next to the map. Without links, "Jetzt verbinden" has this place.
+// The host swipes through the tracks that fit. Without links, "Jetzt verbinden" comes first.
 const plan = computed(() => lobby.value?.plan ?? null);
 const canStep = computed(() => isHost.value && plan.value !== null && plan.value.ok && plan.value.variants > 1);
-const showSteps = computed(() => canStep.value && !needsLinks.value && !connecting.value);
+const canSwipe = computed(() => canStep.value && !needsLinks.value && !connecting.value);
 function stepTrack(back: boolean): void {
   props.session.send({ t: 'track', back });
 }
-// A swipe over the map does the same as the arrows.
-const swipe = useSwipe(() => showSteps.value, stepTrack);
+const swipe = useSwipe(
+  () => canSwipe.value,
+  (back) => {
+    swipeHint.value = false;
+    rememberSwipe();
+    stepTrack(back);
+  },
+);
 const { style: swipeStyle, animated } = swipe;
+// Until the first swipe on this device, the map moves a little to the side, and a line of text tells what to do.
+const swipeHint = ref(!knowsSwipe());
+const withMouse = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+// On a computer, the arrow keys do the same as a swipe. An open menu has the keys for itself.
+function onKey(ev: KeyboardEvent): void {
+  if ((ev.key !== 'ArrowLeft' && ev.key !== 'ArrowRight') || ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+  if (!canSwipe.value || showMenu.value || showSettings.value || pickGlider.value || editing.value || showGuide.value || showLevel.value || showQr.value) return;
+  ev.preventDefault();
+  swipe.go(ev.key === 'ArrowLeft');
+}
+onMounted(() => window.addEventListener('keydown', onKey));
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey));
 watch(() => plan.value?.variant, swipe.arrived);
 </script>
 
@@ -346,11 +370,8 @@ watch(() => plan.value?.variant, swipe.arrived);
         </div>
       </header>
 
-      <section class="stage" :class="{ swipes: showSteps }" v-on="swipe.on" @click.capture="swipe.click">
+      <section class="stage" :class="{ swipes: canSwipe, hinted: canSwipe && swipeHint }" v-on="swipe.on" @click.capture="swipe.click">
         <div class="table">
-          <button v-if="showSteps" class="step" aria-label="Vorherige Strecke" title="Vorherige Strecke" @click="stepTrack(true)">
-            <svg class="icon" viewBox="0 0 14 34" aria-hidden="true"><path d="M12 3L2 17l10 14" /></svg>
-          </button>
           <LobbyMap
             v-if="lobby"
             class="grow"
@@ -364,13 +385,15 @@ watch(() => plan.value?.variant, swipe.arrived);
             @choose="choose"
             @edit="showSettings = true"
           />
-          <button v-if="showSteps" class="step" aria-label="Nächste Strecke" title="Nächste Strecke" @click="stepTrack(false)">
-            <svg class="icon" viewBox="0 0 14 34" aria-hidden="true"><path d="M2 3l10 14L2 31" /></svg>
-          </button>
+          <LapPicker :laps="laps" :editable="isHost" @choose="chooseLaps" />
         </div>
-        <div v-if="showSteps && plan" class="dots" role="img" :aria-label="`Strecke ${plan.variant + 1} von ${plan.variants}`">
+        <div v-if="canSwipe && plan" class="dots" role="img" :aria-label="`Strecke ${plan.variant + 1} von ${plan.variants}`">
           <i v-for="k in plan.variants" :key="k" :class="{ on: k === plan.variant + 1 }" />
         </div>
+        <p v-if="canSwipe && swipeHint" class="swipe-hint">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14.5V4.6a1.6 1.6 0 0 1 3.2 0V11l5.2 1.1a2 2 0 0 1 1.6 2.3L18 21h-7.5l-4.9-6a1.5 1.5 0 0 1 2.3-1.9z" /></svg>
+          {{ withMouse ? 'Karte ziehen oder ← → für andere Strecken' : 'Wischen für andere Strecken' }}
+        </p>
         <p v-if="plan && !plan.ok" class="warn">{{ plan.reason }}</p>
         <p v-else-if="needsLinks" class="hint">Handys aneinanderlegen, dann verbinden.</p>
       </section>
@@ -405,8 +428,8 @@ watch(() => plan.value?.variant, swipe.arrived);
     <div v-if="settingsOpen" class="sheet-back side" @click.self="showSettings = false">
       <div class="sheet">
         <TrackSettings :elements="elements" @toggle="toggleElement" @close="showSettings = false" />
-        <!-- Without links there are no arrows next to the map. -->
-        <div v-if="canStep && !showSteps && plan" class="other">
+        <!-- Without links, a swipe over the map does nothing. -->
+        <div v-if="canStep && !canSwipe && plan" class="other">
           <span class="muted">Strecke {{ plan.variant + 1 }} von {{ plan.variants }}</span>
           <button class="small" @click="stepTrack(false)">Andere Strecke</button>
         </div>
@@ -434,7 +457,7 @@ watch(() => plan.value?.variant, swipe.arrived);
       </form>
     </div>
 
-    <GuideView v-if="showGuide && me" :vehicle="me.vehicle" :color="playerColor(me.color)" @close="showGuide = false" />
+    <GuideView v-if="showGuide && me" :laps="laps" :vehicle="me.vehicle" :color="playerColor(me.color)" @close="showGuide = false" />
     <LevelView v-model:open="showLevel" :session="session" />
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
       <div class="qr-box"><QrCode :text="link" /></div>
@@ -590,7 +613,7 @@ header {
   }
 }
 
-/* Map with the arrows for the tracks. */
+/* Map with the number of laps. */
 .stage {
   flex: 1;
   min-height: 0;
@@ -603,6 +626,34 @@ header {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  cursor: grab;
+}
+.stage.swipes:active {
+  cursor: grabbing;
+}
+/* The map moves a little to the side and back: there is more to see. The finger below it moves too. */
+.hinted .grow,
+.swipe-hint .icon {
+  --out: -22px;
+  --over: 9px;
+  animation: nudge 4.5s ease-in-out 1s infinite;
+}
+.swipe-hint .icon {
+  --out: -12px;
+  --over: 3px;
+}
+@keyframes nudge {
+  0%,
+  26%,
+  100% {
+    translate: 0;
+  }
+  8% {
+    translate: var(--out);
+  }
+  17% {
+    translate: var(--over);
+  }
 }
 .animated {
   transition:
@@ -613,6 +664,10 @@ header {
   .animated {
     transition: none;
   }
+  .hinted .grow,
+  .swipe-hint .icon {
+    animation: none;
+  }
 }
 .table {
   flex: 1;
@@ -620,37 +675,6 @@ header {
   display: flex;
   align-items: stretch;
   gap: 8px;
-}
-/* Only a slim arrow, no box. */
-.step {
-  /* Above the map, also while a swipe moves it. */
-  position: relative;
-  z-index: 1;
-  align-self: center;
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: 72px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: #a9b7d3;
-}
-/* The area for the finger is larger than the arrow. */
-.step::before {
-  content: '';
-  position: absolute;
-  inset: 0 -9px;
-}
-.step:active {
-  color: var(--accent);
-}
-.step .icon {
-  width: 14px;
-  height: 34px;
-  stroke-width: 2;
 }
 .dots {
   display: flex;
@@ -669,6 +693,15 @@ header {
   width: 9px;
   height: 9px;
   background: var(--accent);
+}
+.swipe-hint {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 14px;
+  color: #c3cde3;
 }
 .hint,
 .warn {

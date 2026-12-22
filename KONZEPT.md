@@ -137,20 +137,20 @@ nightlane/
 | C → S | `name` | neuer Name in der Lobby |
 | C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
 | C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
-| C → S | `track` / `elements` | Host wählt die nächste oder die vorige Strecke und die Streckenelemente |
+| C → S | `track` / `elements` / `laps` | Host wählt die nächste oder die vorige Strecke, die Streckenelemente und die Zahl der Runden |
 | C → S | `start` / `lobby` | Host startet das Rennen (auch direkt aus dem Ergebnis) bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `away` | Handy zeigt eine andere App oder ist gesperrt, bzw. ist wieder da (3.7) |
 | C → S | `goOn` | Host beendet die Pause ohne die fehlenden Geräte (3.7) |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Kachelbelegung, Host, ob die Strecke passt |
+| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Zahl der Runden, Kachelbelegung, Host, ob die Strecke passt |
 | S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
 | S → C | `state` | Snapshot und offene Eingaben |
 | S → C | `pause` / `resume` | bei Verbindungsabbruch (3.7): Tick, an dem das Rennen hält, fehlende Spieler und Ende der Wartezeit bzw. die neue Startzeit |
-| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge |
+| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge, Ende des Rennens in Server-Zeit (für die Lichtwelle, 8.3) |
 
 ### 3.7 Pause bei Verbindungsabbruch
 
@@ -159,7 +159,7 @@ Jeder Bildschirm zeigt einen Teil der Strecke. Fehlt ein Gerät, fahren auch die
 - **Wann ein Gerät fehlt:** Die Verbindung ist zu, das Handy zeigt eine andere App oder ist gesperrt (`away`), oder der Server hört 3,5 s nichts von ihm. Ein Handy ohne Netz merkt das oft lange nicht, darum zählt auch die Stille. Jedes Gerät meldet sich jede Sekunde. Ein verdeckter Tab am Rechner zählt nicht als fehlend, damit man mit mehreren Tabs testen kann.
 - **Anhalten:** Der Server legt den Tick fest, an dem das Rennen hält: 300 ms nach dem Moment, in dem er die Lücke bemerkt. So ist die Nachricht vorher auf allen Geräten, und alle halten auf demselben Tick. Kommt sie doch später an, geht das Gerät auf diesen Tick zurück. Im Countdown steht das Rennen schon, er läuft nach der Pause neu.
 - **Eingaben in der Pause** zählen wie im Countdown: alle auf dem Tick, an dem das Rennen steht. Wer beim Weiterfahren drückt, hat Gas.
-- **Weiter:** Sind alle wieder da, kommt derselbe Countdown wie am Start (3, 2, 1), dann läuft das Rennen ab genau diesem Tick weiter. Dafür verschiebt der Server die Startzeit. Rundenzeiten und die 20 s nach dem ersten Zieleinlauf zählen die Pause nicht mit.
+- **Weiter:** Sind alle wieder da, kommt derselbe Countdown wie am Start (3, 2, 1), dann läuft das Rennen ab genau diesem Tick weiter. Dafür verschiebt der Server die Startzeit. Rundenzeiten und die Zeit nach dem ersten Zieleinlauf (20 s, bei 8 Runden 32 s) zählen die Pause nicht mit.
 - **Grenze:** Nach 30 s geht es ohne das fehlende Gerät weiter, sein Gleiter rollt aus. Der Host kann das nach 3 s auch selbst auslösen („Ohne Bea weiter“). Fehlt der Host, kann es jeder. Kommt das Gerät später zurück, ist es wieder dabei. Fehlen nach 30 s alle, endet das Rennen.
 - **Der Host bleibt Host**, wenn er in der Pause zurückkommt.
 - **Anzeige:** „Pause“ groß in der Mitte, darunter „Warte auf Bea · 24 s“. Das HUD ist so lange weg, die Gleiter sind still. Auf dem Gerät ohne Verbindung steht das Rennen auch, unten steht „Verbindung weg, versuche es wieder …“.
@@ -261,7 +261,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
                                               Kante antippen
                                                            |
                                                            v
- [Ergebnis] <- [5 Runden] <- [Startampel] <- [Strecke erzeugen / neu würfeln]
+ [Ergebnis] <- [Rennen] <- [Startampel] <- [Strecke erzeugen / neu würfeln]
 ```
 
 1. **Raum erstellen:** Der Host erstellt einen Raum und bekommt einen kurzen **Raumcode** und einen **QR-Code**.
@@ -269,8 +269,8 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 3. **Handys auflegen und verbinden:** Die Geräte liegen beliebig auf dem Tisch. Im Verbinden-Modus tippt man an jeder Kante, an der zwei Geräte aneinanderliegen, gleichzeitig auf beide Ränder (Abschnitt 6.5). Ohne Verbinden liegen die Geräte in einer Linie, in der Reihenfolge des Beitritts.
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.) Wer auf seinem Gerät noch kein Rennen zu Ende gefahren ist, sieht unter der Zahl eine **Kurzanleitung**: „Drücken = Gas, vor der Kurve loslassen“. Damit Zeit zum Lesen bleibt, dauert der Countdown dann für alle 5 s statt 3 s. Nach dem ersten Zieleinlauf ist die Anleitung weg.
-6. **Rennen über 5 Runden.**
-7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen **schnellste Runde** und **meiste Abflüge** mit Namen. Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, schnellste Runde, Abflüge und Knöpfe darunter.
+6. **Rennen über 3, 5 oder 8 Runden.** Der Host wählt die Zahl in der Lobby (8.5). Ist das Rennen für alle vorbei, steht 4 s lang „FINISH“ und der Name des Siegers auf allen Geräten, und eine Lichtwelle in der Farbe des Siegers läuft über den Tisch (8.3).
+7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen höchstens drei **Auszeichnungen** mit Namen und Wert: **Schnellste Runde** (grün), **Nervöser Finger** (die meisten Druckpunkte auf das Gas vor dem eigenen Ziel, ab der Startampel, „95× Gas“) und **Crasher** (die meisten Abflüge). Bei Gleichstand stehen alle Namen da, eine Auszeichnung ohne Wert über 0 fehlt. Die Druckpunkte zählt der Server (nur ein neuer Druck zählt, `presses` in der Ergebniszeile). Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, Auszeichnungen und Knöpfe darunter.
 8. **Weiter:** Der Host hat unter dem Ergebnis drei Knöpfe in einer Zeile: **Revanche** startet sofort dasselbe Rennen noch einmal, **Nächste Strecke** startet auf der nächsten passenden Strecke, **Lobby** geht zurück. Die anderen sehen „Der Host startet das nächste Rennen.“ Passt mit den Geräten, die noch da sind, keine Strecke, gibt es nur „Zurück zur Lobby“. Dort steht, was fehlt.
 
 **Bedienung im Rennen:**
@@ -724,7 +724,13 @@ Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht 
 - **Abflug:** Das Auto dreht sich beim Herausfliegen, die Lichtspur zeichnet die Flugbahn über Dächer und andere Displays. Beim Aufprall ein paar Funken. Danach blinkt das Auto an der Abflugstelle wieder ein.
 - **Zusammenstoß an der Kreuzung:** Beide Autos fliegen auseinander, kurzer heller Lichtblitz.
 - **Startampel:** Über alle Geräte verteilt. Jedes Handy zeigt am oberen Rand eine Lampe, sie gehen nacheinander von links nach rechts an. Beim Start gehen in der ganzen Stadt die Straßenlaternen an.
-- **Ziel:** Ein kurzer Lichtimpuls in der Farbe des Siegers, der über alle Displays läuft.
+- **Sieg (Lichtwelle):** Ein Ring aus Licht in der Farbe des Siegers startet dort, wo der Sieger über die Ziellinie gefahren ist, und läuft einmal über den ganzen Tisch.
+  - **Zeitpunkt:** erst wenn das Rennen für alle vorbei ist (alle im Ziel oder die 20 s nach dem ersten Zieleinlauf sind um), 0,6 s nachdem „FINISH“ erscheint. Vorher fahren andere noch, und Licht über der Strecke würde sie stören. Die Welle ist fertig, bevor die Gleiter zum Ergebnis überblenden (8.5).
+  - **Eine Welle, nicht sechs:** Der Server schickt mit dem Ergebnis das Ende des Rennens in Server-Zeit (`endedAt`). Jedes Gerät rechnet daraus in jedem Bild den Radius aus, in mm auf dem Tisch. Darum läuft der Ring ohne Sprung von Gerät zu Gerät und braucht auch für die Gehäuseränder seine Zeit (6.4). Kommt das Ergebnis auf einem Gerät später an, steigt es an der richtigen Stelle ein.
+  - **Tempo:** 170 mm/s, die ganze Welle dauert je nach Größe des Tisches 1,3 bis 2,6 s. Vorne eine helle Kante, dahinter ein 70 mm langer, weicher Schein. Die Punkte an den Kurven leuchten auf, wenn die Kante darüberläuft.
+  - **Text:** Unter „FINISH“ steht auf allen Geräten „Kim gewinnt“ in der Farbe des Siegers, dazu „Die Zeit ist um“, wenn nicht alle im Ziel sind. Ist niemand im Ziel, gibt es keine Welle.
+  - **„Weniger Bewegung“** (prefers-reduced-motion): Nichts läuft. Der ganze Bildschirm wird in derselben Zeit einmal sanft in der Farbe des Siegers heller und wieder dunkel.
+  - **Ältere Handys:** Der Ring ist ein einziges Netz mit einem Farbverlauf, die Grafikkarte zeichnet ihn in einem Aufruf. Code: `apps/client/src/game/winWave.ts` (Rechnung) und `waveLayer.ts` (Zeichnung).
 
 ### 8.4 Anzeigen (HUD)
 
@@ -760,12 +766,12 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 ```
   Raum 59NB  [Einladen] ...
   +-----------------------+
-  |      +----+----+      |
-  | [<]  |Kim |Mika| [>]  |  Karte, links und rechts
-  |      +----+----+      |  die Tasten für die Strecke
-  |      |Jo  |Rob.|      |  unten rechts am Rahmen
-  |      +-Easy(Stift)    |  Schwierigkeit und Stift
-  |       o * o o o       |
+  |   +----+----+  Runden |
+  |   |Kim |Mika|   (3)   |  Karte, rechts daneben
+  |   +----+----+   [5]   |  die Zahl der Runden
+  |   |Jo  |Rob.|   (8)   |  unten rechts am Rahmen
+  |   +-Easy(Stift)       |  Schwierigkeit und Stift
+  |       o * o o o       |  Punkte: wischen für andere Strecken
   +-----------------------+
   [ Gleiter  Kim (Stift)  ]  Karte mit dem eigenen Gleiter
   [    Rennen starten     ]
@@ -773,7 +779,8 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 
 - **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
 - **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Unten rechts auf dem Rahmen des untersten Geräts steht, wie schwer die Strecke ist: „Easy“ (grün), „Medium“ (gelb) oder „Hard“ (rot), siehe 7.8. Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
-- **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host durch die Strecken, die passen: mit den schmalen Pfeilen links und rechts der Karte oder mit einem Wisch über die Karte (nach links: nächste, nach rechts: vorherige, `swipe.ts`). Beim Wischen folgt die Karte dem Finger, die neue Strecke kommt von der anderen Seite herein. Zuerst kommen alle leichten Strecken, dann die mittleren, dann die schweren (7.8). Punkte darunter zeigen, die wievielte es ist. Passt nur eine Strecke, gibt es keine Pfeile und kein Wischen.
+- **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host mit einem Wisch über die Karte durch die Strecken, die passen (nach links: nächste, nach rechts: vorherige, `swipe.ts`). Pfeile neben der Karte gibt es seit Dezember 2026 nicht mehr. Beim Wischen folgt die Karte dem Finger, die neue Strecke kommt von der anderen Seite herein. Zuerst kommen alle leichten Strecken, dann die mittleren, dann die schweren (7.8). Punkte darunter zeigen, die wievielte es ist. Bis zum ersten Wisch auf einem Gerät ruckt die Karte alle paar Sekunden kurz zur Seite, und darunter steht „Wischen für andere Strecken“. Am Rechner geht es auch mit gezogener Maus, mit den Pfeiltasten und mit zwei Fingern auf dem Trackpad, der Hinweis nennt dort Maus und Pfeiltasten. Passt nur eine Strecke, gibt es keine Punkte und kein Wischen.
+- **Zahl der Runden** (`LapPicker.vue`): Rechts neben der Karte wählt der Host mit drei runden Tasten ein kurzes, mittleres oder langes Rennen: 3, 5 oder 8 Runden (`LAP_CHOICES`), am Anfang 5. Die anderen sehen dort nur die gewählte Zahl. Sie gilt auch für Revanche und nächste Strecke. In der Simulation dauert eine Runde je nach Strecke 2 bis 14 s, im Mittel gut 6 s. Ein Rennen ohne Abflug dauert damit im Mittel etwa 20 s, 30 s oder 50 s, auf den größten Anordnungen (6 iPads) bis etwa 40 s, 70 s oder 110 s. Im langen Rennen liegen die Autos weiter auseinander, darum haben die anderen nach dem ersten Zieleinlauf 4 s pro Runde, mindestens 20 s (`finishGraceMs`).
 - **Strecke einstellen** (`TrackSettings.vue`): Direkt neben „Easy“, „Medium“ oder „Hard“ sitzt ein runder Knopf mit einem Stift, in derselben Farbe. Es gibt ihn nur einmal, auch bei sechs Geräten: am untersten Gerät, wie das Label. Nur der Host sieht ihn. Die anderen sehen jede Änderung sofort auf ihrer Karte. Das Menü legt sich von unten über die Lobby (Handy quer: von rechts), die Karte dahinter behält ihre Größe. Es geht mit dem X oder einem Tipp daneben zu. Jedes Element hat eine Kachel mit Name, kurzem Text und einem bewegten Bild (`ElementPicture.vue`) im Aussehen des Rennens: In der Steilkurve liegt die Fahrbahn schräg (Blick leicht von der Seite), auf der Kreuzung stoßen zwei Gleiter zusammen, auf der Brücke fährt einer über den anderen. Ein Tipp auf die Kachel schaltet das Element an oder aus. Aus heißt: grau und ohne Bewegung. Mit „weniger Bewegung“ stehen alle Bilder still. Sind die Geräte noch nicht verbunden, gibt es im Menü auch „Andere Strecke“.
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
@@ -1006,7 +1013,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 

@@ -9,14 +9,16 @@ import {
   COUNTDOWN_MS,
   createContext,
   createWorld,
+  DEFAULT_LAPS,
   DEFAULT_MM_PER_PX,
   MAX_BEZEL_MM,
   MAX_CHROME_MM,
   DEFAULT_PARAMS,
-  FINISH_GRACE_MS,
+  finishGraceMs,
   FIRST_COUNTDOWN_MS,
   gliderStats,
   HASH_INTERVAL_TICKS,
+  isLapChoice,
   isLevelDb,
   isVehicle,
   freeLayout,
@@ -35,7 +37,6 @@ import {
   PAUSE_LEAD_TICKS,
   PAUSE_LIMIT_MS,
   pauseTiming,
-  RACE_LAPS,
   raceStands,
   raceTick,
   resumeTiming,
@@ -101,6 +102,8 @@ export interface RoomData {
   trackVariant?: number;
   /** Track elements that the host switched on. Default: all. */
   elements?: TrackElements;
+  /** Number of laps that the host chose. Default: DEFAULT_LAPS. */
+  laps?: number;
   /** True while the players connect their devices (KONZEPT.md, section 6.5). */
   connecting?: boolean;
   /** Edge links between the devices, by player id, the oldest first. */
@@ -155,12 +158,14 @@ interface Race {
   pause: { missing: string[]; until: number } | null;
   /** Players that are gone, and the race goes on without them. */
   without: Set<string>;
+  /** Presses of the gas of each car before its finish. */
+  presses: number[];
+  /** Last gas input of each car, so that only a new press counts. */
+  gas: boolean[];
 }
 
 /** Time that the server waits for late inputs, in ms. */
 const TOLERANCE_MS = (TOLERANCE_TICKS * 1000) / TICK_RATE;
-/** FINISH_GRACE_MS in ticks, so a pause does not use up this time. */
-const FINISH_GRACE_TICKS = (FINISH_GRACE_MS * TICK_RATE) / 1000;
 
 export class RoomCore {
   private data: RoomData;
@@ -279,6 +284,13 @@ export class RoomCore {
           this.switchElements(next);
         }
         this.changed();
+        break;
+      case 'laps':
+        // Not while the result shows: it names the laps of the last race.
+        if (p.host && this.phase === 'lobby' && isLapChoice(msg.laps) && msg.laps !== this.laps()) {
+          this.data.laps = msg.laps;
+          this.changed();
+        }
         break;
       case 'track':
         if (p.host && !this.race) {
@@ -521,6 +533,11 @@ export class RoomCore {
     return out;
   }
 
+  private laps(): number {
+    // Rooms saved earlier have no number of laps, or one that is no longer a choice.
+    return isLapChoice(this.data.laps) ? this.data.laps : DEFAULT_LAPS;
+  }
+
   /**
    * Switch the track elements. They change the list of tracks and its order
    * (KONZEPT.md, section 7.8), but the lobby still shows the same track. When
@@ -696,11 +713,11 @@ export class RoomCore {
       startAt: this.env.now() + (lineup.some((p) => this.firstRace.has(p.id)) ? FIRST_COUNTDOWN_MS : COUNTDOWN_MS),
       from: 0,
       stopAt: null,
-      laps: RACE_LAPS,
+      laps: this.laps(),
       // Each car gets the properties of its glider (KONZEPT.md, section 8.9).
       gliders: gliderStats(lineup.map((p) => p.vehicle ?? p.color)),
     };
-    const ctx = createContext(plan.track, lineup.length, params, RACE_LAPS, setup.gliders);
+    const ctx = createContext(plan.track, lineup.length, params, setup.laps, setup.gliders);
     this.race = {
       setup,
       sim: new AuthoritySim(ctx, createWorld(ctx)),
@@ -709,6 +726,8 @@ export class RoomCore {
       firstFinishTick: 0,
       pause: null,
       without: new Set(),
+      presses: lineup.map(() => 0),
+      gas: lineup.map(() => false),
     };
     for (const id of setup.cars) if (!this.heardAt.has(id)) this.heardAt.set(id, this.env.now());
     this.phase = 'race';
@@ -721,6 +740,9 @@ export class RoomCore {
   private input(car: number, tick: number, gas: boolean, seq: number): void {
     const race = this.race;
     if (!race) return;
+    // For the result: only a new press before the finish counts.
+    if (gas && !race.gas[car] && race.finishTicks[car] === 0) race.presses[car] = (race.presses[car] ?? 0) + 1;
+    race.gas[car] = gas;
     // Make the state final up to the tolerance first, so a late input moves to the earliest open tick.
     race.sim.advanceTo(this.finalTick(race));
     const now = Math.floor(raceTick(race.setup, this.env.now()));
@@ -749,7 +771,9 @@ export class RoomCore {
       this.broadcast({ t: 'hash', tick: state.tick, hash: race.sim.hash() });
     }
     const allDone = race.finishTicks.every((t, i) => t > 0 || race.without.has(race.setup.cars[i] ?? ''));
-    if (allDone || (race.firstFinishTick > 0 && state.tick - race.firstFinishTick > FINISH_GRACE_TICKS)) this.finishRace();
+    // In ticks, so a pause does not use up this time.
+    const grace = (finishGraceMs(laps) * TICK_RATE) / 1000;
+    if (allDone || (race.firstFinishTick > 0 && state.tick - race.firstFinishTick > grace)) this.finishRace();
   }
 
   // ------------------------------------------------------------------ pause
@@ -845,6 +869,7 @@ export class RoomCore {
         totalTicks: race.finishTicks[i] ?? 0,
         bestLapTicks: car?.bestLapTicks ?? 0,
         crashes: car?.crashes ?? 0,
+        presses: race.presses[i] ?? 0,
       };
     });
     // Finished cars by time, then the others by distance.
@@ -862,7 +887,7 @@ export class RoomCore {
         this.firstRace.delete(o.r.player);
       }
     });
-    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, rows: order.map((o) => o.r) };
+    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, endedAt: this.env.now(), rows: order.map((o) => o.r) };
     this.race = null;
     this.phase = 'result';
     this.lastResult = msg;
@@ -888,6 +913,7 @@ export class RoomCore {
       connecting: this.data.connecting === true,
       links,
       elements: this.elements(),
+      laps: this.laps(),
       players: this.data.players.map((p) => ({
         id: p.id,
         name: p.name,
