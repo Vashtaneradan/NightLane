@@ -387,6 +387,10 @@ describe('race', () => {
     // Two cars on a small loop finish 5 laps in 40 s.
     const result = a.last('result')!;
     expect(result.rows.map((r) => r.place).sort()).toEqual([1, 2]);
+    // The light wave of the winner starts from this time on all devices.
+    expect(result.endedAt).toBeGreaterThan(race.startAt + (Math.max(...result.rows.map((r) => r.totalTicks)) * 1000) / TICK_RATE);
+    expect(result.endedAt).toBeLessThanOrEqual(now());
+    expect(b.last('result')).toEqual(result);
     // The late inputs of B were moved to the earliest open tick.
     const lateB = b.all('input').filter((m) => m.car === 1);
     expect(lateB.every((m) => m.tick >= 0)).toBe(true);

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { RaceSetup } from '@nightlane/shared';
+import { playerColor } from '../game/colors.ts';
 import { NetGame, type NetHudState } from '../game/netGame.ts';
 import { isFirstRace, type Session } from '../net/session.ts';
 import NetHud from './NetHud.vue';
@@ -32,9 +33,11 @@ const finishing = computed(() => props.session.state.finishing);
 const paused = computed(() => !finishing.value && (props.session.state.pause !== null || props.session.state.status !== 'open'));
 /** All cars in the finish, or the time after the first finish ran out. */
 const allIn = computed(() => props.session.state.result?.rows.every((r) => r.place > 0) ?? true);
+/** The winner, on all devices while the light wave goes over the table. */
+const winner = computed(() => props.session.state.result?.rows.find((r) => r.place === 1) ?? null);
 
 watch(finishing, (on) => {
-  if (on) game?.end();
+  if (on) game?.end(props.session.state.result);
 });
 
 onBeforeUnmount(() => {
@@ -59,7 +62,8 @@ onBeforeUnmount(() => {
   <PauseView v-if="paused" :session="session" />
   <div v-if="finishing" class="finish">
     <div class="big">FINISH</div>
-    <div class="small">{{ allIn ? 'Alle sind im Ziel' : 'Die Zeit ist um' }}</div>
+    <div v-if="winner" class="winner" :style="{ color: playerColor(winner.color) }"><span class="name">{{ winner.name }}</span> gewinnt</div>
+    <div v-if="!allIn" class="small">Die Zeit ist um</div>
   </div>
 </template>
 
@@ -89,6 +93,22 @@ onBeforeUnmount(() => {
   text-shadow:
     0 0 18px rgba(255, 255, 255, 0.6),
     0 0 42px rgba(120, 180, 255, 0.5);
+}
+
+.finish .winner {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 8px;
+  padding: 0 20px;
+  font: 800 24px/1.2 system-ui, sans-serif;
+  white-space: pre;
+}
+
+.finish .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .finish .small {
