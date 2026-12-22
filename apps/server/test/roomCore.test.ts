@@ -381,6 +381,27 @@ describe('race', () => {
     expect(a.last('race')!.startAt - now()).toBe(3000);
   });
 
+  it('counts the presses of the gas for the result', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    room.message(a, { t: 'start' });
+    let seq = 0;
+    room.message(b, { t: 'input', seq: ++seq, tick: Number.NaN, gas: true });
+    for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+      advance(50);
+      // A sends each state many times. Only a change from release to press counts.
+      room.message(a, { t: 'input', seq: ++seq, tick: Number.NaN, gas: ms % 600 < 350 });
+      if (ms % 1000 === 0) room.message(b, { t: 'input', seq: ++seq, tick: Number.NaN, gas: true });
+      room.update();
+    }
+    const rows = a.last('result')!.rows;
+    const presses = (id: string) => rows.find((r) => r.name === id)!.presses;
+    expect(presses('B')).toBe(1);
+    expect(presses('A')).toBeGreaterThan(10);
+    expect(presses('A')).toBeLessThan(200000 / 600);
+  });
+
   it('starts the next race right from the result, on the same or on the next track', () => {
     const { room, join, advance } = setup();
     const a = join('A');
