@@ -102,7 +102,6 @@ async function join(): Promise<void> {
     <button class="primary" :disabled="busy" @click="create">Neuen Raum erstellen</button>
 
     <p v-if="error" class="err">{{ error }}</p>
-    <p class="hint">Alle Handys öffnen dieselbe Seite und treten mit dem Raumcode bei.</p>
   </main>
 </template>
 
@@ -173,11 +172,6 @@ button:disabled {
 }
 .err {
   color: #ff6b3d;
-  margin: 0;
-}
-.hint {
-  color: var(--muted);
-  font-size: 13px;
   margin: 0;
 }
 </style>
