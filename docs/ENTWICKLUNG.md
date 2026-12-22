@@ -74,16 +74,17 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 ### Docker
 
-Ohne Cloudflare-Konto läuft NightLane auch auf einem eigenen Server:
+Ohne Cloudflare-Konto läuft NightLane auch auf einem eigenen Server. Jeder Push auf `main` baut das Image `ghcr.io/vashtaneradan/nightlane:latest` (`.github/workflows/docker.yml`):
 
 ```sh
-docker compose up -d --build --wait    # http://localhost:8080, anderer Port mit PORT=9000
+docker run -d -p 8080:8080 -v nightlane:/data ghcr.io/vashtaneradan/nightlane:latest
 ```
 
-- `web`: nginx liefert den Client aus und leitet `/api` an den Server weiter.
-- `server`: der Worker in `workerd` (über `wrangler dev`). Er ist nur über `web` erreichbar und hat keinen Zugang zum Internet. Beim Start warnt er darum, dass er `Request.cf` nicht laden kann. Das stört nicht.
-- Die Räume liegen im Volume `data` und bleiben bei einem Neustart erhalten. Ein laufendes Rennen geht dabei verloren.
-- Der Build des Images führt auch `pnpm typecheck` und `pnpm test` aus.
+Oder mit `docker-compose.yml`: `docker compose pull && docker compose up -d` holt die neueste Version, `docker compose up -d --build` baut sie aus dem Code. `PORT=9000` ändert den Port.
+
+- Im Container liefert nginx den Client aus und leitet `/api` an den Worker weiter. Der Worker läuft in `workerd` (über `wrangler dev`).
+- Die Räume liegen in `/data` und bleiben bei einem Neustart erhalten. Ein laufendes Rennen geht dabei verloren.
+- Der Build des Images führt auch `pnpm typecheck` und `pnpm test` aus. Schlägt etwas fehl, erscheint kein neues Image.
 
 Für Handys braucht es davor einen Reverse Proxy mit HTTPS, der WebSockets weiterleitet. Ohne HTTPS bleibt das Display nicht an, und das Angleichen der Lautstärke geht nicht.
 
