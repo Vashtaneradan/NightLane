@@ -17,6 +17,7 @@ import {
   SILENCE_MS,
   TICK_RATE,
   trackDifficulty,
+  trackPicture,
   type RaceTiming,
   type ServerMessage,
 } from '@nightlane/shared';
@@ -224,6 +225,34 @@ describe('lobby', () => {
     room.message(a, { t: 'track' });
     room.message(a, { t: 'start' });
     expect(b.last('race')!.track.id).toBe(second.track!.id);
+  });
+
+  it('sends a small picture of each track that fits, and lets the host go directly to one', () => {
+    const { room, join } = setup();
+    const a = join('A');
+    const b = join('B');
+    const plan = () => a.last('lobby')!.plan;
+    expect(plan().ok).toBe(true);
+    expect(plan().choices).toHaveLength(plan().variants);
+    // The chosen track has its own picture and difficulty in the list.
+    const last = plan().variants - 1;
+    expect(last).toBeGreaterThan(1);
+    room.message(a, { t: 'track', to: last });
+    expect(plan().variant).toBe(last);
+    expect(plan().choices[last]).toEqual({ picture: trackPicture(plan().track!), difficulty: trackDifficulty(plan().track!) });
+    // Only the host can choose, and only with a number.
+    room.message(b, { t: 'track', to: 0 });
+    room.message(a, { t: 'track', to: '0' } as never);
+    room.message(a, { t: 'track', to: 0.5 });
+    expect(plan().variant).toBe(last);
+    // A step goes on from the chosen track.
+    room.message(a, { t: 'track', to: 1 });
+    room.message(a, { t: 'track', back: true });
+    expect(plan().variant).toBe(0);
+    // Not in the race.
+    room.message(a, { t: 'start' });
+    room.message(a, { t: 'track', to: last });
+    expect(plan().variant).toBe(0);
   });
 
   it('lets the host choose a short, a medium or a long race', () => {

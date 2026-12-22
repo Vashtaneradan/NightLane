@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arc, difficultyScore, lobbyTracks, planTrack, straight, trackChoices, trackDifficulty, withElements, type Segment, type TileRect, type TrackDef } from '../src/index.ts';
+import { arc, difficultyScore, lobbyTracks, PICTURE_SIZE, planTrack, straight, trackChoices, trackDifficulty, trackPicture, withElements, type Segment, type TileRect, type TrackDef } from '../src/index.ts';
 import { at, caseH, caseW, PHONE } from './trackRules.ts';
 
 const track = (segments: readonly Segment[], more: Partial<TrackDef> = {}): TrackDef => ({ id: 'x', name: 'x', width: 20, segments, ...more });
@@ -59,5 +59,35 @@ describe('difficulty of a track (KONZEPT.md, section 7.8)', () => {
     tracks.forEach((track, v) => {
       expect(planTrack('free', tiles, 4, v)).toEqual({ ok: true, track, variant: v, variants: tracks.length });
     });
+  });
+});
+
+describe('small picture of a track (KONZEPT.md, section 8.5)', () => {
+  const xs = (picture: readonly number[]): number[] => picture.filter((_, i) => i % 2 === 0);
+  const ys = (picture: readonly number[]): number[] => picture.filter((_, i) => i % 2 === 1);
+
+  it('fills the square on its longer side and is in the middle', () => {
+    // 150 mm straights and curves of 60 mm: 270 mm by 120 mm.
+    const picture = trackPicture(oval(60));
+    expect([Math.min(...xs(picture)), Math.max(...xs(picture))]).toEqual([0, PICTURE_SIZE]);
+    expect(Math.min(...ys(picture)) + Math.max(...ys(picture))).toBeCloseTo(PICTURE_SIZE, -1);
+    expect(Math.max(...ys(picture)) - Math.min(...ys(picture))).toBeCloseTo((PICTURE_SIZE * 120) / 270, -1);
+  });
+
+  it('has north at the top, as on the map', () => {
+    // From the start to the east, then to the left: the way back is north of the start.
+    const picture = trackPicture(oval(60));
+    expect(ys(picture)[0]).toBe(Math.max(...ys(picture)));
+  });
+
+  it('is small: the pictures of all tracks go with each lobby message', () => {
+    const tiles: TileRect[] = [0, 1, 2, 3, 4, 5].map((i) => at(i, PHONE, (i % 3) * caseW(PHONE), Math.floor(i / 3) * caseH(PHONE)));
+    const pictures = lobbyTracks('free', tiles, 6).map(trackPicture);
+    expect(pictures.length).toBeGreaterThan(5);
+    for (const picture of pictures) {
+      expect(picture.every(Number.isInteger)).toBe(true);
+      expect(picture.length % 2).toBe(0);
+    }
+    expect(JSON.stringify(pictures).length).toBeLessThan(10_000);
   });
 });

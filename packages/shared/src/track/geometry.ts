@@ -8,7 +8,7 @@
  */
 import type { Lane } from './lane.ts';
 import { segmentIndexAt, swapCurve, swapZones, type SwapZone } from './lane.ts';
-import type { TrackDef } from './track.ts';
+import { centerlineLength, type TrackDef } from './track.ts';
 
 export interface Pose {
   x: number;
@@ -140,6 +140,31 @@ export class TrackGeometry {
     b.maxY += margin;
     return b;
   }
+}
+
+/** Side of the square that a track picture fills, in units of the picture. */
+export const PICTURE_SIZE = 200;
+/** About the number of points in a track picture. Short segments add some more. */
+const PICTURE_POINTS = 48;
+
+/**
+ * The shape of a track as a small picture, for the list of all tracks in the
+ * lobby (KONZEPT.md, section 8.5): the points of the center line as x, y, x, y
+ * and so on. The line is closed. y goes down, as on the screen. The track fills
+ * the square on its longer side and is in the middle of it. The numbers are
+ * integers, because each lobby message has the pictures of all tracks.
+ */
+export function trackPicture(track: TrackDef): number[] {
+  // The last point is the first one again.
+  const line = new TrackGeometry(track).sampleOffsetLine(0, centerlineLength(track) / PICTURE_POINTS).slice(0, -1);
+  const xs = line.map((p) => p.x);
+  const ys = line.map((p) => -p.y);
+  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const scale = PICTURE_SIZE / Math.max(maxX - minX, maxY - minY);
+  return line.flatMap((p) => [
+    Math.round((p.x - (minX + maxX) / 2) * scale + PICTURE_SIZE / 2),
+    Math.round((-p.y - (minY + maxY) / 2) * scale + PICTURE_SIZE / 2),
+  ]);
 }
 
 /** Move along a path with constant curvature. */

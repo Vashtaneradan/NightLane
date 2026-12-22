@@ -43,6 +43,8 @@ import {
   SILENCE_MS,
   TICK_RATE,
   TOLERANCE_TICKS,
+  trackDifficulty,
+  trackPicture,
   type ClientMessage,
   type DeviceSetup,
   type EdgeLink,
@@ -293,8 +295,8 @@ export class RoomCore {
         }
         break;
       case 'track':
-        if (p.host && !this.race) {
-          this.data.trackVariant = (this.data.trackVariant ?? 0) + (msg.back === true ? -1 : 1);
+        if (p.host && !this.race && (msg.to === undefined || Number.isSafeInteger(msg.to))) {
+          this.data.trackVariant = msg.to ?? (this.data.trackVariant ?? 0) + (msg.back === true ? -1 : 1);
           this.changed();
         }
         break;
@@ -938,6 +940,7 @@ export class RoomCore {
         loose: loose.map((p) => p.id),
         variant: plan.ok ? plan.variant : 0,
         variants: plan.ok ? plan.variants : 0,
+        choices: plan.ok ? lobbyTracks(free ? 'free' : 'line', tiles, lineup.length, this.elements()).map((t) => ({ picture: trackPicture(t), difficulty: trackDifficulty(t) })) : [],
       },
       level: this.lobbyLevel(lineup),
     });

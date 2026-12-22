@@ -3,6 +3,7 @@
  * All messages are JSON objects with a type field t.
  */
 import type { Rotation, Template, TileRect } from '../layout/layout.ts';
+import type { Difficulty } from '../track/difficulty.ts';
 import type { TrackElements } from '../track/elements.ts';
 import type { GliderStats } from '../sim/gliders.ts';
 import type { PhysicsParams } from '../sim/params.ts';
@@ -138,6 +139,15 @@ export interface LobbyPlan {
   /** Chosen track and number of tracks that fit. */
   variant: number;
   variants: number;
+  /** All tracks that fit, in the order of variant, for the track strip of the host. */
+  choices: TrackChoice[];
+}
+
+/** One of the tracks that fit, only with what the track strip shows. */
+export interface TrackChoice {
+  /** Points of the small picture (trackPicture). */
+  picture: number[];
+  difficulty: Difficulty;
 }
 
 /** An edge link between two devices: the two players and the edge of each screen. */
@@ -194,8 +204,8 @@ export type ClientMessage =
    * viewport when the device sent its size, at the server time at.
    */
   | { t: 'edgeTap'; edge: Rotation; x: number; y: number; at: number }
-  /** Host: show the next track that fits, or with back the track before. */
-  | { t: 'track'; back?: boolean | undefined }
+  /** Host: show the next track that fits, with back the track before, or with to this one of the choices. */
+  | { t: 'track'; back?: boolean | undefined; to?: number | undefined }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
   | { t: 'elements'; elements: Partial<TrackElements> }
   /** Host: number of laps of the next races, one of LAP_CHOICES. */

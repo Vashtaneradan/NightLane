@@ -41,9 +41,9 @@ export function swipeStep(dx: number, dy: number, ms: number): 'next' | 'back' |
  * a swipe it leaves to the side, step asks for the change, and the new content
  * comes from the other side when arrived is called. A computer without a touch
  * screen can drag with the mouse, swipe on the trackpad (wheel) or use its
- * arrow keys (go).
+ * arrow keys (go). go can also lead to any other content: step gets its number.
  */
-export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) {
+export function useSwipe(enabled: () => boolean, step: (back: boolean, to?: number) => void) {
   /** Place of the content, in px to the right. */
   const shift = ref(0);
   /** The content is out, at the left or right side. */
@@ -55,7 +55,7 @@ export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) 
   let dragged = false;
   let swipeEnd = -Infinity;
   /** Step that starts when the content is out. */
-  let pending: boolean | null = null;
+  let pending: { back: boolean; to: number | undefined } | null = null;
   /** Step that waits for the new content. */
   let waiting: boolean | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -63,11 +63,11 @@ export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) 
   function send(): void {
     if (pending === null) return;
     clearTimeout(timer);
-    const back = pending;
+    const { back, to } = pending;
     pending = null;
     waiting = back;
     timer = setTimeout(arrived, ANSWER_MS);
-    step(back);
+    step(back, to);
   }
 
   /** The new content is there. */
@@ -132,22 +132,22 @@ export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) 
   }
 
   /** The content leaves to the side, then step asks for the new content. */
-  function leave(back: boolean, from = 0): void {
-    pending = back;
+  function leave(back: boolean, from = 0, to?: number): void {
+    pending = { back, to };
     animated.value = true;
     out.value = true;
     shift.value = (back ? 1 : -1) * Math.max(OUT_PX, from);
     timer = setTimeout(send, OUT_MS);
   }
 
-  /** One step without a finger, for example with an arrow key. */
-  function go(back: boolean): void {
+  /** One step without a finger, for example with an arrow key, or a way to the content with the number to. */
+  function go(back: boolean, to?: number): void {
     if (!enabled() || start) return;
     // A new step does not wait for the end of the last one.
     send();
     clearTimeout(timer);
     waiting = null;
-    leave(back);
+    leave(back, 0, to);
   }
 
   /** Two fingers to the side on a trackpad: one step for one swipe, also when the wheel runs on after it. */
