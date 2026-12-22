@@ -407,7 +407,7 @@ Zwischen zwei Displays liegt immer der Rand beider Gehäuse. **Entscheidung nach
 2. An jeder Kante, an der zwei Geräte aneinanderliegen, tippen zwei Finger gleichzeitig auf beide Ränder. Das Gerät sendet die Kante (der nächste Rand), die Position in CSS-Pixeln und die Zeit des Tipps in Server-Zeit (Uhrenabgleich, 3.2).
 3. Der Server paart zwei Tipps von zwei Geräten, deren Zeiten höchstens 300 ms auseinanderliegen. Beide Geräte zeigen „Verbunden mit …“, die Kante leuchtet in der Farbe des Partners (nur der Teil, an dem er liegt, denn an einer Kante können zwei Geräte liegen), und die Vorschau zeigt sofort die neue Anordnung. Ein Tipp ohne Partner zeigt nach etwa einer Sekunde „Nicht erkannt“.
 4. Ein neuer Tipp an denselben zwei Geräten ersetzt die alte Verbindung. „Neu anfangen“ löscht alle Verbindungen.
-5. Sind alle Geräte verbunden, tippt jemand auf **„Fertig“**. Die Lobby ist wieder normal, die Strecke passt zur neuen Anordnung. Ein Gerät ohne Verbindung blockiert den Start, die Lobby nennt es.
+5. Sind alle Geräte verbunden, tippt jemand oben auf das **X**. Die Lobby ist wieder normal, die Strecke passt zur neuen Anordnung. Ein Gerät ohne Verbindung blockiert den Start, die Lobby nennt es.
 
 **Rechnung (`freeLayout`):** Das erste Gerät der größten verbundenen Gruppe liegt im Ursprung mit Drehung 0. Jede Verbindung legt das nächste Gerät an: Die Kante von B zeigt genau gegen die Kante von A, die Gehäuseränder beider Geräte liegen aneinander (6.4), und die beiden Tipps liegen nebeneinander. Entlang der Kante richtet sich das neue Gerät an den Kanten und Mitten der schon gelegten Geräte aus, wenn der Unterschied höchstens 12 mm ist (zwei Finger nebeneinander sind nicht genauer). So liegen bündig gelegte Geräte auch in der Rechnung bündig, und ein Quadrat aus vier Geräten schließt sich. Geräte ohne Verbindung liegen in der Vorschau rechts daneben.
 
@@ -524,7 +524,7 @@ Neben Geraden und Kurven kann die Strecke besondere Elemente enthalten. Jedes El
 
 Der Host kann in der Lobby einstellen, welche Elemente vorkommen dürfen (z. B. „klassisch“ nur Geraden und Kurven, „wild“ mit allen Elementen).
 
-**Stand:** Der Host findet unter „Strecke einstellen“ im Menü der Lobby (8.5) die Schalter für Steilkurve, Kreuzung und Brücke (alle sind am Anfang an). Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
+**Stand:** Der Host öffnet mit dem Stift an der Karte der Lobby „Strecke einstellen“ (8.5). Dort steht für Steilkurve, Kreuzung und Brücke je eine Kachel mit einem bewegten Bild (alle sind am Anfang an). Der Server legt die Elemente auf die gewählte Strecke (`withElements`), bei jeder Vorlage. Die Strecke speichert sie als `grip`: Segment und Art. Jede Spur hat daraus einen Haftfaktor pro Segment, die Simulation multipliziert die Haftgrenze damit.
 
 #### Kreuzung (Hauptelement)
 
@@ -753,7 +753,7 @@ Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten obe
 
 **Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
 
-In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stift tippen, schreiben, „Fertig“. Das ist wichtig, weil Link und QR-Code die Startseite überspringen. Das Feld öffnet sich oben am Bildschirm, damit die Tastatur es nicht verdeckt. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
+In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stift tippen, schreiben, mit dem X schließen (oder daneben tippen). Das ist wichtig, weil Link und QR-Code die Startseite überspringen. Das Feld öffnet sich oben am Bildschirm, damit die Tastatur es nicht verdeckt. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
 
 **Karten-Lobby (Dezember 2026, Entwurf A1 aus zwei Runden mit sieben Vorschlägen):** Die Karte ist das Wichtigste und bekommt den freien Platz. Alles, was man nicht vor jedem Rennen braucht, liegt hinter den drei Punkten.
 
@@ -763,8 +763,8 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
   |      +----+----+      |
   | [<]  |Kim |Mika| [>]  |  Karte, links und rechts
   |      +----+----+      |  die Tasten für die Strecke
-  |      |Jo  |Rob.|      |
-  |      +----+----+      |
+  |      |Jo  |Rob.|      |  unten rechts am Rahmen
+  |      +-Easy(Stift)    |  Schwierigkeit und Stift
   |       o * o o o       |
   +-----------------------+
   [ Gleiter  Kim (Stift)  ]  Karte mit dem eigenen Gleiter
@@ -774,11 +774,14 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 - **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
 - **Karte** (`LobbyMap.vue`): die Geräte, wie sie auf dem Tisch liegen, mit der Strecke. Gleiter und Name jeder Person stehen in ihrem Gerät neben der Fahrbahn (`labelSpot`). In einer Linie aus schmalen Geräten stehen sie darüber, bei sehr kleinen Geräten steht nur der Name. Ein Tipp auf ein Gerät wählt diese Kachel (6.2). Unten rechts auf dem Rahmen des untersten Geräts steht, wie schwer die Strecke ist: „Easy“ (grün), „Medium“ (gelb) oder „Hard“ (rot), siehe 7.8. Art der Strecke, Länge und Nummern der Geräte stehen nicht mehr da.
 - **Strecke wechseln:** Sind alle Geräte verbunden, blättert der Host durch die Strecken, die passen: mit den schmalen Pfeilen links und rechts der Karte oder mit einem Wisch über die Karte (nach links: nächste, nach rechts: vorherige, `swipe.ts`). Beim Wischen folgt die Karte dem Finger, die neue Strecke kommt von der anderen Seite herein. Zuerst kommen alle leichten Strecken, dann die mittleren, dann die schweren (7.8). Punkte darunter zeigen, die wievielte es ist. Passt nur eine Strecke, gibt es keine Pfeile und kein Wischen.
+- **Strecke einstellen** (`TrackSettings.vue`): Direkt neben „Easy“, „Medium“ oder „Hard“ sitzt ein runder Knopf mit einem Stift, in derselben Farbe. Es gibt ihn nur einmal, auch bei sechs Geräten: am untersten Gerät, wie das Label. Nur der Host sieht ihn. Die anderen sehen jede Änderung sofort auf ihrer Karte. Das Menü legt sich von unten über die Lobby (Handy quer: von rechts), die Karte dahinter behält ihre Größe. Es geht mit dem X oder einem Tipp daneben zu. Jedes Element hat eine Kachel mit Name, kurzem Text und einem bewegten Bild (`ElementPicture.vue`) im Aussehen des Rennens: In der Steilkurve liegt die Fahrbahn schräg (Blick leicht von der Seite), auf der Kreuzung stoßen zwei Gleiter zusammen, auf der Brücke fährt einer über den anderen. Ein Tipp auf die Kachel schaltet das Element an oder aus. Aus heißt: grau und ohne Bewegung. Mit „weniger Bewegung“ stehen alle Bilder still. Sind die Geräte noch nicht verbunden, gibt es im Menü auch „Andere Strecke“.
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
-- **Karte mit dem eigenen Gleiter:** Ein Tipp öffnet die Auswahl aller Gleiter (8.8), ein Tipp auf den Namen mit dem Stift ändert den Namen. Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit „Fertig“ oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
+- **Karte mit dem eigenen Gleiter:** Ein Tipp öffnet die Auswahl aller Gleiter (8.8), ein Tipp auf den Namen mit dem Stift ändert den Namen. Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit dem X oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
 - **Ganz unten** „Rennen starten“ (Host). Die anderen sehen, wer das Rennen startet.
-- **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Strecke einstellen“ (nur Host: Elemente und Eigenschaften der Gleiter, die Karte bleibt darüber sichtbar), Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
+- **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Anleitung“, Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
+- **Anleitung** (`GuideView.vue`): Vier kurze Schritte mit Bild erklären das Spiel: allein oder zusammen fahren, was ein Gleiter ist, Gas geben (drücken und loslassen, egal wo auf dem eigenen Gerät), Kurven und Ziel. Alle können sie öffnen, nicht nur der Host.
+- **Schließen:** Jedes Menü hat oben rechts denselben runden Knopf mit einem X (`CloseButton.vue`), auch „Geräte verbinden“, der Name, der QR-Code, „Lautstärke angleichen“ (während der Messung bricht das X sie ab), der Vollbild-Hinweis auf dem iPhone und das Debug-Panel. „Fertig“, „Speichern“ oder „Schließen“ gibt es nicht: Jede Änderung gilt sofort, der Name beim Schließen.
 - **Handy quer:** links die Karte, rechts alles andere.
 - **Startseite quer:** links das Logo, rechts die Eingabefelder. Hoch und quer passt alles ohne Scrollen auf den Bildschirm, auf niedrigen Bildschirmen ist das Logo kleiner (`StartScreen.vue`).
 
@@ -841,7 +844,7 @@ Statt eines einzigen Autos gibt es **elf verschiedene Fahrzeuge** zur Wahl, also
 
 **Gemeinsame Regeln:**
 
-- **Eigenschaften:** Jeder Gleiter hat eigene Werte für Gewicht, Höchstgeschwindigkeit, Grip und Schild (8.9). Der Host kann sie in der Lobby ausschalten, dann fahren alle gleich.
+- **Eigenschaften:** Jeder Gleiter hat eigene Werte für Gewicht, Höchstgeschwindigkeit, Grip und Schild (8.9).
 - **Gleiche Größe:** etwa 10 × 5 mm, damit die Spuren und die Kreuzungsflächen für alle gleich passen. Ein Test prüft, dass jede Form höchstens 11 × 5,4 mm groß ist.
 - **Klare Silhouetten statt Details:** Jede Form muss bei 10 mm Größe und in voller Fahrt sofort an ihrem Umriss erkennbar sein. Flache Formen, eine Hauptfarbe (Spielerfarbe), Flossen und Facetten in einem dunkleren Ton der Spielerfarbe, ein dunkles Cockpit, keine Texturen.
 - **Licht:** vorne der Scheinwerferkegel, hinten der Antrieb als heller Punkt oder Streifen. Beim Gasgeben leuchtet der Antrieb heller. Aus dem Antrieb kommt die Lichtspur. Ein weicher dunkler Schatten unter dem Fahrzeug zeigt, dass es schwebt.
@@ -889,7 +892,7 @@ Die Formen sind als Vektorpfade in [`apps/client/src/game/vehicles.ts`](apps/cli
 
 **Stand: erste Version, eingebaut (Dezember 2026).** Die Werte können sich nach Tests auf echten Geräten noch ändern. Im Debug-Panel (`?debug`) sind sie pro Gleiter einstellbar, dazu die Folgen von „angeschlagen“ (Tempo, Grip, Runden bis zur Reparatur). „Werte kopieren“ gibt alle Werte als JSON aus.
 
-**Im Code:** Die Tabelle ist `GLIDER_STATS` in [`packages/shared/src/sim/gliders.ts`](packages/shared/src/sim/gliders.ts), in der Reihenfolge der Formen. Die Werte gelten für die Standard-Physik (`DEFAULT_PARAMS`). Ändert man im Debug-Panel die allgemeinen Werte (zum Beispiel die Haftgrenze), ändern sich alle Gleiter um denselben Faktor. Der Server schickt mit dem Rennstart die Werte jedes Autos (`RaceSetup.gliders`, `null` wenn aus). Schild, „angeschlagen“ und die sauberen Runden sind Teil des Zustands und des Hashs, alle Geräte rechnen sie gleich.
+**Im Code:** Die Tabelle ist `GLIDER_STATS` in [`packages/shared/src/sim/gliders.ts`](packages/shared/src/sim/gliders.ts), in der Reihenfolge der Formen. Die Werte gelten für die Standard-Physik (`DEFAULT_PARAMS`). Ändert man im Debug-Panel die allgemeinen Werte (zum Beispiel die Haftgrenze), ändern sich alle Gleiter um denselben Faktor. Der Server schickt mit dem Rennstart die Werte jedes Autos (`RaceSetup.gliders`). Schild, „angeschlagen“ und die sauberen Runden sind Teil des Zustands und des Hashs, alle Geräte rechnen sie gleich.
 
 Jeder Gleiter hat vier Werte:
 
@@ -930,7 +933,7 @@ Der Shuriken fährt genau wie heute (`DEFAULT_PARAMS`).
 - **Fahrhilfe** (4.2) bleibt wie sie ist: +25 mm/s² pro Abflug, höchstens +100. Das sind bei allen Gleitern 7 bis 8 % mehr Grip. Auch ein angeschlagener Gleiter bekommt sie.
 - **Spurausgleich** (4.4) und **Steilkurve** (7.5) multiplizieren die Haftgrenze des Gleiters wie bisher. Innen und außen bleiben für alle Gleiter gleich fair.
 - **Zusammenstoß:** Beide fliegen raus, und beide verlieren einen Schildpunkt. Die Fahrhilfe wächst dabei weiter nicht. Idee für später: Der deutlich schwerere Gleiter bleibt auf der Spur.
-- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Ist der Schalter „Eigenschaften“ aus, zeigt die Kachel statt der Werte „Eigenschaften aus: Alle Gleiter fahren gleich.“, und Rolle und Gruppennamen fehlen. Im Menü des Hosts gibt es die Zeile „Gleiter“ mit dem Schalter „Eigenschaften“ (am Anfang an). Aus heißt: Alle fahren wie der Shuriken, ohne Schild.
+- **Lobby:** In der Kachel des gewählten Gleiters (8.8) stehen die Rolle und je fünf Segmente für Beschleunigung, Tempo (Höchstgeschwindigkeit) und Grip, in der Spielerfarbe. Ein Segment heißt kleinster Wert aller Gleiter, fünf Segmente heißt größter Wert. Darunter steht für jeden Schildpunkt ein kleines Schild-Symbol, ein fehlender Punkt ist nur ein Umriss. Die Eigenschaften gelten immer. Der frühere Schalter für den Host ist entfernt (Dezember 2026).
 - **Rennen:** Unten im Tacho (8.4) steht ein Schild-Symbol pro Schildpunkt, in der Spielerfarbe. Ein verlorener Punkt ist nur noch ein Umriss. Ein angeschlagener Gleiter zeigt die Umrisse in Bernstein, darunter „Angeschlagen · Reparatur 1/2“, und auf dem Tacho den Bereich der verlorenen Höchstgeschwindigkeit. Er raucht hinter dem Antrieb, und sein Antrieb flackert.
 - **Determinismus:** Die Werte stehen als Tabelle in `packages/shared`. Server und Geräte lesen dieselben Zahlen. Schild, Angeschlagen und die Zahl der sauberen Runden gehören zum Zustand und damit zum Hash. Die Simulation rechnet weiter nur mit + − × ÷.
 

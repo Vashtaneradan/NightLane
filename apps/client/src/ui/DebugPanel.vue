@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { DEFAULT_PARAMS, GLIDER_STATS, PARAM_INFO, STANDARD_WEIGHT, type PhysicsParams } from '@nightlane/shared';
 import type { HudState } from '../game/game.ts';
 import { VEHICLES } from '../game/vehicles.ts';
+import CloseButton from './CloseButton.vue';
 import { GLIDER_INFO, GLIDER_KEYS, type GliderTuning } from './params.ts';
 import SoundControls from './SoundControls.vue';
 
@@ -78,7 +79,7 @@ function changed(key: keyof PhysicsParams): boolean {
   <aside class="panel" @pointerdown.stop @pointerup="releaseFocus" @change="releaseFocus">
     <header>
       <strong>Debug</strong>
-      <button class="x" title="Schließen (H)" @click="emit('close')">✕</button>
+      <CloseButton label="Schließen (H)" @click="emit('close')" />
     </header>
 
     <dl class="stats">
@@ -192,13 +193,6 @@ header {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 6px;
-}
-.x {
-  background: none;
-  border: none;
-  color: var(--muted);
-  font-size: 14px;
-  cursor: pointer;
 }
 .stats {
   display: grid;
