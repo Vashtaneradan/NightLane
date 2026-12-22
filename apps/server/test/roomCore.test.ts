@@ -465,6 +465,39 @@ describe('race', () => {
     expect(a.last('race')!.track.id).not.toBe(first.track.id);
   });
 
+  it('starts the next race without a device that left the result, also when the host left', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    const c = join('C');
+    const drive = (conns: FakeConn[]) => {
+      for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+        advance(50);
+        for (const x of conns) room.message(x, { t: 'input', seq: ms, tick: Number.NaN, gas: ms % 600 < 350 });
+        room.update();
+      }
+    };
+    room.message(a, { t: 'start' });
+    drive([a, b, c]);
+    expect(a.last('lobby')!.phase).toBe('result');
+
+    // C leaves in the result (the start screen closes the connection).
+    room.close(c);
+    expect(a.last('lobby')!.plan.ok).toBe(true);
+    room.message(a, { t: 'start' });
+    const ids = [a, b].map((x) => x.playerId);
+    expect(a.last('race')!.cars).toEqual(ids);
+    drive([a, b]);
+    expect(a.all('pause')).toEqual([]);
+
+    // The host leaves in the result: B is the host and starts alone.
+    room.close(a);
+    const lobby = b.last('lobby')!;
+    expect(lobby.players.find((p) => p.host)?.id).toBe(b.playerId);
+    room.message(b, { t: 'start' });
+    expect(b.last('race')!.cars).toEqual([b.playerId]);
+  });
+
   it('gives a device that comes back during the race the race and a snapshot', () => {
     const { room, join, advance } = setup();
     const a = join('A');
