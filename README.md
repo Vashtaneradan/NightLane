@@ -2,6 +2,8 @@
   <img src="docs/images/logo.webp" width="100%" alt="NightLane – race across screens">
 </p>
 
+<h3 align="center"><a href="https://nightlane.kanti.dev">▶ Jetzt spielen: nightlane.kanti.dev</a></h3>
+
 **Legt eure Handys nebeneinander auf den Tisch, und die Rennstrecke läuft über alle Bildschirme.** NightLane ist eine Slotbahn für 2 bis 6 Leute, mitten in einer Miniaturstadt bei Nacht. Jedes Handy und jedes iPad ist ein Stück der Strecke und gleichzeitig euer Gaspedal.
 
 <p align="center">
@@ -10,7 +12,7 @@
 
 Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer vor der Kurve zu spät loslässt, fliegt raus, quer über die Dächer und die Handys der anderen.
 
-> **Noch in Entwicklung:** NightLane ist noch nicht fertig und läuft noch auf keinem öffentlichen Server. Wer jetzt schon fahren will, startet es auf dem eigenen Rechner. Wie das geht, steht [ganz unten](#lokal-ausprobieren).
+> **Noch in Entwicklung:** NightLane ist noch nicht fertig, aber ihr könnt schon fahren. Öffnet [nightlane.kanti.dev](https://nightlane.kanti.dev) auf einem Handy, tippt auf „Neuen Raum erstellen“ und holt die anderen Geräte per QR-Code dazu. Wer das Spiel auf dem eigenen Rechner starten will, findet die Anleitung [ganz unten](#lokal-ausprobieren).
 
 ## So läuft ein Rennen
 
