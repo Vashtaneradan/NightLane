@@ -1,0 +1,49 @@
+services:
+  server:
+    build:
+      context: .
+      target: server
+    init: true
+    restart: unless-stopped
+    volumes:
+      - data:/data
+    networks:
+      - internal
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      # The worker itself answers an unknown API path with 404.
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.status===404?0:1),()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
+
+  web:
+    build:
+      context: .
+      target: web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8080}:80"
+    networks:
+      - internal
+      - default
+    depends_on:
+      - server
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+      start_interval: 2s
+
+volumes:
+  data:
+
+networks:
+  # The server has no access to the internet.
+  internal:
+    internal: true

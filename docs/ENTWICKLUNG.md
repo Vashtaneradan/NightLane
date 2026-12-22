@@ -72,6 +72,21 @@ Der Code liegt in `apps/client/src/audio`. `raceSound.ts` entscheidet ohne Web A
 
 `pnpm --filter @nightlane/server deploy` baut den Client und lädt Worker und Client zu Cloudflare hoch. Dafür braucht es ein Cloudflare-Konto (`npx wrangler login`). Der Worker liefert auch die Seiten des Clients aus.
 
+### Docker
+
+Ohne Cloudflare-Konto läuft NightLane auch auf einem eigenen Server:
+
+```sh
+docker compose up -d --build --wait    # http://localhost:8080, anderer Port mit PORT=9000
+```
+
+- `web`: nginx liefert den Client aus und leitet `/api` an den Server weiter.
+- `server`: der Worker in `workerd` (über `wrangler dev`). Er ist nur über `web` erreichbar und hat keinen Zugang zum Internet. Beim Start warnt er darum, dass er `Request.cf` nicht laden kann. Das stört nicht.
+- Die Räume liegen im Volume `data` und bleiben bei einem Neustart erhalten. Ein laufendes Rennen geht dabei verloren.
+- Der Build des Images führt auch `pnpm typecheck` und `pnpm test` aus.
+
+Für Handys braucht es davor einen Reverse Proxy mit HTTPS, der WebSockets weiterleitet. Ohne HTTPS bleibt das Display nicht an, und das Angleichen der Lautstärke geht nicht.
+
 ## Debug-Modus (ein Gerät, ohne Server)
 
 `?debug` öffnet den Debug-Modus mit einem Auto, `?debug=6` mit sechs Autos auf sechs Spuren. Dafür reicht `pnpm dev:client`.
