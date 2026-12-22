@@ -16,6 +16,10 @@ const FADE_PX = 480;
 const CLICK_MS = 60;
 /** Time for the content to leave, in ms. The same time is in the CSS transition. */
 const OUT_MS = 120;
+/** The wheel events of one swipe on a trackpad come without a longer break than this, in ms. */
+const WHEEL_GAP_MS = 180;
+/** A swipe on a trackpad must be this long to count, in px. */
+const WHEEL_PX = 40;
 /** Without an answer after this time, the content comes back, in ms. */
 const ANSWER_MS = 800;
 
@@ -35,7 +39,9 @@ export function swipeStep(dx: number, dy: number, ms: number): 'next' | 'back' |
  * Swipe through content that another side changes, here the tracks on the map
  * of the lobby (KONZEPT.md, section 8.5). The content follows the finger. After
  * a swipe it leaves to the side, step asks for the change, and the new content
- * comes from the other side when arrived is called.
+ * comes from the other side when arrived is called. A computer without a touch
+ * screen can drag with the mouse, swipe on the trackpad (wheel) or use its
+ * arrow keys (go).
  */
 export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) {
   /** Place of the content, in px to the right. */
@@ -122,10 +128,45 @@ export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) 
       shift.value = 0;
       return;
     }
-    pending = way === 'back';
+    leave(way === 'back', Math.abs(ev.clientX - x));
+  }
+
+  /** The content leaves to the side, then step asks for the new content. */
+  function leave(back: boolean, from = 0): void {
+    pending = back;
+    animated.value = true;
     out.value = true;
-    shift.value = (pending ? 1 : -1) * Math.max(OUT_PX, Math.abs(ev.clientX - x));
+    shift.value = (back ? 1 : -1) * Math.max(OUT_PX, from);
     timer = setTimeout(send, OUT_MS);
+  }
+
+  /** One step without a finger, for example with an arrow key. */
+  function go(back: boolean): void {
+    if (!enabled() || start) return;
+    // A new step does not wait for the end of the last one.
+    send();
+    clearTimeout(timer);
+    waiting = null;
+    leave(back);
+  }
+
+  /** Two fingers to the side on a trackpad: one step for one swipe, also when the wheel runs on after it. */
+  let wheelAt = -Infinity;
+  let wheelWay = 0;
+  let wheelDone = false;
+  function wheel(ev: WheelEvent): void {
+    if (!enabled() || Math.abs(ev.deltaX) <= Math.abs(ev.deltaY)) return;
+    // Else, the browser goes to the page before.
+    ev.preventDefault();
+    if (ev.timeStamp - wheelAt > WHEEL_GAP_MS) {
+      wheelWay = 0;
+      wheelDone = false;
+    }
+    wheelAt = ev.timeStamp;
+    wheelWay += ev.deltaX;
+    if (wheelDone || Math.abs(wheelWay) < WHEEL_PX) return;
+    wheelDone = true;
+    go(wheelWay < 0);
   }
 
   /** The end of a swipe is no tap on what is under the finger. */
@@ -138,5 +179,5 @@ export function useSwipe(enabled: () => boolean, step: (back: boolean) => void) 
   onBeforeUnmount(() => clearTimeout(timer));
 
   const style = computed(() => ({ transform: `translateX(${shift.value}px)`, opacity: out.value ? 0 : Math.max(0, 1 - Math.abs(shift.value) / FADE_PX) }));
-  return { style, animated, arrived, on: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up }, click };
+  return { style, animated, arrived, go, on: { pointerdown: down, pointermove: move, pointerup: up, pointercancel: up, wheel }, click };
 }

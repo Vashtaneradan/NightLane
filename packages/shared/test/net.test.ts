@@ -9,6 +9,7 @@ import {
   DEFAULT_BEZEL_MM,
   DEFAULT_PARAMS,
   EDGE_MARGIN_MM,
+  finishGraceMs,
   hashWorld,
   InputTimeline,
   lineCore,
@@ -95,6 +96,10 @@ describe('clock sync', () => {
 });
 
 describe('race clock', () => {
+  it('gives the others more time after the first car finishes a long race', () => {
+    expect([3, 5, 8].map(finishGraceMs)).toEqual([20000, 20000, 32000]);
+  });
+
   const start: RaceTiming = { startAt: 1000, from: 0, stopAt: null };
 
   it('stands in the countdown and runs after the start', () => {
