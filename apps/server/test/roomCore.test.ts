@@ -3,7 +3,9 @@ import {
   createContext,
   createWorld,
   DEFAULT_BEZEL_MM,
+  DEFAULT_LAPS,
   GLIDER_STATS,
+  LAP_CHOICES,
   LEVEL_LEAD_MS,
   LEVEL_RESULT_WAIT_MS,
   LEVEL_SLOT_MS,
@@ -222,6 +224,37 @@ describe('lobby', () => {
     room.message(a, { t: 'track' });
     room.message(a, { t: 'start' });
     expect(b.last('race')!.track.id).toBe(second.track!.id);
+  });
+
+  it('lets the host choose a short, a medium or a long race', () => {
+    const { room, join, advance } = setup();
+    const a = join('A');
+    const b = join('B');
+    expect(a.last('lobby')!.laps).toBe(DEFAULT_LAPS);
+    room.message(b, { t: 'laps', laps: 8 });
+    room.message(a, { t: 'laps', laps: 4 });
+    room.message(a, { t: 'laps', laps: '8' as unknown as number });
+    expect(b.last('lobby')!.laps).toBe(DEFAULT_LAPS);
+    for (const laps of LAP_CHOICES) {
+      room.message(a, { t: 'laps', laps });
+      expect(b.last('lobby')!.laps).toBe(laps);
+    }
+    room.message(a, { t: 'laps', laps: 3 });
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.laps).toBe(3);
+    // Not during a race, and not while the result shows the laps of the last race.
+    room.message(a, { t: 'laps', laps: 8 });
+    for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+      advance(50);
+      for (const c of [a, b]) room.message(c, { t: 'input', seq: ms, tick: Number.NaN, gas: ms % 600 < 350 });
+      room.update();
+    }
+    expect(a.last('lobby')!.phase).toBe('result');
+    room.message(a, { t: 'laps', laps: 8 });
+    expect(b.last('lobby')!.laps).toBe(3);
+    // The next race has the same laps until the host changes them in the lobby.
+    room.message(a, { t: 'start' });
+    expect(b.last('race')!.laps).toBe(3);
   });
 
   it('uses the frame of each device between the screens', () => {

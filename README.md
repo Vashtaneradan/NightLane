@@ -25,7 +25,7 @@ Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer
     <td valign="top"><b>1. Treffen</b><br>Eine Person macht einen Raum auf, alle anderen scannen den QR-Code. Es läuft im Browser, auf Android und iOS, ohne App Store.</td>
     <td valign="top"><b>2. Verbinden</b><br>Geräte hinlegen, wie ihr wollt. Dann tippt ihr dort, wo sich zwei berühren, gleichzeitig auf beide Ränder.</td>
     <td valign="top"><b>3. Strecke wählen</b><br>Das Spiel baut Strecken, die genau auf eure Anordnung passen, von Easy bis Hard. Ihr blättert durch und nehmt die schönste.</td>
-    <td valign="top"><b>4. Fahren</b><br>Fünf Runden, dann das Fotofinish. Und dann natürlich die Revanche.</td>
+    <td valign="top"><b>4. Fahren</b><br>Drei, fünf oder acht Runden, dann das Fotofinish. Und dann natürlich die Revanche.</td>
   </tr>
 </table>
 

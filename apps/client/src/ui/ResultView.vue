@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { RACE_LAPS } from '@nightlane/shared';
 import { playerColor, playerColorAlpha, playerColorOn } from '../game/colors.ts';
 import { buildResult, type ResultLine } from '../game/result.ts';
 import type { Session } from '../net/session.ts';
@@ -54,7 +53,7 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
     <div v-if="trackShot" class="backdrop" :style="{ backgroundImage: `url(${trackShot})` }" aria-hidden="true" />
     <header class="head">
       <h1>Zieleinlauf</h1>
-      <div class="label">{{ RACE_LAPS }} Runden</div>
+      <div class="label">{{ st.lobby?.laps }} Runden</div>
     </header>
 
     <div class="road">

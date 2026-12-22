@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { MAX_DEVICES, RACE_LAPS } from '@nightlane/shared';
+import { MAX_DEVICES } from '@nightlane/shared';
 import CloseButton from './CloseButton.vue';
 import GliderIcon from './GliderIcon.vue';
 
@@ -8,7 +8,7 @@ import GliderIcon from './GliderIcon.vue';
  * works, in four short steps. The step "Gas geben" has the same words as the
  * short guide in the countdown of the first race (NetHud.vue).
  */
-defineProps<{ vehicle: number; color: string }>();
+defineProps<{ vehicle: number; color: string; laps: number }>();
 const emit = defineEmits<{ close: [] }>();
 </script>
 
@@ -62,7 +62,7 @@ const emit = defineEmits<{ close: [] }>();
           </span>
           <div>
             <h3>Kurven und Ziel</h3>
-            <p>Vor der Kurve <b>loslassen</b>. Wer zu schnell ist, fliegt raus und verliert Zeit. Wer zuerst {{ RACE_LAPS }} Runden schafft, gewinnt.</p>
+            <p>Vor der Kurve <b>loslassen</b>. Wer zu schnell ist, fliegt raus und verliert Zeit. Wer zuerst {{ laps }} Runden schafft, gewinnt.</p>
           </div>
         </li>
       </ol>
