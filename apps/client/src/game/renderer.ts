@@ -5,6 +5,8 @@ import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
 import { LANE_LINE_MM, VEHICLE_UNIT, vehicle, WING_SHADE } from './vehicles.ts';
+import { WaveLayer } from './waveLayer.ts';
+import type { WinWave } from './winWave.ts';
 
 /** What the renderer needs to know about one car in one frame. */
 export interface CarVisual {
@@ -176,6 +178,8 @@ export class Renderer {
   private readonly labelLayer = new Container();
   private readonly labels: (Text | null)[] = [];
   private labelTexts: (string | null)[] = [];
+  /** Light wave of the winner at the end of the race, with the radius of its front in the last frame. */
+  private wave: { plan: WinWave; layer: WaveLayer; front: number } | null = null;
 
   constructor(
     private readonly geo: TrackGeometry,
@@ -308,6 +312,8 @@ export class Renderer {
   }
 
   destroy(): void {
+    this.wave?.layer.destroy();
+    this.wave = null;
     this.app.destroy(true, { children: true });
   }
 
@@ -621,6 +627,32 @@ export class Renderer {
     this.labelTexts = [...texts];
   }
 
+  /**
+   * Light wave of the winner (KONZEPT.md, section 8.3). It goes over the road
+   * and the gliders. calm: the screen gets the color softly, and nothing moves.
+   */
+  startWave(plan: WinWave, colorIndex: number, calm: boolean): void {
+    if (this.wave) return;
+    const b = this.bounds;
+    const area: Bounds = { minX: b.minX - 600, minY: b.minY - 600, maxX: b.maxX + 600, maxY: b.maxY + 600 };
+    const layer = new WaveLayer(plan, playerColor(colorIndex), area, calm);
+    this.root.addChildAt(layer.view, this.root.getChildIndex(this.labelLayer));
+    this.wave = { plan, layer, front: 0 };
+  }
+
+  /** Draw the light wave for a server time in ms. The dots at the curves light up when the front goes over them. */
+  private updateWave(now: number): void {
+    const wave = this.wave;
+    if (!wave) return;
+    const front = wave.layer.update(now);
+    if (front === null) return;
+    for (const d of this.dots) {
+      const r = Math.hypot(d.x - wave.plan.x, d.y - wave.plan.y);
+      if (r > wave.front && r <= front) d.glow = 1;
+    }
+    wave.front = front;
+  }
+
   private updateLabels(visuals: readonly CarVisual[]): void {
     // Text height: most of one lane, so the texts of two lanes do not touch.
     const laneWidth = this.geo.track.width / Math.max(1, this.lanes.length);
@@ -657,8 +689,8 @@ export class Renderer {
     });
   }
 
-  /** Draw one frame. time is in seconds. */
-  render(visuals: readonly CarVisual[], time: number, dt: number): void {
+  /** Draw one frame. time is in seconds, serverNow is the server time in ms (only for the light wave). */
+  render(visuals: readonly CarVisual[], time: number, dt: number, serverNow = 0): void {
     this.trailLayer.clear();
     this.glowTrail.clear();
 
@@ -720,6 +752,7 @@ export class Renderer {
       this.drawTrail(car, time);
     });
 
+    this.updateWave(serverNow);
     this.updateDots(dt);
     this.updateSparks(dt);
     this.updateSmoke(dt);

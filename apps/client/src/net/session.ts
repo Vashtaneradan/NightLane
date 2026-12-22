@@ -52,7 +52,7 @@ const PING_MS = 1000;
 /** A timer that is later than this, in ms: the browser stopped the page, for example behind another app. */
 const FROZEN_MS = 2500;
 /** Time of the finish text over the track, before the result shows, in ms. */
-const FINISH_SHOW_MS = 4000;
+export const FINISH_SHOW_MS = 4000;
 
 const NAME_KEY = 'nightlane.name';
 const VEHICLE_KEY = 'nightlane.vehicle';

@@ -872,7 +872,7 @@ export class RoomCore {
         this.firstRace.delete(o.r.player);
       }
     });
-    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, rows: order.map((o) => o.r) };
+    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, endedAt: this.env.now(), rows: order.map((o) => o.r) };
     this.race = null;
     this.phase = 'result';
     this.lastResult = msg;

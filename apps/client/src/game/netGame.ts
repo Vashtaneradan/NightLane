@@ -24,12 +24,13 @@ import {
 } from '@nightlane/shared';
 import { sound } from '../audio/engine.ts';
 import { presenceAt, RaceSound } from '../audio/raceSound.ts';
-import type { RaceMessage, Session } from '../net/session.ts';
+import type { RaceMessage, ResultMessage, Session } from '../net/session.ts';
 import { playerColor, playerColorName } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
 import { kmh, placeHud, racePlaces, type HudPlacement, type Insets } from './hud.ts';
 import { CarPresenter } from './presenter.ts';
 import { Renderer, type CarVisual } from './renderer.ts';
+import { winWave } from './winWave.ts';
 
 export interface NetHudState {
   /** Seconds until the race starts, or until it goes on after a pause. 0 while it runs. */
@@ -379,9 +380,10 @@ export class NetGame {
 
   /**
    * The server ended the race. The cars roll out on this device only, with the
-   * gas off. Nothing goes to the server any more.
+   * gas off. Nothing goes to the server any more. The light wave of the winner
+   * goes over all devices (KONZEPT.md, section 8.3).
    */
-  end(): void {
+  end(result: ResultMessage | null): void {
     if (this.ended) return;
     this.ended = true;
     // The race can end in a pause.
@@ -391,6 +393,16 @@ export class NetGame {
     this.sim.state.cars.forEach((_, car) => {
       this.sim.apply({ car, tick, gas: false, seq: -1 - car, n: Number.MAX_SAFE_INTEGER });
     });
+    if (result) this.startWave(result);
+  }
+
+  /** The wave starts where the winner crossed the finish line. All devices know this place without the state of the race. */
+  private startWave(result: ResultMessage): void {
+    const winner = result.rows.find((r) => r.place === 1);
+    const lane = this.ctx.lanes[winner ? this.setup.cars.indexOf(winner.player) : -1];
+    if (!winner || !lane) return;
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.renderer.startWave(winWave(this.geo.lanePose(lane, 0), this.setup.tiles, result.endedAt), winner.color, calm);
   }
 
   /** Apply an input. Other cars that move by the rollback get a short visual correction. */
@@ -501,7 +513,7 @@ export class NetGame {
       this.timing.stopAt === null ? raceCountdown(this.timing, now) : null,
     );
     this.renderer.setLabels(this.finishLabels());
-    this.renderer.render(visuals, this.time, dt);
+    this.renderer.render(visuals, this.time, dt, now);
     this.updatePlacement();
     this.updateStats();
     this.onHud?.(this.hud(now));

@@ -150,7 +150,7 @@ nightlane/
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
 | S → C | `state` | Snapshot und offene Eingaben |
 | S → C | `pause` / `resume` | bei Verbindungsabbruch (3.7): Tick, an dem das Rennen hält, fehlende Spieler und Ende der Wartezeit bzw. die neue Startzeit |
-| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge |
+| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge, Ende des Rennens in Server-Zeit (für die Lichtwelle, 8.3) |
 
 ### 3.7 Pause bei Verbindungsabbruch
 
@@ -269,7 +269,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 3. **Handys auflegen und verbinden:** Die Geräte liegen beliebig auf dem Tisch. Im Verbinden-Modus tippt man an jeder Kante, an der zwei Geräte aneinanderliegen, gleichzeitig auf beide Ränder (Abschnitt 6.5). Ohne Verbinden liegen die Geräte in einer Linie, in der Reihenfolge des Beitritts.
 4. **Strecke erzeugen:** Der Server erzeugt die Strecke. Der Host kann sie **neu würfeln**.
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.) Wer auf seinem Gerät noch kein Rennen zu Ende gefahren ist, sieht unter der Zahl eine **Kurzanleitung**: „Drücken = Gas, vor der Kurve loslassen“. Damit Zeit zum Lesen bleibt, dauert der Countdown dann für alle 5 s statt 3 s. Nach dem ersten Zieleinlauf ist die Anleitung weg.
-6. **Rennen über 5 Runden.**
+6. **Rennen über 5 Runden.** Ist es für alle vorbei, steht 4 s lang „FINISH“ und der Name des Siegers auf allen Geräten, und eine Lichtwelle in der Farbe des Siegers läuft über den Tisch (8.3).
 7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen höchstens drei **Auszeichnungen** mit Namen und Wert: **Schnellste Runde** (grün), **Nervöser Finger** (die meisten Druckpunkte auf das Gas vor dem eigenen Ziel, ab der Startampel, „95× Gas“) und **Crasher** (die meisten Abflüge). Bei Gleichstand stehen alle Namen da, eine Auszeichnung ohne Wert über 0 fehlt. Die Druckpunkte zählt der Server (nur ein neuer Druck zählt, `presses` in der Ergebniszeile). Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, Auszeichnungen und Knöpfe darunter.
 8. **Weiter:** Der Host hat unter dem Ergebnis drei Knöpfe in einer Zeile: **Revanche** startet sofort dasselbe Rennen noch einmal, **Nächste Strecke** startet auf der nächsten passenden Strecke, **Lobby** geht zurück. Die anderen sehen „Der Host startet das nächste Rennen.“ Passt mit den Geräten, die noch da sind, keine Strecke, gibt es nur „Zurück zur Lobby“. Dort steht, was fehlt.
 
@@ -724,7 +724,13 @@ Technisch: PixiJS mit additiver Überblendung (Blend Mode „add“) für Licht 
 - **Abflug:** Das Auto dreht sich beim Herausfliegen, die Lichtspur zeichnet die Flugbahn über Dächer und andere Displays. Beim Aufprall ein paar Funken. Danach blinkt das Auto an der Abflugstelle wieder ein.
 - **Zusammenstoß an der Kreuzung:** Beide Autos fliegen auseinander, kurzer heller Lichtblitz.
 - **Startampel:** Über alle Geräte verteilt. Jedes Handy zeigt am oberen Rand eine Lampe, sie gehen nacheinander von links nach rechts an. Beim Start gehen in der ganzen Stadt die Straßenlaternen an.
-- **Ziel:** Ein kurzer Lichtimpuls in der Farbe des Siegers, der über alle Displays läuft.
+- **Sieg (Lichtwelle):** Ein Ring aus Licht in der Farbe des Siegers startet dort, wo der Sieger über die Ziellinie gefahren ist, und läuft einmal über den ganzen Tisch.
+  - **Zeitpunkt:** erst wenn das Rennen für alle vorbei ist (alle im Ziel oder die 20 s nach dem ersten Zieleinlauf sind um), 0,6 s nachdem „FINISH“ erscheint. Vorher fahren andere noch, und Licht über der Strecke würde sie stören. Die Welle ist fertig, bevor die Gleiter zum Ergebnis überblenden (8.5).
+  - **Eine Welle, nicht sechs:** Der Server schickt mit dem Ergebnis das Ende des Rennens in Server-Zeit (`endedAt`). Jedes Gerät rechnet daraus in jedem Bild den Radius aus, in mm auf dem Tisch. Darum läuft der Ring ohne Sprung von Gerät zu Gerät und braucht auch für die Gehäuseränder seine Zeit (6.4). Kommt das Ergebnis auf einem Gerät später an, steigt es an der richtigen Stelle ein.
+  - **Tempo:** 170 mm/s, die ganze Welle dauert je nach Größe des Tisches 1,3 bis 2,6 s. Vorne eine helle Kante, dahinter ein 70 mm langer, weicher Schein. Die Punkte an den Kurven leuchten auf, wenn die Kante darüberläuft.
+  - **Text:** Unter „FINISH“ steht auf allen Geräten „Kim gewinnt“ in der Farbe des Siegers, dazu „Die Zeit ist um“, wenn nicht alle im Ziel sind. Ist niemand im Ziel, gibt es keine Welle.
+  - **„Weniger Bewegung“** (prefers-reduced-motion): Nichts läuft. Der ganze Bildschirm wird in derselben Zeit einmal sanft in der Farbe des Siegers heller und wieder dunkel.
+  - **Ältere Handys:** Der Ring ist ein einziges Netz mit einem Farbverlauf, die Grafikkarte zeichnet ihn in einem Aufruf. Code: `apps/client/src/game/winWave.ts` (Rechnung) und `waveLayer.ts` (Zeichnung).
 
 ### 8.4 Anzeigen (HUD)
 
@@ -1006,7 +1012,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), Blättern durch die Strecken neben der Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 5 Runden, Halt hinter der Ziellinie, „FINISH“, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 5 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
