@@ -10,7 +10,7 @@ import GliderStatsView from './GliderStatsView.vue';
  * the chosen glider with its name, its role and its properties. Below it are
  * all gliders as small buttons, in groups by their strongest property.
  */
-const props = defineProps<{ selected: number; color: string; stats: boolean }>();
+const props = defineProps<{ selected: number; color: string }>();
 const emit = defineEmits<{ choose: [vehicle: number] }>();
 
 /** Color of the gliders that are not chosen. */
@@ -35,7 +35,7 @@ function choose(i: number): void {
     <div class="tile">
       <div class="head">
         <strong class="name">{{ VEHICLES[selected]?.name ?? '' }}</strong>
-        <span v-if="stats && VEHICLE_ROLES[selected]" class="role" :style="{ color: group?.color }">{{ VEHICLE_ROLES[selected] }}</span>
+        <span v-if="VEHICLE_ROLES[selected]" class="role" :style="{ color: group?.color }">{{ VEHICLE_ROLES[selected] }}</span>
       </div>
       <!-- The chosen glider flies in on its light trail (like the logo on the start screen). -->
       <div class="stage" aria-hidden="true">
@@ -44,11 +44,11 @@ function choose(i: number): void {
         <i class="edge bottom" />
         <div :key="selected" class="art"><GliderIcon :vehicle="selected" :color="color" /></div>
       </div>
-      <GliderStatsView :vehicle="selected" :color="color" :on="stats" />
+      <GliderStatsView :vehicle="selected" :color="color" />
     </div>
     <div class="groups" role="group" aria-label="Gleiter wählen">
       <div v-for="g in groups" :key="g.label" class="group">
-        <span v-if="stats" class="label" :style="{ color: g.color }"><i :style="{ background: g.color }" />{{ g.label }}</span>
+        <span class="label" :style="{ color: g.color }"><i :style="{ background: g.color }" />{{ g.label }}</span>
         <div class="items">
           <button
             v-for="i in g.items"

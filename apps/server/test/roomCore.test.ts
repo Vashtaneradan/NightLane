@@ -298,31 +298,16 @@ describe('lobby', () => {
     expect(plan().track!.crossing).toBeUndefined();
   });
 
-  it('gives each car the properties of its glider, until the host switches them off', () => {
+  it('gives each car the properties of its glider', () => {
     const { room, join, phone } = setup();
     const a = join('A');
     const b = join('B');
     room.message(a, { t: 'tile', tile: 0, ...phone });
     room.message(b, { t: 'tile', tile: 1, ...phone });
     room.message(b, { t: 'vehicle', vehicle: 6 });
-    expect(a.last('lobby')!.gliderStats).toBe(true);
     room.message(a, { t: 'start' });
     // A has the glider of color 0 (Stiletto), B chose glider 6 (Mosquito).
     expect(b.last('race')!.gliders).toEqual([GLIDER_STATS[0], GLIDER_STATS[6]]);
-  });
-
-  it('lets only the host switch the properties of the gliders off', () => {
-    const { room, join, phone } = setup();
-    const a = join('A');
-    const b = join('B');
-    room.message(a, { t: 'tile', tile: 0, ...phone });
-    room.message(b, { t: 'tile', tile: 1, ...phone });
-    room.message(b, { t: 'gliderStats', on: false });
-    expect(a.last('lobby')!.gliderStats).toBe(true);
-    room.message(a, { t: 'gliderStats', on: false });
-    expect(b.last('lobby')!.gliderStats).toBe(false);
-    room.message(a, { t: 'start' });
-    expect(b.last('race')!.gliders).toBeNull();
   });
 
   it('saves the lobby for the hibernation', () => {

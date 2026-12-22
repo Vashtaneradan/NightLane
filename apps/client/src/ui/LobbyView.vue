@@ -1,17 +1,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { DEFAULT_ELEMENTS, ELEMENT_NAMES, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
+import { DEFAULT_ELEMENTS, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
 import { playerColor, playerColorAlpha } from '../game/colors.ts';
 import { EDGES, edgeSpans } from '../game/lobbyMap.ts';
 import { deviceMmPerPx } from '../net/deviceScale.ts';
 import type { Session } from '../net/session.ts';
+import CloseButton from './CloseButton.vue';
 import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
+import GuideView from './GuideView.vue';
 import LevelView from './LevelView.vue';
 import LobbyMap from './LobbyMap.vue';
 import LobbyMenu from './LobbyMenu.vue';
 import QrCode from './QrCode.vue';
 import { useSwipe } from './swipe.ts';
+import TrackSettings from './TrackSettings.vue';
 
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -70,16 +73,9 @@ function spanStyle(n: { edge: string; from: number; to: number; other: PlayerInf
 }
 const edgeSides = computed(() => new Set(neighbors.value.map((n) => n.edge)));
 // Track elements that the host can switch on and off (KONZEPT.md, section 7.5).
-const ELEMENT_KEYS = Object.keys(DEFAULT_ELEMENTS) as (keyof TrackElements)[];
 const elements = computed<TrackElements>(() => lobby.value?.elements ?? { ...DEFAULT_ELEMENTS });
 function toggleElement(key: keyof TrackElements): void {
   props.session.send({ t: 'elements', elements: { [key]: !elements.value[key] } });
-}
-
-// Properties of the gliders (KONZEPT.md, section 8.9). Off: all gliders drive the same.
-const gliderStats = computed(() => lobby.value?.gliderStats !== false);
-function toggleGliderStats(): void {
-  props.session.send({ t: 'gliderStats', on: !gliderStats.value });
 }
 
 // Connect mode (KONZEPT.md, section 6.5): two fingers, one on the edge of each device, at the same time.
@@ -239,17 +235,21 @@ function fromMenu(action: () => void): void {
   showMenu.value = false;
   action();
 }
-// The connect mode has no menu. Without this, an open menu comes back after it.
+// "Strecke einstellen": the host opens it with the pen on the map, next to the difficulty (KONZEPT.md, section 7.5).
+const showSettings = ref(false);
+const settingsOpen = computed(() => showSettings.value && isHost.value);
+// The connect mode has no menus. Without this, an open menu comes back after it.
 watch(connecting, () => {
   showMenu.value = false;
+  showSettings.value = false;
 });
-// "Strecke einstellen" of the host: track elements and properties of the gliders (KONZEPT.md, sections 7.5 and 8.9).
-const showSettings = ref(false);
 // A tap on the card with the own glider opens the list of all gliders.
 const pickGlider = ref(false);
+// "Anleitung": how the game works.
+const showGuide = ref(false);
 // Volume matching of the devices (KONZEPT.md, section 8.10). A new measurement opens it on all devices.
 const showLevel = ref(false);
-// The choice stays open after a tap on a glider, so the player can try several gliders. "Fertig" or a tap outside closes it.
+// The choice stays open after a tap on a glider, so the player can try several gliders. The X or a tap outside closes it.
 function chooseGlider(v: number): void {
   props.session.chooseVehicle(v);
 }
@@ -294,12 +294,15 @@ watch(() => plan.value?.variant, swipe.arrived);
 
     <main v-if="connecting" class="content">
       <div class="connect">
-        <h2>Geräte verbinden</h2>
+        <div class="connect-head">
+          <h2>Geräte verbinden</h2>
+          <CloseButton label="Verbinden beenden" @click="endConnect" />
+        </div>
         <ol class="guide">
           <li>Legt die Geräte so hin, wie die Strecke liegen soll. Die Richtung ist egal.</li>
           <li>Wo zwei Geräte aneinanderliegen: tippt gleichzeitig mit je einem Finger auf beide leuchtenden Ränder, direkt nebeneinander.</li>
           <li>Die Striche am Rand sollen sich über die Kante treffen. Laufen sie auseinander, die Größe auf einem Gerät anpassen.</li>
-          <li>Sind alle Geräte verbunden: „Fertig“.</li>
+          <li>Sind alle Geräte verbunden: oben auf das X tippen.</li>
         </ol>
         <p class="status">
           <strong>{{ linkedCount }} von {{ line.length }}</strong> Geräten verbunden
@@ -315,7 +318,6 @@ watch(() => plan.value?.variant, swipe.arrived);
       <LobbyMap v-if="lobby" class="grow" :plan="lobby.plan" :players="lobby.players" :you="st.you" :linked="links.length > 0" />
       <div class="actions">
         <button class="small" :disabled="links.length === 0" @click="resetLinks">Neu anfangen</button>
-        <button class="primary" @click="endConnect">Fertig</button>
       </div>
     </main>
 
@@ -334,11 +336,10 @@ watch(() => plan.value?.variant, swipe.arrived);
           </button>
           <LobbyMenu
             v-if="showMenu"
-            :host="isHost"
             :reconnect="line.length > 1 && !needsLinks"
             @close="showMenu = false"
             @connect="fromMenu(startConnect)"
-            @settings="fromMenu(() => (showSettings = true))"
+            @guide="fromMenu(() => (showGuide = true))"
             @level="fromMenu(() => (showLevel = true))"
             @leave="fromMenu(leave)"
           />
@@ -359,7 +360,9 @@ watch(() => plan.value?.variant, swipe.arrived);
             :players="lobby.players"
             :you="st.you"
             :linked="links.length > 0"
+            :editable="isHost"
             @choose="choose"
+            @edit="showSettings = true"
           />
           <button v-if="showSteps" class="step" aria-label="Nächste Strecke" title="Nächste Strecke" @click="stepTrack(false)">
             <svg class="icon" viewBox="0 0 14 34" aria-hidden="true"><path d="M2 3l10 14L2 31" /></svg>
@@ -398,37 +401,26 @@ watch(() => plan.value?.variant, swipe.arrived);
       </div>
     </main>
 
-    <!-- "Strecke einstellen" of the host. The map stays visible above it, so each change shows at once. A tap outside closes it. -->
-    <div v-if="showSettings && isHost" class="sheet-back" @click.self="showSettings = false">
+    <!-- "Strecke einstellen" of the host, over the lobby. The map keeps its size. The X or a tap outside closes it. -->
+    <div v-if="settingsOpen" class="sheet-back side" @click.self="showSettings = false">
       <div class="sheet">
-        <div class="sheet-head">
-          <span class="muted">Strecke einstellen</span>
-          <button class="small done" @click="showSettings = false">Fertig</button>
-        </div>
-        <div class="templates">
-          <span class="muted">Elemente</span>
-          <button v-for="k in ELEMENT_KEYS" :key="k" class="small" :class="{ on: elements[k] }" @click="toggleElement(k)">{{ ELEMENT_NAMES[k] }}</button>
-        </div>
-        <div class="templates">
-          <span class="muted">Gleiter</span>
-          <button class="small" :class="{ on: gliderStats }" title="Eigene Werte für jeden Gleiter" @click="toggleGliderStats">Eigenschaften</button>
-        </div>
+        <TrackSettings :elements="elements" @toggle="toggleElement" @close="showSettings = false" />
         <!-- Without links there are no arrows next to the map. -->
-        <div v-if="canStep && !showSteps && plan" class="templates">
+        <div v-if="canStep && !showSteps && plan" class="other">
           <span class="muted">Strecke {{ plan.variant + 1 }} von {{ plan.variants }}</span>
           <button class="small" @click="stepTrack(false)">Andere Strecke</button>
         </div>
       </div>
     </div>
 
-    <!-- The choice stays open after a tap on a glider. "Fertig" or a tap outside closes it. -->
+    <!-- The choice stays open after a tap on a glider. The X or a tap outside closes it. -->
     <div v-if="pickGlider && me" class="sheet-back" @click.self="pickGlider = false">
       <div class="sheet wide">
         <div class="sheet-head">
           <span class="muted head-title">Gleiter wählen</span>
-          <button class="small done" @click="pickGlider = false">Fertig</button>
+          <CloseButton @click="pickGlider = false" />
         </div>
-        <GliderPicker :selected="me.vehicle" :color="playerColor(me.color)" :stats="gliderStats" @choose="chooseGlider" />
+        <GliderPicker :selected="me.vehicle" :color="playerColor(me.color)" @choose="chooseGlider" />
       </div>
     </div>
 
@@ -437,18 +429,19 @@ watch(() => plan.value?.variant, swipe.arrived);
         <label class="muted" for="lobby-name">Dein Name</label>
         <div class="rename-row">
           <input id="lobby-name" ref="nameInput" v-model="draft" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" enterkeyhint="done" :style="{ color: playerColor(me.color) }" />
-          <button class="small done">Fertig</button>
+          <CloseButton label="Namen übernehmen" />
         </div>
       </form>
     </div>
 
+    <GuideView v-if="showGuide && me" :vehicle="me.vehicle" :color="playerColor(me.color)" @close="showGuide = false" />
     <LevelView v-model:open="showLevel" :session="session" />
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
       <div class="qr-box"><QrCode :text="link" /></div>
       <div class="qr-code">Raum <strong>{{ st.code }}</strong></div>
       <div class="muted">Mit der Kamera scannen, dann geht es direkt in die Lobby.</div>
       <div v-if="localOnly" class="qr-warn">Diese Adresse geht nur auf diesem Rechner. Öffne die Seite über die Netzwerk-Adresse, damit andere Geräte sie erreichen.</div>
-      <button class="small">Schließen</button>
+      <CloseButton class="qr-close" />
     </div>
   </div>
 </template>
@@ -975,6 +968,7 @@ header {
 }
 .rename-row {
   display: flex;
+  align-items: center;
   gap: 10px;
 }
 .rename input {
@@ -991,26 +985,31 @@ header {
   -webkit-user-select: text;
   user-select: text;
 }
-.rename .done {
-  padding: 0 16px;
-  font-size: 15px;
+.other {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 /* Phone across: the glider choice puts its tile and its buttons side by side. */
 @media (orientation: landscape) and (max-height: 560px) {
   .sheet.wide {
     max-width: 820px;
   }
-}
-.templates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-.templates .on {
-  border-color: var(--text);
-  color: var(--text);
-  font-weight: 700;
+  /* "Strecke einstellen" comes from the right side, so the map on the left stays visible. */
+  .sheet-back.side {
+    align-items: stretch;
+    justify-content: flex-end;
+  }
+  .side .sheet {
+    width: calc(308px + env(safe-area-inset-right));
+    max-height: none;
+    margin: 0;
+    padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) 16px;
+    border-top: none;
+    border-left: 1px solid var(--line);
+    border-radius: 16px 0 0 16px;
+  }
 }
 .qr-overlay {
   position: absolute;
@@ -1028,6 +1027,11 @@ header {
 .qr-box {
   width: min(78vw, 56vh, 360px);
   aspect-ratio: 1;
+}
+.qr-close {
+  position: absolute;
+  top: max(14px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
 }
 .qr-code {
   font-size: 18px;
@@ -1205,6 +1209,12 @@ header {
     transform: scale(1.4);
     opacity: 0;
   }
+}
+.connect-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 .connect h2 {
   margin: 0;

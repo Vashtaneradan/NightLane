@@ -9,7 +9,7 @@ import GliderIcon from './GliderIcon.vue';
  * Map of the lobby (KONZEPT.md, section 8.5): the devices as they lie on the
  * table, seen from the host, with the track and with the glider and the name of
  * each player next to the road. The difficulty of the track is on the lower
- * frame of the map.
+ * frame of the map. For the host, a pen next to it opens the track settings.
  */
 const props = defineProps<{
   plan: LobbyPlan;
@@ -17,8 +17,10 @@ const props = defineProps<{
   you: string | null;
   /** The devices have links at their edges. */
   linked: boolean;
+  /** Show the pen next to the difficulty: this player can change the track. */
+  editable?: boolean;
 }>();
-const emit = defineEmits<{ choose: [tile: number] }>();
+const emit = defineEmits<{ choose: [tile: number]; edit: [] }>();
 
 const root = ref<HTMLElement | null>(null);
 /** Free area for the map in px. */
@@ -85,8 +87,8 @@ const GLIDER_LABEL = { w: 48, h: 44 };
 const NAME_HEIGHT = 22;
 /** Space for the labels above a line of narrow devices, in px. */
 const ABOVE = 46;
-/** Space for the lower half of the difficulty label, below the devices, in px. */
-const BELOW = 10;
+/** Space for the lower half of the difficulty label and of the pen, below the devices, in px. */
+const BELOW = 16;
 
 /** One line of devices: none lies above another one. */
 const oneLine = computed(() => {
@@ -182,7 +184,12 @@ const view = computed(() => {
         <GliderIcon v-if="n.player && view.labels !== 'name'" :vehicle="n.player.vehicle" :color="n.color" />
         <span>{{ n.player?.name ?? '' }}</span>
       </div>
-      <div v-if="difficulty" class="difficulty" :class="difficulty" title="Schwierigkeit der Strecke" :style="{ left: `${view.corner.x}px`, top: `${view.corner.y}px` }">{{ DIFFICULTY_NAMES[difficulty] }}</div>
+      <div v-if="difficulty || editable" class="about" :class="difficulty" :style="{ left: `${view.corner.x}px`, top: `${view.corner.y}px` }">
+        <span v-if="difficulty" class="difficulty" title="Schwierigkeit der Strecke">{{ DIFFICULTY_NAMES[difficulty] }}</span>
+        <button v-if="editable" class="edit" aria-label="Strecke einstellen" title="Strecke einstellen" @click="emit('edit')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4L16 5l3 3L8 19z" /></svg>
+        </button>
+      </div>
     </div>
   </div>
 </template>
@@ -201,7 +208,7 @@ const view = computed(() => {
   top: 50%;
   transform: translate(-50%, -50%);
   /* The label below the devices counts for the height. */
-  margin-top: -5px;
+  margin-top: -8px;
 }
 .fit.above {
   /* The labels above the devices count too. */
@@ -303,10 +310,26 @@ path,
   padding: 3px 4px;
   font-size: 12px;
 }
-.difficulty {
-  /* In the middle of the frame line, next to the round corner. */
+/* In the middle of the frame line, next to the round corner. */
+.about {
   position: absolute;
-  transform: translate(calc(-100% - 8px), -50%);
+  transform: translate(calc(-100% - 6px), -50%);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  color: #8fa3c7;
+  pointer-events: none;
+}
+.about.easy {
+  color: #5fe08a;
+}
+.about.medium {
+  color: #ffc53d;
+}
+.about.hard {
+  color: #ff7a6e;
+}
+.difficulty {
   padding: 2px 8px;
   border: 1.5px solid currentColor;
   border-radius: 999px;
@@ -314,15 +337,35 @@ path,
   font-size: 12px;
   font-weight: 700;
   line-height: 1.25;
-  pointer-events: none;
 }
-.difficulty.easy {
-  color: #5fe08a;
+/* The pen belongs to the label: the same color and line, side by side. */
+.edit {
+  position: relative;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  padding: 6px;
+  border: 1.5px solid currentColor;
+  border-radius: 50%;
+  background: #0a1020;
+  color: inherit;
+  cursor: pointer;
+  pointer-events: auto;
 }
-.difficulty.medium {
-  color: #ffc53d;
+/* The area for the finger is larger than the button. */
+.edit::before {
+  content: '';
+  position: absolute;
+  inset: -8px;
+  border-radius: 50%;
 }
-.difficulty.hard {
-  color: #ff7a6e;
+.edit:active {
+  background: #1b2742;
+}
+.edit path {
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 </style>

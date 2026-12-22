@@ -7,7 +7,7 @@ import { GLIDER_STATS, STANDARD_GLIDER, STANDARD_WEIGHT, type GliderStats } from
  * value, from the lowest to the highest value of all gliders, and one shield
  * for each shield point.
  */
-const props = defineProps<{ vehicle: number; color: string; on: boolean }>();
+const props = defineProps<{ vehicle: number; color: string }>();
 
 /** Number of segments of a row. */
 const STEPS = 5;
@@ -32,7 +32,7 @@ const rows = computed(() => ROWS.map((r) => ({ label: r.label, level: level(r.va
 </script>
 
 <template>
-  <div v-if="on" class="stats" :style="{ '--c': color }">
+  <div class="stats" :style="{ '--c': color }">
     <template v-for="row in rows" :key="row.label">
       <span class="label">{{ row.label }}</span>
       <span class="segs" role="img" :aria-label="`${row.label} ${row.level} von ${STEPS}`">
@@ -46,7 +46,6 @@ const rows = computed(() => ROWS.map((r) => ({ label: r.label, level: level(r.va
       </svg>
     </span>
   </div>
-  <p v-else class="off">Eigenschaften aus: Alle Gleiter fahren gleich.</p>
 </template>
 
 <style scoped>
@@ -92,10 +91,5 @@ const rows = computed(() => ROWS.map((r) => ({ label: r.label, level: level(r.va
   fill: var(--c);
   stroke: var(--c);
   filter: drop-shadow(0 0 3px var(--c));
-}
-.off {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
 }
 </style>

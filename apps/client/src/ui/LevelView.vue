@@ -5,6 +5,7 @@ import { sound } from '../audio/engine.ts';
 import { analyzeLevels, LevelMic, MicError } from '../audio/level.ts';
 import { playerColor } from '../game/colors.ts';
 import type { Session } from '../net/session.ts';
+import CloseButton from './CloseButton.vue';
 
 /**
  * Volume matching of the devices (KONZEPT.md, section 8.10).
@@ -208,6 +209,12 @@ function cancel(): void {
   stopMic();
 }
 
+/** The X. On the device that measures, it also stops the pass. */
+function close(): void {
+  if (iMeasure.value) cancel();
+  open.value = false;
+}
+
 function stopMic(): void {
   if (startTimer) clearTimeout(startTimer);
   if (finishTimer) clearTimeout(finishTimer);
@@ -279,7 +286,7 @@ function setMax(on: boolean): void {
     <div class="level-sheet">
       <div class="head">
         <span class="title">Lautstärke angleichen</span>
-        <button v-if="!iMeasure" class="small" @click="open = false">Schließen</button>
+        <CloseButton :label="iMeasure ? 'Messung abbrechen' : 'Schließen'" @click="close" />
       </div>
 
       <!-- A pass runs. -->
@@ -305,9 +312,6 @@ function setMax(on: boolean): void {
             <span class="state">{{ slotState(s.player) === 'play' ? '♪ spielt' : slotState(s.player) === 'done' ? '✓' : '' }}</span>
           </li>
         </ul>
-        <div v-if="iMeasure" class="actions">
-          <button class="small" @click="cancel">Abbrechen</button>
-        </div>
       </template>
 
       <!-- Result of the round. -->

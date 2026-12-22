@@ -100,11 +100,8 @@ export interface RaceSetup extends RaceTiming {
   /** Area of each device in world mm, with the player id and the size of a CSS pixel in mm. */
   tiles: (TileRect & { player: string; mmPerPx: number })[];
   laps: number;
-  /**
-   * Properties of the glider of each car (KONZEPT.md, section 8.9). null when
-   * the host switched the properties off: all gliders drive the same.
-   */
-  gliders: GliderStats[] | null;
+  /** Properties of the glider of each car (KONZEPT.md, section 8.9). */
+  gliders: GliderStats[];
 }
 
 export interface RacePause extends RaceTiming {
@@ -184,8 +181,6 @@ export type ClientMessage =
   | { t: 'track'; back?: boolean | undefined }
   /** Host: switch track elements on or off (KONZEPT.md, section 7.5). */
   | { t: 'elements'; elements: Partial<TrackElements> }
-  /** Host: switch the properties of the gliders on or off (KONZEPT.md, section 8.9). */
-  | { t: 'gliderStats'; on: boolean }
   /** New name of this player, in the lobby. */
   | { t: 'name'; name: string }
   /** New glider of this player, in the lobby. */
@@ -225,8 +220,6 @@ export type ServerMessage =
       links?: LobbyLink[] | undefined;
       /** Track elements that the host switched on. */
       elements: TrackElements;
-      /** True when the gliders have their own properties (KONZEPT.md, section 8.9). */
-      gliderStats: boolean;
       players: PlayerInfo[];
       /** Can the host start, and if not, why. With the track for the preview. */
       plan: LobbyPlan;

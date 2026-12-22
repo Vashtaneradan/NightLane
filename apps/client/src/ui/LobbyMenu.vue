@@ -8,12 +8,10 @@ import SoundButton from './SoundButton.vue';
  * switch in place, so the menu stays open for them.
  */
 defineProps<{
-  /** Show "Strecke einstellen". */
-  host: boolean;
   /** Show "Geräte neu verbinden": the devices have links. Without links, the lobby has a large button. */
   reconnect: boolean;
 }>();
-const emit = defineEmits<{ close: []; connect: []; settings: []; level: []; leave: [] }>();
+const emit = defineEmits<{ close: []; connect: []; guide: []; level: []; leave: [] }>();
 </script>
 
 <template>
@@ -23,11 +21,11 @@ const emit = defineEmits<{ close: []; connect: []; settings: []; level: []; leav
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4H4v16h3M17 4h3v16h-3M8 12h8M10 9.5L7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5" /></svg>
       <span class="text">Geräte neu verbinden</span>
     </button>
-    <button v-if="host" class="row" @click="emit('settings')">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></svg>
-      <span class="text">Strecke einstellen<small>Kreuzung, Brücke, Steilkurve</small></span>
+    <button class="row" @click="emit('guide')">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M9.5 9.5a2.5 2.5 0 1 1 3.7 2.2c-.8 .45-1.2 .95-1.2 1.8M12 16.8v.01" /></svg>
+      <span class="text">Anleitung</span>
     </button>
-    <hr v-if="reconnect || host" />
+    <hr />
     <FullscreenButton row />
     <SoundButton row />
     <button class="row" @click="emit('level')">
@@ -55,7 +53,7 @@ const emit = defineEmits<{ close: []; connect: []; settings: []; level: []; leav
   right: 0;
   z-index: 21;
   width: 262px;
-  max-height: calc(100dvh - 84px);
+  max-height: calc(100dvh - 66px);
   overflow-y: auto;
   padding: 4px 0;
   border: 1px solid rgba(143, 163, 199, 0.4);
@@ -102,14 +100,9 @@ const emit = defineEmits<{ close: []; connect: []; settings: []; level: []; leav
 /* Phone across: all rows fit without scrolling. */
 @media (max-height: 420px) {
   .menu :deep(.row) {
-    min-height: 40px;
-    padding-block: 2px;
+    min-height: 38px;
+    padding-block: 1px;
   }
-}
-small {
-  display: block;
-  font-size: 12px;
-  color: var(--muted);
 }
 hr {
   height: 1px;

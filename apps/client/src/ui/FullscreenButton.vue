@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, shallowRef } from 'vue';
 import { canAddToHomeScreen, fullscreenSupported, isFullscreen, onFullscreenChange, toggleFullscreen } from '../net/fullscreen.ts';
+import CloseButton from './CloseButton.vue';
 
 /**
  * Full screen on or off (KONZEPT.md, section 9). In the top right corner next
@@ -41,9 +42,11 @@ function click(): void {
   </button>
   <div v-if="hint" class="hint" @click="hint = false">
     <div class="box">
-      <strong>Vollbild auf dem iPhone</strong>
+      <div class="head">
+        <strong>Vollbild auf dem iPhone</strong>
+        <CloseButton />
+      </div>
       <p>Tippe unten auf „Teilen“ und dann auf „Zum Home-Bildschirm“. Öffne NightLane danach über das neue Symbol: Dann gibt es keine Adresszeile.</p>
-      <button class="small">OK</button>
     </div>
   </div>
 </template>
@@ -89,18 +92,15 @@ svg {
   border-radius: 14px;
   border: 1px solid var(--line);
   background: var(--panel);
-  text-align: center;
+}
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 .box p {
-  margin: 10px 0 14px;
+  margin: 10px 0 0;
   line-height: 1.4;
-}
-.box button {
-  font: inherit;
-  color: var(--text);
-  background: #16203a;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-  padding: 8px 18px;
 }
 </style>
