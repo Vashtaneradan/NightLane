@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { TICK_RATE, type ResultRow } from '@nightlane/shared';
 import { buildResult, formatClock, formatRaceTime, LANE_SECONDS } from './result.ts';
 
-function row(player: string, place: number, total: number, best: number, crashes = 0): ResultRow {
+function row(player: string, place: number, total: number, best: number, crashes = 0, presses = 0): ResultRow {
   return {
     player,
     name: player.toUpperCase(),
@@ -11,6 +11,7 @@ function row(player: string, place: number, total: number, best: number, crashes
     totalTicks: Math.round(total * TICK_RATE),
     bestLapTicks: Math.round(best * TICK_RATE),
     crashes,
+    presses,
   };
 }
 
@@ -83,24 +84,42 @@ describe('buildResult', () => {
     expect(finn?.time).toBe('');
   });
 
-  it('names the fastest lap, also when it is not from the winner', () => {
-    expect(buildResult(rows, null).fastest).toEqual({ players: [{ name: 'MAX', color: 0 }], time: '12,48' });
-  });
-
-  it('names the most crashes, also for a car that did not finish', () => {
-    expect(buildResult(rows, null).crashes).toEqual({ players: [{ name: 'FINN', color: 0 }], count: 6 });
+  it('names the fastest lap, the most presses of the gas and the most crashes', () => {
+    const board = buildResult(
+      [row('cem', 1, 64.37, 12.61, 0, 40), row('max', 2, 67.02, 12.48, 3, 95), row('finn', 0, 0, 13.85, 6, 12)],
+      null,
+    );
+    expect(board.awards).toEqual([
+      { title: 'Schnellste Runde', players: [{ name: 'MAX', color: 0 }], value: '12,48', good: true },
+      { title: 'Nervöser Finger', players: [{ name: 'MAX', color: 0 }], value: '95× Gas', good: false },
+      { title: 'Crasher', players: [{ name: 'FINN', color: 0 }], value: '6 Abflüge', good: false },
+    ]);
   });
 
   it('names all players with the same value', () => {
-    const board = buildResult([row('a', 1, 60, 12, 2), row('b', 2, 61, 12, 2)], null);
-    expect(board.fastest?.players.map((p) => p.name)).toEqual(['A', 'B']);
-    expect(board.crashes?.players.map((p) => p.name)).toEqual(['A', 'B']);
+    const board = buildResult([row('a', 1, 60, 12, 2, 7), row('b', 2, 61, 12, 2, 7)], null);
+    expect(board.awards.map((a) => a.players.map((p) => p.name))).toEqual([
+      ['A', 'B'],
+      ['A', 'B'],
+      ['A', 'B'],
+    ]);
   });
 
-  it('has no lines below the list without a full lap and without a crash', () => {
+  it('uses the singular for one crash', () => {
+    const board = buildResult([row('a', 1, 60, 12, 1)], null);
+    expect(board.awards.find((a) => a.title === 'Crasher')?.value).toBe('1 Abflug');
+  });
+
+  it('has no line below the list without a value above 0', () => {
     const board = buildResult([row('a', 0, 0, 0), row('b', 0, 0, 0)], null);
     expect(board.lines.every((l) => !l.finished)).toBe(true);
-    expect(board.fastest).toBeNull();
-    expect(board.crashes).toBeNull();
+    expect(board.awards).toEqual([]);
+  });
+
+  it('has no line for the presses from a server that does not send them', () => {
+    const old = { ...row('a', 1, 60, 12, 1) } as Partial<ResultRow>;
+    delete old.presses;
+    const board = buildResult([old as ResultRow], null);
+    expect(board.awards.map((a) => a.title)).toEqual(['Schnellste Runde', 'Crasher']);
   });
 });
