@@ -81,7 +81,7 @@ pnpm dev
 
 1. Im Terminal steht eine `Network`-Adresse, zum Beispiel `http://192.168.x.y:5173/`. Öffne sie auf einem Handy im selben WLAN und tippe auf „Neuen Raum erstellen“.
 2. In der Lobby zeigt „Einladen“ den QR-Code für die anderen Geräte.
-3. Geräte aneinanderlegen, „Jetzt verbinden“, dann „Einzelrennen“ oder „Grand Prix“ (vier Strecken mit Gesamtwertung).
+3. Geräte aneinanderlegen, „Jetzt verbinden“, dann „Rennen starten“ oder „Grand Prix“ (vier Strecken mit Gesamtwertung).
 
 Ohne Handys geht es auch: Jedes Browserfenster am Rechner zählt als ein Gerät, Gas gibt die Leertaste.
 
