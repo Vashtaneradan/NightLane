@@ -353,7 +353,7 @@ function laneStyle(line: ResultLine, sum: TotalLine | null, row: number): Record
 
 /* The points need less room than the time, so the names get more. */
 .total .race {
-  --name-w: 148px;
+  --name-w: 138px;
   --time-w: 56px;
 }
 
@@ -378,7 +378,8 @@ function laneStyle(line: ResultLine, sum: TotalLine | null, row: number): Record
   --track-line: 2;
   flex: 1;
   min-width: 0;
-  height: 24px;
+  height: 22px;
+  margin-top: 1px;
 }
 
 .tracks .easy {
@@ -784,7 +785,13 @@ button.primary {
   }
 
   .total .race {
-    --name-w: 132px;
+    --name-w: 124px;
+  }
+
+  /* Four tracks next to each other need some room between them. */
+  .tracks > * {
+    height: 19px;
+    margin-top: 3px;
   }
 
   .buttons {
