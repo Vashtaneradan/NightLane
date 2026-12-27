@@ -35,7 +35,7 @@ const repair = computed(() => {
   return `Angeschlagen · ${form.value === 'narrow' ? 'Rep.' : 'Reparatur'} ${h.cleanLaps}/${h.repairLaps}`;
 });
 /** The line with the number of the race in a Grand Prix makes the countdown higher, in CSS px. */
-const WHICH_HEIGHT = 20;
+const WHICH_HEIGHT = 32;
 /** Before the start, the number does not cover the start line. */
 const countdownStyle = computed(() => {
   const h = props.hud;
@@ -380,6 +380,8 @@ function slipColor(color: string, slip: number): string {
   text-shadow: 0 0 24px currentColor;
 }
 .which {
+  /* Not directly at the edge of the screen, when the countdown goes to the top. */
+  padding-top: 12px;
   margin-bottom: -8px;
   font-size: 20px;
   line-height: 28px;
