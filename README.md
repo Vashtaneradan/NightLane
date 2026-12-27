@@ -20,8 +20,8 @@ Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer
   <tr>
     <td width="25%"><img src="docs/images/start.webp" alt="Startseite mit Logo, Namensfeld, Feld für den Raumcode und der Taste „Neuen Raum erstellen“"></td>
     <td width="25%"><img src="docs/images/verbinden.webp" alt="Geräte verbinden: Die Ränder des Handys leuchten in den Farben der Nachbarn, in der Mitte liegt die Karte mit sechs Geräten"></td>
-    <td width="25%"><img src="docs/images/lobby.webp" alt="Lobby mit der Karte der Strecke über sechs Handys. Darüber stehen 3, 5 oder 8 Runden zur Wahl, darunter liegen weitere Strecken als kleine Bilder, dann kommen der eigene Gleiter und die Taste „Rennen starten“"></td>
-    <td width="25%"><img src="docs/images/zieleinlauf.webp" alt="Zieleinlauf mit sechs Gleitern an der Ziellinie, die ersten drei liegen 0,23 Sekunden auseinander. Darunter stehen „Schnellste Runde“, „Nervöser Finger“ und „Crasher“"></td>
+    <td width="25%"><img src="docs/images/lobby.webp" alt="Lobby mit der Karte der Strecke über sechs Handys. Darüber stehen 3, 5 oder 8 Runden zur Wahl, darunter liegen weitere Strecken als kleine Bilder, dann kommen das Schild mit dem eigenen Namen, der eigene Gleiter und die Tasten „Rennen starten“ und „Grand Prix“"></td>
+    <td width="25%"><img src="docs/images/zieleinlauf.webp" alt="Zieleinlauf mit sechs Gleitern an der Ziellinie, die ersten drei liegen 0,82 Sekunden auseinander. Darunter stehen „Schnellste Runde“, „Nervöser Finger“ und „Crasher“"></td>
   </tr>
   <tr>
     <td valign="top"><b>1. Treffen</b><br>Eine Person macht einen Raum auf, alle anderen scannen den QR-Code. Es läuft im Browser, auf Android und iOS, ohne App Store.</td>
@@ -30,6 +30,18 @@ Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer
     <td valign="top"><b>4. Fahren</b><br>Drei, fünf oder acht Runden, dann das Fotofinish mit Titeln wie „Crasher“ und „Nervöser Finger“. Und dann natürlich die Revanche, oder gleich ein Grand Prix über vier Strecken.</td>
   </tr>
 </table>
+
+## Grand Prix
+
+<img src="docs/images/grand-prix.webp" align="right" width="46%" alt="Zwei Bilder aus einem Grand Prix. Links der Gesamtstand nach drei von vier Rennen: Je mehr Punkte ein Gleiter hat, desto weiter vorn steht er auf seiner Bahn. Rechts der Gesamtsieg: Sam steht mit 27 Punkten oben auf dem Siegertreppchen, daneben Robin und Jo, dazu fliegt Konfetti">
+
+Ein Rennen ist euch zu wenig? Dann startet der Host in der Lobby mit dem Pokal einen Grand Prix: vier Rennen auf vier Strecken, von leicht bis schwer. Das geht ab zwei Geräten und dauert mit fünf Runden pro Rennen vier bis fünf Minuten.
+
+Nach jedem Rennen gibt es Punkte, und die Gleiter fahren weiter zum Gesamtstand. So seht ihr sofort, wer aufholt und wer zurückfällt.
+
+Am Ende stehen die ersten drei auf dem Siegertreppchen, und Konfetti fliegt in der Farbe des Siegers.
+
+<br clear="right">
 
 ## Sechs Handys, eine Strecke
 
