@@ -11,6 +11,7 @@ import {
   LEVEL_SLOT_MS,
   PAUSE_LEAD_TICKS,
   PAUSE_LIMIT_MS,
+  racePoints,
   raceStands,
   raceTick,
   RollbackSim,
@@ -541,6 +542,114 @@ describe('race', () => {
     expect(again.last('state')?.state.tick).toBeGreaterThan(0);
     // The device starts again with the gas off.
     expect(a.all('input').some((m) => m.car === 1 && m.gas === false)).toBe(true);
+  });
+});
+
+describe('overall ranking (KONZEPT.md, section 4.5)', () => {
+  /** All devices drive until the race is over. The first one drives best, the last one presses the gas too short. */
+  function driver({ room, advance }: ReturnType<typeof setup>) {
+    return (conns: FakeConn[]): void => {
+      for (let ms = 0; ms < 200000 && room.running; ms += 50) {
+        advance(50);
+        conns.forEach((x, i) => room.message(x, { t: 'input', seq: ms, tick: Number.NaN, gas: ms % 600 < 350 - 50 * i }));
+        room.update();
+      }
+    };
+  }
+
+  it('goes on with each race from the result until the host goes back to the lobby', () => {
+    const s = setup();
+    const { room, join } = s;
+    const drive = driver(s);
+    const [a, b] = [join('A'), join('B')];
+    room.message(a, { t: 'start' });
+    expect(a.last('race')!.grandPrix).toBeUndefined();
+    drive([a, b]);
+    const first = b.last('result')!;
+    expect(first.series.grandPrix).toBeUndefined();
+    expect(first.series.tracks.length).toBe(1);
+    expect(first.series.standings.map((x) => [x.player, x.points])).toEqual(first.rows.map((r) => [r.player, racePoints(r.place)]));
+
+    room.message(a, { t: 'track' });
+    room.message(a, { t: 'start' });
+    drive([a, b]);
+    const second = b.last('result')!;
+    expect(second.series.tracks.length).toBe(2);
+    expect(second.series.tracks[1]).not.toEqual(second.series.tracks[0]);
+    for (const line of second.series.standings) {
+      const places = [first, second].map((m) => m.rows.find((r) => r.player === line.player)!.place);
+      expect(line.places).toEqual(places);
+      expect(line.points).toBe(racePoints(places[0]!) + racePoints(places[1]!));
+    }
+
+    room.message(a, { t: 'lobby' });
+    room.message(a, { t: 'start' });
+    drive([a, b]);
+    expect(b.last('result')!.series.standings.map((x) => x.places.length)).toEqual([1, 1]);
+  });
+
+  it('drives a Grand Prix on four tracks from easy to hard, with other lanes in each race', () => {
+    const s = setup();
+    const { room, join, phone } = s;
+    const drive = driver(s);
+    const conns = ['A', 'B', 'C', 'D'].map((name) => join(name));
+    conns.forEach((x, tile) => room.message(x, { t: 'tile', tile, ...phone }));
+    const [a] = conns as [FakeConn];
+    room.message(a, { t: 'laps', laps: 3 });
+    const { plan } = a.last('lobby')!;
+    expect(plan.grandPrix.length).toBe(4);
+    const wanted = plan.grandPrix.map((i) => plan.choices[i]);
+    const shown = plan.variant;
+
+    room.message(a, { t: 'start', grandPrix: true });
+    const firstCar: string[] = [];
+    for (let race = 1; race <= 4; race++) {
+      const setup = a.last('race')!;
+      expect(setup.grandPrix).toEqual({ race, races: 4 });
+      firstCar.push(setup.cars[0]!);
+      expect([...setup.cars].sort()).toEqual(conns.map((x) => x.playerId).sort());
+      // Each device still shows its own part of the table.
+      expect(setup.tiles.map((t) => t.player)).toEqual(conns.map((x) => x.playerId));
+      drive(conns);
+      const { series } = a.last('result')!;
+      expect(series.grandPrix).toEqual({ race, races: 4 });
+      expect(series.tracks).toEqual(wanted.slice(0, race));
+      expect(series.standings.every((x) => x.places.length === race)).toBe(true);
+      // The result shows the tracks that still come.
+      const now = a.last('lobby')!.plan.grandPrix;
+      if (race < 4) expect(now).toEqual(plan.grandPrix);
+      else expect(now).not.toEqual(plan.grandPrix);
+      room.message(a, { t: 'start' });
+    }
+    expect(new Set(firstCar).size).toBe(4);
+    // After the last race, a start without grandPrix is a single race on the track of the lobby.
+    expect(a.last('race')!.grandPrix).toBeUndefined();
+    drive(conns);
+    expect(a.last('result')!.series.standings[0]!.places.length).toBe(1);
+    room.message(a, { t: 'lobby' });
+    expect(a.last('lobby')!.plan.variant).toBe(shown);
+    // The next Grand Prix has other tracks.
+    expect(a.last('lobby')!.plan.grandPrix).not.toEqual(plan.grandPrix);
+  });
+
+  it('goes on without a player who leaves, and gives a new player points from the next race on', () => {
+    const s = setup();
+    const { room, join } = s;
+    const drive = driver(s);
+    const [a, b, c] = ['A', 'B', 'C'].map((name) => join(name)) as [FakeConn, FakeConn, FakeConn];
+    room.message(a, { t: 'start', grandPrix: true });
+    drive([a, b, c]);
+    room.close(c);
+    room.message(a, { t: 'start' });
+    expect(a.last('race')!.grandPrix).toEqual({ race: 2, races: 4 });
+    drive([a, b]);
+    expect(a.last('result')!.series.standings.map((x) => x.player).sort()).toEqual([a.playerId, b.playerId].sort());
+    const d = join('D');
+    room.message(a, { t: 'start' });
+    drive([a, b, d]);
+    const line = a.last('result')!.series.standings.find((x) => x.player === d.playerId)!;
+    expect(line.places.slice(0, 2)).toEqual([null, null]);
+    expect(line.before).toBe(0);
   });
 });
 

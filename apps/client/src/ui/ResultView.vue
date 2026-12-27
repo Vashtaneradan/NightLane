@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import type { TrackChoice } from '@nightlane/shared';
 import { playerColor, playerColorAlpha, playerColorOn } from '../game/colors.ts';
-import { buildResult, type ResultLine } from '../game/result.ts';
+import { buildResult, buildTotal, type ResultLine, type TotalLine } from '../game/result.ts';
 import type { Session } from '../net/session.ts';
+import { CUP } from './cup.ts';
 import GliderIcon from './GliderIcon.vue';
+import ResultPodium from './ResultPodium.vue';
+import { useRise } from './riseTo.ts';
+import TrackPicture from './TrackPicture.vue';
 import { trackShot } from './trackShot.ts';
 
 /**
@@ -12,6 +17,10 @@ import { trackShot } from './trackShot.ts';
  * line as it was behind the winner. Right of the line the time of the winner
  * and the time behind the winner for the others. Times never wrap. Behind
  * all of it, the track of this device from the end of the race, very dim.
+ *
+ * In a series of races (section 4.5) the gliders then drive on: the lanes
+ * change to the overall order, and each glider stands as far as its points.
+ * After the last race of a Grand Prix, the podium follows.
  */
 const props = defineProps<{ session: Session }>();
 const emit = defineEmits<{ leave: [] }>();
@@ -19,6 +28,10 @@ const st = props.session.state;
 
 /** Background of the road. The lanes and the names use it too. */
 const ROAD = '#0f1522';
+/** Time of the photo finish before the overall ranking shows, in ms. Long enough to read the awards. */
+const RACE_SHOW_MS = 5000;
+/** Most tracks above the lanes. Many single races one after the other show only the last ones. */
+const MOST_TRACKS = 6;
 
 const board = computed(() => buildResult(st.result?.rows ?? [], st.you));
 const isHost = computed(() => st.lobby?.players.find((p) => p.id === st.you)?.host === true);
@@ -38,16 +51,70 @@ function again(nextTrack: boolean): void {
   props.session.send({ t: 'start' });
 }
 
+// Overall ranking of the series, if there is one.
+const series = computed(() => st.result?.series ?? null);
+const grandPrix = computed(() => series.value?.grandPrix ?? null);
+/** The Grand Prix has more races. */
+const goesOn = computed(() => grandPrix.value !== null && grandPrix.value.race < grandPrix.value.races);
+const total = computed(() => (st.result && series.value ? buildTotal(st.result.rows, series.value, st.you) : null));
+const view = ref<'race' | 'total'>('race');
+/** The lanes show the overall ranking. */
+const showsTotal = computed(() => view.value === 'total' && total.value !== null);
+const podium = computed(() => showsTotal.value && total.value?.final === true);
+let timer: ReturnType<typeof setTimeout> | undefined;
+onMounted(() => {
+  if (total.value) timer = setTimeout(() => (view.value = 'total'), RACE_SHOW_MS);
+});
+onBeforeUnmount(() => clearTimeout(timer));
+/** The player looks at one of the two. From then on, it does not change by itself. */
+function show(next: 'race' | 'total'): void {
+  clearTimeout(timer);
+  view.value = next;
+}
+const rise = useRise(() => showsTotal.value, 300, 900);
+
+/** Track of the next race of the Grand Prix, from the devices that are connected now. */
+const nextTracks = computed<TrackChoice[]>(() => {
+  const p = plan.value;
+  if (!goesOn.value || !p?.ok) return [];
+  return p.grandPrix.slice(grandPrix.value?.race).flatMap((i) => p.choices[i] ?? []);
+});
+/** Tracks above the lanes: the ones of the races so far, and in a Grand Prix the ones that still come. */
+const tracks = computed(() => [
+  ...(series.value?.tracks ?? []).slice(-MOST_TRACKS).map((track) => ({ track, done: true })),
+  ...nextTracks.value.map((track) => ({ track, done: false })),
+]);
+/** The lanes have a mark after each race, when each one has its track above them. */
+const parts = computed(() => (tracks.value.length === (total.value?.races ?? total.value?.race) ? tracks.value.length : 0));
+
+const label = computed(() => {
+  const gp = grandPrix.value;
+  if (gp) return podium.value ? 'Grand Prix' : `Rennen ${gp.race} von ${gp.races}`;
+  return showsTotal.value ? `${total.value?.race} Rennen` : `${st.lobby?.laps} Runden`;
+});
+const title = computed(() => (podium.value ? 'Gesamtsieg' : showsTotal.value ? 'Gesamt' : 'Zieleinlauf'));
+
+/** The lobby ends a Grand Prix, and the points are gone. */
+function toLobby(): void {
+  if (goesOn.value && plan.value?.ok && !window.confirm('Grand Prix beenden?')) return;
+  props.session.send({ t: 'lobby' });
+}
+
 /** Glider of the player. Without a choice, the server uses the color index. */
-function vehicleOf(line: ResultLine): number {
+function vehicleOf(line: { player: string; color: number }): number {
   return st.lobby?.players.find((p) => p.id === line.player)?.vehicle ?? line.color;
 }
 
-function laneStyle(line: ResultLine): Record<string, string | number> {
+/** Each line of the race with its line of the overall ranking. */
+const lines = computed(() => board.value.lines.map((race, row) => ({ race, total: total.value?.lines.find((t) => t.row === row) ?? null })));
+
+function laneStyle(line: ResultLine, sum: TotalLine | null, row: number): Record<string, string | number> {
+  const now = showsTotal.value ? sum : null;
   return {
     '--c': playerColor(line.color),
     '--glow': playerColorAlpha(line.color, 0.6),
-    '--lane': line.lane ?? 0,
+    '--lane': now?.lane ?? line.lane ?? 1,
+    '--shift': now ? now.place - 1 - row : 0,
     '--lane-line': playerColorAlpha(line.color, line.me ? 0.5 : 0.3),
     '--lane-bg': line.me ? playerColorOn(line.color, 0.12, ROAD) : ROAD,
   };
@@ -55,45 +122,69 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 </script>
 
 <template>
-  <main class="result">
+  <main class="result" :class="{ series: total !== null, total: showsTotal, 'grand-prix': grandPrix !== null }">
     <div v-if="trackShot" class="backdrop" :style="{ backgroundImage: `url(${trackShot})` }" aria-hidden="true" />
     <header class="head">
-      <h1>Zieleinlauf</h1>
-      <div class="label">{{ st.lobby?.laps }} Runden</div>
+      <div class="title">
+        <h1>{{ title }}</h1>
+        <div class="label">{{ label }}</div>
+      </div>
+      <div v-if="total" class="views" role="group" aria-label="Ansicht">
+        <button :aria-pressed="!showsTotal" aria-label="Zieleinlauf" title="Zieleinlauf" @click="show('race')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4M5 5h14v9H5" /><path class="fill" d="M5 5h3.5v3H5zM12 5h3.5v3H12zM8.5 8H12v3H8.5zM15.5 8H19v3h-3.5zM5 11h3.5v3H5zM12 11h3.5v3H12z" /></svg>
+        </button>
+        <button :aria-pressed="showsTotal" aria-label="Gesamtwertung" title="Gesamtwertung" @click="show('total')">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="CUP" /></svg>
+        </button>
+      </div>
     </header>
 
-    <div class="road">
-      <div class="finish" aria-hidden="true" />
-      <ol class="lanes">
-        <li v-for="r in board.lines" :key="r.player" :class="{ out: !r.finished }" :style="laneStyle(r)">
-          <span class="line" aria-hidden="true" />
-          <span v-if="r.finished" class="car" aria-hidden="true">
-            <span class="trail" />
-            <GliderIcon class="glider" :vehicle="vehicleOf(r)" :color="playerColor(r.color)" />
-          </span>
-          <span v-else class="dnf">nicht im Ziel</span>
-          <span class="who">
-            <span class="place">{{ r.finished ? r.place : '–' }}</span>
-            <span class="name">{{ r.name }}</span>
-          </span>
-          <span v-if="r.finished" class="time">{{ r.time }}</span>
-        </li>
-      </ol>
-    </div>
-
-    <dl v-if="board.awards.length > 0" class="awards">
-      <div v-for="a in board.awards" :key="a.title">
-        <dt>{{ a.title }}</dt>
-        <dd>
-          <span class="names">
-            <template v-for="(p, i) in a.players" :key="i">
-              <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
-            </template>
-          </span>
-          <span class="value" :class="{ good: a.good }">{{ a.value }}</span>
-        </dd>
+    <ResultPodium v-if="podium && total" class="stand" :lines="total.lines" :tracks="tracks.map((t) => t.track)" :vehicle-of="vehicleOf" :rise="rise" />
+    <template v-else>
+      <div class="race">
+        <div v-if="total" class="tracks" aria-hidden="true">
+          <TrackPicture v-for="(t, k) in tracks" :key="k" :class="[t.track.difficulty, { open: !t.done }]" :picture="t.track.picture" />
+        </div>
+        <div class="road">
+          <div v-if="total" class="marks" aria-hidden="true"><i v-for="k in Math.max(0, parts - 1)" :key="k" /></div>
+          <div class="finish" aria-hidden="true" />
+          <ol class="lanes">
+            <li v-for="({ race: r, total: sum }, row) in lines" :key="r.player" :class="{ out: !r.finished && !showsTotal, me: r.me }" :style="laneStyle(r, sum, row)">
+              <span class="line" aria-hidden="true" />
+              <span v-if="r.finished || showsTotal" class="car" aria-hidden="true">
+                <span class="trail" />
+                <GliderIcon class="glider" :vehicle="vehicleOf(r)" :color="playerColor(r.color)" />
+              </span>
+              <span v-else class="dnf">nicht im Ziel</span>
+              <span class="who">
+                <span class="place">{{ showsTotal && sum ? sum.place : r.finished ? r.place : '–' }}</span>
+                <span class="name">{{ r.name }}</span>
+                <svg v-if="showsTotal && sum && sum.moved !== 0" class="moved" :class="{ up: sum.moved > 0 }" viewBox="0 0 10 8" role="img" :aria-label="sum.moved > 0 ? 'aufgestiegen' : 'abgestiegen'"><path d="M5 0l5 8H0z" /></svg>
+              </span>
+              <span v-if="showsTotal && sum" class="points">{{ Math.round(sum.points - sum.gained * (1 - rise)) }}</span>
+              <span v-else-if="r.finished || sum" class="time">
+                <span>{{ r.time }}</span>
+                <b v-if="sum">+{{ sum.gained }}</b>
+              </span>
+            </li>
+          </ol>
+        </div>
       </div>
-    </dl>
+
+      <dl v-if="board.awards.length > 0" class="awards">
+        <div v-for="a in board.awards" :key="a.title">
+          <dt>{{ a.title }}</dt>
+          <dd>
+            <span class="names">
+              <template v-for="(p, i) in a.players" :key="i">
+                <span v-if="i > 0">, </span><span class="who-name" :style="{ color: playerColor(p.color) }">{{ p.name }}</span>
+              </template>
+            </span>
+            <span class="value" :class="{ good: a.good }">{{ a.value }}</span>
+          </dd>
+        </div>
+      </dl>
+    </template>
 
     <div class="actions">
       <div v-if="!isHost" class="guest">
@@ -103,12 +194,20 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
           Verlassen
         </button>
       </div>
+      <div v-else-if="plan?.ok && grandPrix" class="buttons">
+        <button v-if="goesOn" class="primary next" @click="again(false)">
+          <TrackPicture v-if="nextTracks[0]" class="picture" :picture="nextTracks[0].picture" />
+          Nächstes Rennen
+        </button>
+        <button v-else class="primary" @click="session.send({ t: 'start', grandPrix: true })">Neuer Grand Prix</button>
+        <button @click="toLobby">Lobby</button>
+      </div>
       <div v-else-if="plan?.ok" class="buttons">
         <button class="primary" @click="again(false)">Revanche</button>
         <button v-if="plan.variants > 1" @click="again(true)">Nächste Strecke</button>
-        <button @click="session.send({ t: 'lobby' })">Lobby</button>
+        <button @click="toLobby">Lobby</button>
       </div>
-      <button v-else class="primary" @click="session.send({ t: 'lobby' })">Zurück zur Lobby</button>
+      <button v-else class="primary" @click="toLobby">Zurück zur Lobby</button>
     </div>
   </main>
 </template>
@@ -165,9 +264,56 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 .head {
   grid-area: head;
   display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 10px;
+}
+
+.title {
+  display: flex;
   flex-direction: column-reverse;
   gap: 2px;
-  padding: 0 10px;
+}
+
+/* A flag for the race and a cup for the overall ranking. */
+.views {
+  flex: none;
+  display: flex;
+  gap: 3px;
+  margin-right: -6px;
+  padding: 3px;
+  border-radius: 13px;
+  background: #131c33;
+}
+
+.views button {
+  width: 44px;
+  min-height: 36px;
+  padding: 7px 10px;
+  border: none;
+  color: #a9b7d3;
+}
+
+.views button[aria-pressed='true'] {
+  background: #26355a;
+  color: #fff;
+}
+
+.views svg {
+  display: block;
+  width: 24px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.views .fill {
+  fill: currentColor;
+  stroke: none;
 }
 
 .head h1 {
@@ -185,8 +331,7 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   color: var(--muted);
 }
 
-/* The road: one lane for each player, one finish line over all lanes. */
-.road {
+.race {
   --name-w: 128px;
   --time-w: 80px;
   --lane-h: 44px;
@@ -194,10 +339,93 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   --trail-w: 90px;
   /* The glider can go this far under the fading end of the name. */
   --under-name: 24px;
+  /* From the nose of a glider at the start of its lane to the finish line. */
+  --lane-from: calc(var(--name-w) - var(--under-name) + var(--glider-w));
+  --lane-to: calc(var(--time-w) + 8px);
   grid-area: road;
+  margin-top: 18px;
+}
+
+/* In a series: the time and the points of the race, then only the sum of the points. */
+.series .race {
+  --time-w: 104px;
+}
+
+/* The points need less room than the time, so the names get more. */
+.total .race {
+  --name-w: 138px;
+  --time-w: 56px;
+}
+
+/* The tracks of the series above the lanes, each one above its part of the way. */
+.tracks {
+  display: flex;
+  height: 0;
+  margin: 0 var(--lane-to) 0 var(--lane-from);
+  opacity: 0;
+  transition:
+    height 0.5s,
+    opacity 0.4s;
+}
+
+.total .tracks {
+  height: 32px;
+  opacity: 1;
+  transition-delay: 0s, 0.4s;
+}
+
+.tracks > * {
+  --track-line: 2;
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  margin-top: 1px;
+}
+
+.tracks .easy {
+  color: #5fe08a;
+}
+
+.tracks .medium {
+  color: #ffc53d;
+}
+
+.tracks .hard {
+  color: #ff7a6e;
+}
+
+.tracks .open {
+  opacity: 0.35;
+}
+
+.marks {
+  position: absolute;
+  z-index: 2;
+  inset: 0 var(--lane-to) 0 var(--lane-from);
+  display: flex;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.total .marks {
+  opacity: 1;
+  transition-delay: 0.4s;
+}
+
+.marks::after,
+.marks i {
+  content: '';
+  flex: 1;
+}
+
+.marks i {
+  border-right: 1.5px dashed rgba(143, 163, 199, 0.4);
+}
+
+/* The road: one lane for each player, one finish line over all lanes. */
+.road {
   position: relative;
   isolation: isolate;
-  margin-top: 18px;
   padding: 6px 0;
   border-radius: 14px;
   background: #0f1522;
@@ -208,13 +436,21 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
 
 .finish {
   position: absolute;
-  z-index: 1;
+  z-index: 2;
   top: 0;
   bottom: 0;
   right: var(--time-w);
   width: 8px;
   opacity: 0.75;
   background: repeating-conic-gradient(var(--text) 0 25%, transparent 0 50%) 0 0 / 8px 8px;
+  transition:
+    right 0.7s,
+    opacity 0.7s;
+}
+
+/* Single races one after the other have no last race: the end of the lanes is no finish line. */
+.total:not(.grand-prix) .finish {
+  opacity: 0.15;
 }
 
 .lanes {
@@ -227,6 +463,14 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   position: relative;
   height: var(--lane-h);
   background: var(--lane-bg);
+  /* To the line of the overall ranking. */
+  transform: translateY(calc(var(--shift) * var(--lane-h)));
+  transition: transform 0.8s 0.3s cubic-bezier(0.5, 0, 0.2, 1);
+}
+
+/* The own line stays on top of the others when the order changes. The finish line is above all of them. */
+.lanes li.me {
+  z-index: 1;
 }
 
 .line {
@@ -249,6 +493,7 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
     var(--time-w) + 8px + var(--lane) *
       (100% - var(--time-w) - 8px - var(--name-w) + var(--under-name) - var(--glider-w))
   );
+  transition: right 1s 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 .trail {
@@ -318,6 +563,52 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   color: var(--muted);
 }
 
+/* The points of the race, next to the time. */
+.time b {
+  min-width: 34px;
+  margin-left: 2px;
+  text-align: right;
+  font-weight: 800;
+  color: var(--c);
+}
+
+.series .time {
+  font-size: 13px;
+}
+
+.series .time b {
+  font-size: 15px;
+}
+
+.moved {
+  flex: none;
+  width: 9px;
+  height: 7px;
+  fill: #ff7a6e;
+  transform: rotate(180deg);
+}
+
+.moved.up {
+  fill: var(--good);
+  transform: none;
+}
+
+.points {
+  position: absolute;
+  z-index: 3;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  width: var(--time-w);
+  padding-right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 20px;
+  font-weight: 800;
+  background: var(--lane-bg);
+}
+
 /* In the lane, in front of the finish line: the time column is too narrow for this text. */
 .dnf {
   position: absolute;
@@ -343,6 +634,19 @@ function laneStyle(line: ResultLine): Record<string, string | number> {
   padding: 12px 10px 0;
   border-top: 1px solid var(--line);
   font-size: 13px;
+  transition: opacity 0.4s;
+}
+
+/* They belong to the race. Their place stays free, so the lanes do not jump. */
+.total .awards {
+  opacity: 0;
+}
+
+/* The podium takes the place of the lanes and of the awards. */
+.stand {
+  grid-row: road-start / awards-end;
+  grid-column: 1 / -1;
+  margin-top: 14px;
 }
 
 .awards div {
@@ -406,6 +710,19 @@ button {
   padding: 10px 11px;
 }
 
+button.next {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.next .picture {
+  --track-line: 2.2;
+  width: 24px;
+  height: 24px;
+}
+
 button.primary {
   flex: 1;
   font-size: 17px;
@@ -459,8 +776,22 @@ button.primary {
     padding-right: max(12px, env(safe-area-inset-right));
   }
 
-  .road {
+  .race {
     --name-w: 116px;
+  }
+
+  .series .race {
+    --name-w: 104px;
+  }
+
+  .total .race {
+    --name-w: 124px;
+  }
+
+  /* Four tracks next to each other need some room between them. */
+  .tracks > * {
+    height: 19px;
+    margin-top: 3px;
   }
 
   .buttons {
@@ -488,7 +819,7 @@ button.primary {
     font-size: 26px;
   }
 
-  .road {
+  .race {
     --lane-h: 40px;
     margin-top: 12px;
   }
@@ -517,24 +848,49 @@ button.primary {
   }
 
   .head {
+    align-items: center;
+    /* Not under the buttons in the top right corner. */
+    padding-right: 100px;
+  }
+
+  .title {
     flex-direction: row;
     align-items: baseline;
     gap: 12px;
-    /* Not under the buttons in the top right corner. */
-    padding-right: 90px;
   }
 
   .head h1 {
     font-size: 26px;
   }
 
-  .road {
+  .race {
     --name-w: 160px;
     --time-w: 92px;
     --lane-h: 33px;
     --glider-w: 32px;
     --trail-w: 120px;
     margin: 10px 0;
+  }
+
+  .series .race {
+    --name-w: 160px;
+    --time-w: 120px;
+  }
+
+  .total .race {
+    --name-w: 180px;
+    --time-w: 70px;
+  }
+
+  /* No room for a row more: the tracks show only on higher screens. */
+  .total .tracks {
+    height: 0;
+    opacity: 0;
+  }
+
+  .stand {
+    grid-row: road;
+    margin: 6px 0 12px;
   }
 
   .awards {
@@ -573,7 +929,7 @@ button.primary {
     font-size: 22px;
   }
 
-  .road {
+  .race {
     --lane-h: 28px;
     --glider-w: 30px;
     margin: 8px 0;
@@ -614,9 +970,24 @@ button.primary {
 
 /* Lying across on a large screen: lanes as high as on a phone held upright. */
 @media (orientation: landscape) and (min-height: 560px) {
-  .road {
+  .race {
     --lane-h: 44px;
     --glider-w: 36px;
+  }
+
+  .total .tracks {
+    height: 32px;
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lanes li,
+  .car,
+  .finish,
+  .tracks,
+  .marks {
+    transition: none;
   }
 }
 </style>

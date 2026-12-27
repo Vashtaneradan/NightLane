@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { PICTURE_SIZE, type Difficulty, type TrackChoice } from '@nightlane/shared';
+import type { Difficulty, TrackChoice } from '@nightlane/shared';
 import { DIFFICULTY_NAMES } from './difficulty.ts';
+import TrackPicture from './TrackPicture.vue';
 
 /**
  * All tracks that fit as small pictures side by side, for the host (KONZEPT.md,
@@ -10,10 +11,6 @@ import { DIFFICULTY_NAMES } from './difficulty.ts';
  */
 const props = defineProps<{ choices: readonly TrackChoice[]; chosen: number }>();
 const emit = defineEmits<{ choose: [index: number] }>();
-
-/** Border around a track in its picture, for the width of the line. */
-const PAD = PICTURE_SIZE * 0.08;
-const VIEW = `${-PAD} ${-PAD} ${PICTURE_SIZE + 2 * PAD} ${PICTURE_SIZE + 2 * PAD}`;
 
 const label = (difficulty: Difficulty, k: number): string => `Strecke ${k + 1} von ${props.choices.length}, ${DIFFICULTY_NAMES[difficulty]}`;
 
@@ -54,7 +51,7 @@ function onWheel(ev: WheelEvent): void {
   <!-- The strip scrolls. A swipe over it is no swipe over the map. -->
   <div ref="root" class="strip" role="group" aria-label="Strecken" @pointerdown.stop @wheel.stop="onWheel">
     <button v-for="(c, k) in choices" :key="k" :class="[c.difficulty, { on: k === chosen }]" :aria-label="label(c.difficulty, k)" :title="label(c.difficulty, k)" :aria-pressed="k === chosen" @click="emit('choose', k)">
-      <svg :viewBox="VIEW" aria-hidden="true"><polygon :points="c.picture.join(' ')" /></svg>
+      <TrackPicture class="picture" :picture="c.picture" />
     </button>
   </div>
 </template>
@@ -112,16 +109,8 @@ button.on {
   background: #1b2742;
   color: #fff;
 }
-svg {
-  display: block;
+.picture {
   width: 100%;
   height: 100%;
-}
-polygon {
-  vector-effect: non-scaling-stroke;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 2.6;
-  stroke-linejoin: round;
 }
 </style>
