@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { GrandPrixRace } from '@nightlane/shared';
 import { formatTime } from '../game/game.ts';
 import { COUNTDOWN_GUIDE_SIZE, COUNTDOWN_SIZE, HUD_SIZES, placeCountdown, type HudSize } from '../game/hud.ts';
 import type { NetHudState } from '../game/netGame.ts';
@@ -10,6 +11,8 @@ const props = defineProps<{
   stats: boolean;
   /** The first race on this device: show how to drive before the start (KONZEPT.md, section 5, step 5). */
   firstRace: boolean;
+  /** Only in a Grand Prix: which race this is. It shows before the start (KONZEPT.md, section 4.5). */
+  grandPrix?: GrandPrixRace | undefined;
 }>();
 
 const count = computed(() => Math.ceil(props.hud.countdown));
@@ -31,14 +34,17 @@ const repair = computed(() => {
   const h = props.hud;
   return `Angeschlagen · ${form.value === 'narrow' ? 'Rep.' : 'Reparatur'} ${h.cleanLaps}/${h.repairLaps}`;
 });
+/** The line with the number of the race in a Grand Prix makes the countdown higher, in CSS px. */
+const WHICH_HEIGHT = 32;
 /** Before the start, the number does not cover the start line. */
 const countdownStyle = computed(() => {
   const h = props.hud;
+  const box = props.firstRace && h.beforeStart ? COUNTDOWN_GUIDE_SIZE : COUNTDOWN_SIZE;
   const { x, y } = placeCountdown({
     width: window.innerWidth,
     height: window.innerHeight,
     hud: h.placement,
-    box: props.firstRace && h.beforeStart ? COUNTDOWN_GUIDE_SIZE : COUNTDOWN_SIZE,
+    box: props.grandPrix && h.beforeStart ? { ...box, height: box.height + WHICH_HEIGHT } : box,
     keepClear: h.beforeStart ? h.keepClear : null,
   });
   return { color: h.color, left: `${x}px`, top: `${y}px` };
@@ -106,6 +112,7 @@ function slipColor(color: string, slip: number): string {
     </div>
 
     <div v-if="hud.countdown > 0" class="countdown" :style="countdownStyle">
+      <div v-if="grandPrix && hud.beforeStart" class="which">Rennen {{ grandPrix.race }} von {{ grandPrix.races }}</div>
       {{ count }}
       <div v-if="hud.car >= 0 && hud.beforeStart" class="youare">Du bist {{ hud.colorName }}</div>
       <div v-if="hud.car >= 0 && hud.beforeStart && firstRace" class="howto">
@@ -371,6 +378,17 @@ function slipColor(color: string, slip: number): string {
   font-weight: 800;
   line-height: 1.2;
   text-shadow: 0 0 24px currentColor;
+}
+.which {
+  /* Not directly at the edge of the screen, when the countdown goes to the top. */
+  padding-top: 12px;
+  margin-bottom: -8px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text);
+  text-shadow: none;
 }
 .howto {
   width: max-content;

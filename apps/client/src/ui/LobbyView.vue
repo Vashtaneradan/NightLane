@@ -14,6 +14,7 @@ import LobbyMenu from './LobbyMenu.vue';
 import NameEdit from './NameEdit.vue';
 import PlayerCard from './PlayerCard.vue';
 import QrCode from './QrCode.vue';
+import StartButtons from './StartButtons.vue';
 import { useSwipe } from './swipe.ts';
 import TrackCard from './TrackCard.vue';
 import TrackSettings from './TrackSettings.vue';
@@ -218,8 +219,8 @@ function choose(index: number): void {
   props.session.chooseTile(index);
 }
 
-function start(): void {
-  props.session.send({ t: 'start' });
+function start(grandPrix: boolean): void {
+  props.session.send({ t: 'start', grandPrix });
 }
 
 const link = computed(() => `${location.origin}${location.pathname}?room=${st.code}`);
@@ -370,7 +371,7 @@ watch(() => plan.value?.variant, swipe.arrived);
           Jetzt verbinden
         </button>
         <PlayerCard v-if="me" :me="me" @name="editing = true" @glider="pickGlider = true" />
-        <button v-if="isHost" class="primary" :disabled="!plan?.ok" @click="start">Rennen starten</button>
+        <StartButtons v-if="isHost" :plan="plan" :players="line.length" @start="start" />
         <p v-else class="wait">
           <span class="pulse" :style="{ color: host ? playerColor(host.color) : undefined }"><i /><i /><i /></span>
           <span><strong :style="{ color: host ? playerColor(host.color) : undefined }">{{ host?.name ?? 'Der Host' }}</strong> startet das Rennen</span>
@@ -449,16 +450,6 @@ button {
   border-radius: 10px;
   padding: 10px 14px;
   cursor: pointer;
-}
-button.primary {
-  flex: none;
-  min-height: 52px;
-  border: none;
-  border-radius: 14px;
-  background: var(--accent);
-  color: #04211f;
-  font-size: 18px;
-  font-weight: 700;
 }
 button.accent {
   display: flex;
@@ -869,9 +860,6 @@ header {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-.actions .primary {
-  flex: 1;
 }
 .tapzone {
   position: absolute;

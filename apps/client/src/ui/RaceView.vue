@@ -58,7 +58,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="host" class="stage" />
-  <NetHud v-if="hud && !paused" :hud="hud" :stats="stats" :first-race="firstRace" />
+  <NetHud v-if="hud && !paused" :hud="hud" :stats="stats" :first-race="firstRace" :grand-prix="race.grandPrix" />
   <PauseView v-if="paused" :session="session" />
   <div v-if="finishing" class="finish">
     <div class="big">FINISH</div>

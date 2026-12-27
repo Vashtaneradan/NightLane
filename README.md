@@ -27,7 +27,7 @@ Drücken heißt Gas, loslassen heißt bremsen. Mehr Steuerung gibt es nicht. Wer
     <td valign="top"><b>1. Treffen</b><br>Eine Person macht einen Raum auf, alle anderen scannen den QR-Code. Es läuft im Browser, auf Android und iOS, ohne App Store.</td>
     <td valign="top"><b>2. Verbinden</b><br>Geräte hinlegen, wie ihr wollt. Dann tippt ihr dort, wo sich zwei berühren, gleichzeitig auf beide Ränder.</td>
     <td valign="top"><b>3. Strecke wählen</b><br>Das Spiel baut Strecken, die genau auf eure Anordnung passen, von Easy bis Hard. Wer den Raum aufgemacht hat, tippt unter der Karte auf die schönste.</td>
-    <td valign="top"><b>4. Fahren</b><br>Drei, fünf oder acht Runden, dann das Fotofinish mit Titeln wie „Crasher“ und „Nervöser Finger“. Und dann natürlich die Revanche.</td>
+    <td valign="top"><b>4. Fahren</b><br>Drei, fünf oder acht Runden, dann das Fotofinish mit Titeln wie „Crasher“ und „Nervöser Finger“. Und dann natürlich die Revanche, oder gleich ein Grand Prix über vier Strecken.</td>
   </tr>
 </table>
 
@@ -81,7 +81,7 @@ pnpm dev
 
 1. Im Terminal steht eine `Network`-Adresse, zum Beispiel `http://192.168.x.y:5173/`. Öffne sie auf einem Handy im selben WLAN und tippe auf „Neuen Raum erstellen“.
 2. In der Lobby zeigt „Einladen“ den QR-Code für die anderen Geräte.
-3. Geräte aneinanderlegen, „Jetzt verbinden“, „Rennen starten“.
+3. Geräte aneinanderlegen, „Jetzt verbinden“, dann „Rennen starten“ oder „Grand Prix“ (vier Strecken mit Gesamtwertung).
 
 Ohne Handys geht es auch: Jedes Browserfenster am Rechner zählt als ein Gerät, Gas gibt die Leertaste.
 
