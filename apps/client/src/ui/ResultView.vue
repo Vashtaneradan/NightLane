@@ -16,7 +16,7 @@ import { trackShot } from './trackShot.ts';
  * each player has a lane, the glider stands as far in front of the finish
  * line as it was behind the winner. Right of the line the time of the winner
  * and the time behind the winner for the others. Times never wrap. Behind
- * all of it, the track of this device from the end of the race, very dim.
+ * all of it, the track of this device from the end of the race, dim.
  *
  * In a series of races (section 4.5) the gliders then drive on: the lanes
  * change to the overall order, and each glider stands as far as its points.
@@ -233,7 +233,7 @@ function laneStyle(line: ResultLine, sum: TotalLine | null, row: number): Record
 }
 
 /*
- * Track of this device, very dim and a little blurred. The image has the size
+ * Track of this device, dim and a little blurred. The image has the size
  * of the screen in the race, so the track stays where it was.
  */
 .backdrop {
@@ -243,7 +243,7 @@ function laneStyle(line: ResultLine, sum: TotalLine | null, row: number): Record
   inset: -6px;
   background: center / cover no-repeat;
   filter: blur(2px);
-  opacity: 0.14;
+  opacity: 0.3;
   pointer-events: none;
   animation: backdrop-dim 0.9s ease-out;
 }
