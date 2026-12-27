@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { TICK_RATE, type ResultRow } from '@nightlane/shared';
-import { buildResult, formatClock, formatRaceTime, LANE_SECONDS } from './result.ts';
+import { standings, TICK_RATE, type GrandPrixRace, type ResultRow, type SeriesResult, type TrackChoice } from '@nightlane/shared';
+import { buildResult, buildTotal, formatClock, formatRaceTime, LANE_SECONDS } from './result.ts';
 
 function row(player: string, place: number, total: number, best: number, crashes = 0, presses = 0): ResultRow {
   return {
@@ -121,5 +121,40 @@ describe('buildResult', () => {
     delete old.presses;
     const board = buildResult([old as ResultRow], null);
     expect(board.awards.map((a) => a.title)).toEqual(['Schnellste Runde', 'Crasher']);
+  });
+});
+
+describe('buildTotal', () => {
+  const track: TrackChoice = { picture: [], difficulty: 'easy' };
+  /** Races with the ids from the first to the last. The rows are the result of the last race. */
+  function after(orders: string[][], grandPrix?: GrandPrixRace): [ResultRow[], SeriesResult] {
+    const races = orders.map((ids) => ids.map((player, i) => ({ player, place: i + 1 })));
+    const rows = races[races.length - 1]!.map((r) => row(r.player, r.place, 30 + r.place, 6));
+    return [rows, { grandPrix, tracks: orders.map(() => track), standings: standings(races) }];
+  }
+
+  it('is not there for one player and for the first of the single races', () => {
+    expect(buildTotal(...after([['a'], ['a']]), 'a')).toBeNull();
+    expect(buildTotal(...after([['a', 'b']]), 'a')).toBeNull();
+    expect(buildTotal(...after([['a', 'b']], { race: 1, races: 4 }), 'a')).not.toBeNull();
+  });
+
+  it('has the points, the places won or lost and the line in the race', () => {
+    const total = buildTotal(...after([['a', 'b', 'c'], ['b', 'c', 'a']]), 'c')!;
+    expect(total.lines.map((l) => [l.name, l.place, l.points, l.gained, l.moved, l.row, l.me])).toEqual([
+      ['B', 1, 17, 10, 1, 0, false],
+      ['A', 2, 15, 5, -1, 2, false],
+      ['C', 3, 12, 7, 0, 1, true],
+    ]);
+    expect([total.race, total.races, total.final]).toEqual([2, null, false]);
+  });
+
+  it('brings the leader of a Grand Prix to the finish line with the last race', () => {
+    const lead = (race: number) => buildTotal(...after(Array<string[]>(race).fill(['a', 'b']), { race, races: 4 }), null)!;
+    expect([1, 2, 3, 4].map((race) => lead(race).lines[0]!.lane)).toEqual([0.75, 0.5, 0.25, 0]);
+    expect(lead(4).lines[1]!.lane).toBeCloseTo(0.3);
+    expect([lead(3).final, lead(4).final]).toEqual([false, true]);
+    // The number of single races is open: the leader is at the end of the lane.
+    expect(buildTotal(...after([['a', 'b'], ['a', 'b']]), null)!.lines[0]!.lane).toBe(0);
   });
 });

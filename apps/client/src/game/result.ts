@@ -1,4 +1,4 @@
-import { TICK_RATE, type ResultRow } from '@nightlane/shared';
+import { racePoints, TICK_RATE, type ResultRow, type SeriesResult } from '@nightlane/shared';
 
 /** No-break space: a time and its unit stay on one line. */
 const NBSP = '\u00a0';
@@ -113,4 +113,69 @@ export function buildResult(rows: readonly ResultRow[], you: string | null): Res
   add('Nervöser Finger', top(rows, (r) => r.presses, false), (n) => `${n}× Gas`);
   add('Crasher', top(rows, (r) => r.crashes, false), crashText);
   return { lines, awards };
+}
+
+/** One line of the overall ranking of a series (KONZEPT.md, section 4.5), ready to show. */
+export interface TotalLine {
+  player: string;
+  name: string;
+  color: number;
+  me: boolean;
+  /** Overall place, from 1. */
+  place: number;
+  points: number;
+  /** Points from the last race. They are part of points. */
+  gained: number;
+  /** Places won (above 0) or lost (below 0) with the last race. */
+  moved: number;
+  /** Line of this player in the result of the last race, from 0. */
+  row: number;
+  /** Place of the glider on its lane: 0 at the finish line, 1 at the start of the lane. */
+  lane: number;
+}
+
+export interface ResultTotal {
+  /** From the first to the last of the overall ranking. */
+  lines: TotalLine[];
+  /** Races so far. */
+  race: number;
+  /** Races of the Grand Prix. Null for single races one after the other. */
+  races: number | null;
+  /** This was the last race of the Grand Prix. */
+  final: boolean;
+}
+
+/**
+ * Overall ranking for the result, or null when there is nothing to compare: one
+ * player alone, or the first of the single races.
+ *
+ * In a Grand Prix the leader drives one part of the lane with each race and is
+ * at the finish line after the last one. Without a Grand Prix the number of
+ * races is open, so the leader is always at the end of the lane.
+ */
+export function buildTotal(rows: readonly ResultRow[], series: SeriesResult, you: string | null): ResultTotal | null {
+  const race = series.grandPrix?.race ?? series.tracks.length;
+  const races = series.grandPrix?.races ?? null;
+  if (rows.length < 2 || (races === null && race < 2)) return null;
+  const most = Math.max(1, ...series.standings.map((s) => s.points));
+  const lines = series.standings.flatMap((s): TotalLine[] => {
+    const row = rows.findIndex((r) => r.player === s.player);
+    const r = rows[row];
+    if (!r) return [];
+    return [
+      {
+        player: s.player,
+        name: r.name,
+        color: r.color,
+        me: s.player === you,
+        place: s.place,
+        points: s.points,
+        gained: racePoints(r.place),
+        moved: s.before > 0 ? s.before - s.place : 0,
+        row,
+        lane: 1 - (race / (races ?? race)) * (s.points / most),
+      },
+    ];
+  });
+  return { lines, race, races, final: race === races };
 }
