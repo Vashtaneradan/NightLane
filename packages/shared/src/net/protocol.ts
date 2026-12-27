@@ -11,6 +11,7 @@ import type { WorldState } from '../sim/world.ts';
 import type { TrackDef } from '../track/track.ts';
 import type { LevelReading, LobbyLevel } from './level.ts';
 import type { RaceTiming } from './raceClock.ts';
+import type { Standing } from './series.ts';
 
 /** Ticks that the server waits for late inputs: 12 ticks = 100 ms (KONZEPT.md, section 3.4). */
 export const TOLERANCE_TICKS = 12;
@@ -118,6 +119,26 @@ export interface RaceSetup extends RaceTiming {
   laps: number;
   /** Properties of the glider of each car (KONZEPT.md, section 8.9). */
   gliders: GliderStats[];
+  /** Only in a Grand Prix: which race this is. */
+  grandPrix?: GrandPrixRace | undefined;
+}
+
+/** Place of a race in a Grand Prix (KONZEPT.md, section 4.5). */
+export interface GrandPrixRace {
+  /** Number of the race, from 1. */
+  race: number;
+  /** Number of races of the Grand Prix. */
+  races: number;
+}
+
+/** Overall ranking after a race, for the result (KONZEPT.md, section 4.5). */
+export interface SeriesResult {
+  /** Not set for single races one after the other. They go on until the host goes back to the lobby. */
+  grandPrix?: GrandPrixRace | undefined;
+  /** Track of each race so far. */
+  tracks: TrackChoice[];
+  /** The players of the last race, from the first to the last of the overall ranking. */
+  standings: Standing[];
 }
 
 export interface RacePause extends RaceTiming {
@@ -141,6 +162,8 @@ export interface LobbyPlan {
   variants: number;
   /** All tracks that fit, in the order of variant, for the track strip of the host. */
   choices: TrackChoice[];
+  /** Tracks of the Grand Prix that runs, else of the next one, as indexes of choices (KONZEPT.md, section 4.5). */
+  grandPrix: number[];
 }
 
 /** One of the tracks that fit, only with what the track strip shows. */
@@ -227,7 +250,12 @@ export type ClientMessage =
   | { t: 'levelCancel'; pass: number; reason?: string | undefined }
   /** This device plays as loud as it can (on), or not (off). */
   | { t: 'levelMax'; on: boolean }
-  | { t: 'start' }
+  /**
+   * Host: start a race. From the lobby: a Grand Prix or a single race. From
+   * the result: the next race of the Grand Prix. After its last race, or after
+   * a single race: a new Grand Prix, or one more single race.
+   */
+  | { t: 'start'; grandPrix?: boolean | undefined }
   | { t: 'lobby' }
   | { t: 'input'; seq: number; tick: number; gas: boolean }
   /** This device shows another app or is locked (on), or shows the game again (off). */
@@ -266,7 +294,7 @@ export type ServerMessage =
   | { t: 'hash'; tick: number; hash: string }
   | { t: 'state'; state: WorldState; inputs: InputChange[] }
   /** The race is over. endedAt is the server time of its end, in ms, so all devices can start an effect together. */
-  | { t: 'result'; raceId: number; endedAt: number; rows: ResultRow[] }
+  | { t: 'result'; raceId: number; endedAt: number; rows: ResultRow[]; series: SeriesResult }
   | { t: 'error'; message: string };
 
 export function encode(msg: ClientMessage | ServerMessage): string {

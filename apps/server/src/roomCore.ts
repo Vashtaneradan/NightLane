@@ -17,6 +17,7 @@ import {
   finishGraceMs,
   FIRST_COUNTDOWN_MS,
   gliderStats,
+  grandPrixTracks,
   HASH_INTERVAL_TICKS,
   isLapChoice,
   isLevelDb,
@@ -41,6 +42,7 @@ import {
   raceTick,
   resumeTiming,
   SILENCE_MS,
+  standings,
   TICK_RATE,
   TOLERANCE_TICKS,
   trackDifficulty,
@@ -59,9 +61,12 @@ import {
   type RaceSetup,
   type ResultRow,
   type Rotation,
+  type SeriesRace,
+  type SeriesResult,
   type ServerMessage,
   type Template,
   type TileRect,
+  type TrackChoice,
   type TrackDef,
   type TrackElements,
   DEFAULT_ELEMENTS,
@@ -100,6 +105,8 @@ export interface RoomData {
   players: Player[];
   joinCounter: number;
   raceCounter: number;
+  /** Number of the next Grand Prix in this room, from 0. Each one gets other tracks. */
+  grandPrixCounter?: number;
   /** Track that the host chose, as index in the tracks that fit (lobbyTracks). */
   trackVariant?: number;
   /** Track elements that the host switched on. Default: all. */
@@ -151,6 +158,8 @@ interface PendingTap extends StoredTap {
 
 interface Race {
   setup: RaceSetup;
+  /** The race counts for this series. */
+  series: Series;
   sim: AuthoritySim;
   lastHashTick: number;
   finishTicks: number[];
@@ -166,6 +175,19 @@ interface Race {
   gas: boolean[];
 }
 
+/**
+ * Races one after the other with an overall ranking (KONZEPT.md, section 4.5).
+ * It starts with a race from the lobby and ends when the host goes back to it.
+ * It is not saved: after a restart of the server, the room is in the lobby.
+ */
+interface Series {
+  /** Null for single races. number: which Grand Prix of the room, races: how many races it has. */
+  grandPrix: { number: number; races: number } | null;
+  results: SeriesRace[];
+  /** Track of each race, also of a race that runs. */
+  tracks: TrackChoice[];
+}
+
 /** Time that the server waits for late inputs, in ms. */
 const TOLERANCE_MS = (TOLERANCE_TICKS * 1000) / TICK_RATE;
 
@@ -173,6 +195,7 @@ export class RoomCore {
   private data: RoomData;
   private phase: Phase = 'lobby';
   private race: Race | null = null;
+  private series: Series | null = null;
   private lastResult: ServerMessage | null = null;
   private pendingTaps: PendingTap[] = [];
   private readonly conns = new Set<Conn>();
@@ -324,11 +347,12 @@ export class RoomCore {
       }
       case 'start':
         if (!p.host) conn.send({ t: 'error', message: 'Nur der Host kann starten.' });
-        else this.startRace(conn);
+        else this.startRace(conn, msg.grandPrix === true);
         break;
       case 'lobby':
         if (p.host && this.phase === 'result') {
           this.phase = 'lobby';
+          this.series = null;
           this.lastResult = null;
           this.changed();
         }
@@ -551,8 +575,7 @@ export class RoomCore {
     const before = this.elements();
     this.data.elements = next;
     if (!shown.ok) return;
-    const { free, tiles } = this.arrangement(lineup);
-    const tracks = lobbyTracks(free ? 'free' : 'line', tiles, lineup.length, next);
+    const tracks = this.tracks(lineup);
     const isNew = (t: TrackDef): boolean => t.crossing !== undefined && (t.crossing.bridge ? next.bridge && !before.bridge : next.cross && !before.cross);
     let index = tracks.findIndex(isNew);
     if (index < 0) index = tracks.findIndex((t) => sameTrack(t, shown.track));
@@ -696,7 +719,32 @@ export class RoomCore {
 
   // ------------------------------------------------------------------- race
 
-  private startRace(conn: Conn): void {
+  /**
+   * All tracks that fit, for a lineup with a plan. planTrack gave the plan from
+   * this list, so variant is an index in it.
+   */
+  private tracks(lineup: Player[]): TrackDef[] {
+    const { free, tiles } = this.arrangement(lineup);
+    return lobbyTracks(free ? 'free' : 'line', tiles, lineup.length, this.elements());
+  }
+
+  /** The Grand Prix, if it still has a race to drive. */
+  private runningGrandPrix(): Series['grandPrix'] {
+    const { grandPrix = null, results = [] } = this.series ?? {};
+    return grandPrix && results.length < grandPrix.races ? grandPrix : null;
+  }
+
+  /** The series of the next race: the series that is not over yet, or a new one. */
+  private nextSeries(tracks: readonly TrackDef[], grandPrix: boolean): Series {
+    const now = this.series;
+    if (now && (this.runningGrandPrix() || (!grandPrix && !now.grandPrix))) return now;
+    if (!grandPrix) return { grandPrix: null, results: [], tracks: [] };
+    const number = this.data.grandPrixCounter ?? 0;
+    this.data.grandPrixCounter = number + 1;
+    return { grandPrix: { number, races: grandPrixTracks(tracks, number).length }, results: [], tracks: [] };
+  }
+
+  private startRace(conn: Conn, grandPrix: boolean): void {
     if (this.race) return;
     const lineup = this.lineup();
     const plan = this.plan(lineup);
@@ -706,22 +754,38 @@ export class RoomCore {
     }
     const tiles = this.layout(lineup);
     const params = { ...DEFAULT_PARAMS };
+    const tracks = this.tracks(lineup);
+    const series = this.nextSeries(tracks, grandPrix);
+    this.series = series;
+    const done = series.results.length;
+    let track = plan.track;
+    let drivers = lineup;
+    if (series.grandPrix) {
+      // Again from the devices that are here now: a device can leave between two races.
+      const picks = grandPrixTracks(tracks, series.grandPrix.number);
+      track = tracks[picks[Math.min(done, picks.length - 1)] as number] as TrackDef;
+      // The lanes change from race to race (KONZEPT.md, section 4.5).
+      drivers = lineup.map((_, i) => lineup[(i + done) % lineup.length] as Player);
+    }
+    series.tracks.push(trackChoice(track));
     const setup: RaceSetup = {
       raceId: ++this.data.raceCounter,
-      track: plan.track,
+      track,
       params,
-      cars: lineup.map((p) => p.id),
+      cars: drivers.map((p) => p.id),
       tiles: tiles.map((t) => ({ ...t, player: (lineup[t.tile] as Player).id, mmPerPx: (lineup[t.tile] as Player).mmPerPx })),
       startAt: this.env.now() + (lineup.some((p) => this.firstRace.has(p.id)) ? FIRST_COUNTDOWN_MS : COUNTDOWN_MS),
       from: 0,
       stopAt: null,
       laps: this.laps(),
       // Each car gets the properties of its glider (KONZEPT.md, section 8.9).
-      gliders: gliderStats(lineup.map((p) => p.vehicle ?? p.color)),
+      gliders: gliderStats(drivers.map((p) => p.vehicle ?? p.color)),
+      grandPrix: series.grandPrix ? { race: done + 1, races: series.grandPrix.races } : undefined,
     };
-    const ctx = createContext(plan.track, lineup.length, params, setup.laps, setup.gliders);
+    const ctx = createContext(track, lineup.length, params, setup.laps, setup.gliders);
     this.race = {
       setup,
+      series,
       sim: new AuthoritySim(ctx, createWorld(ctx)),
       lastHashTick: 0,
       finishTicks: lineup.map(() => 0),
@@ -889,7 +953,13 @@ export class RoomCore {
         this.firstRace.delete(o.r.player);
       }
     });
-    const msg: ServerMessage = { t: 'result', raceId: race.setup.raceId, endedAt: this.env.now(), rows: order.map((o) => o.r) };
+    const msg: ServerMessage = {
+      t: 'result',
+      raceId: race.setup.raceId,
+      endedAt: this.env.now(),
+      rows: order.map((o) => o.r),
+      series: this.countRace(race, order.map((o) => o.r)),
+    };
     this.race = null;
     this.phase = 'result';
     this.lastResult = msg;
@@ -898,11 +968,18 @@ export class RoomCore {
     this.changed();
   }
 
+  /** Add the result of a race to its series. */
+  private countRace({ series, setup }: Race, rows: readonly ResultRow[]): SeriesResult {
+    series.results.push(rows.map(({ player, place }) => ({ player, place })));
+    return { grandPrix: setup.grandPrix, tracks: series.tracks, standings: standings(series.results) };
+  }
+
   // ------------------------------------------------------------------ utils
 
   private changed(): void {
     const lineup = this.lineup();
     const plan = this.plan(lineup);
+    const tracks = plan.ok ? this.tracks(lineup) : [];
     const order = new Map(lineup.map((p, i) => [p.id, i]));
     const { free, tiles, loose } = this.arrangement(lineup);
     // In a free layout the links give the rotation of each device.
@@ -940,7 +1017,8 @@ export class RoomCore {
         loose: loose.map((p) => p.id),
         variant: plan.ok ? plan.variant : 0,
         variants: plan.ok ? plan.variants : 0,
-        choices: plan.ok ? lobbyTracks(free ? 'free' : 'line', tiles, lineup.length, this.elements()).map((t) => ({ picture: trackPicture(t), difficulty: trackDifficulty(t) })) : [],
+        choices: tracks.map(trackChoice),
+        grandPrix: grandPrixTracks(tracks, this.runningGrandPrix()?.number ?? this.data.grandPrixCounter ?? 0),
       },
       level: this.lobbyLevel(lineup),
     });
@@ -950,6 +1028,11 @@ export class RoomCore {
   private broadcast(msg: ServerMessage): void {
     for (const c of this.conns) if (c.playerId) c.send(msg);
   }
+}
+
+/** What the lobby and the result show of a track. */
+function trackChoice(track: TrackDef): TrackChoice {
+  return { picture: trackPicture(track), difficulty: trackDifficulty(track) };
 }
 
 /** Two tracks with the same shape. A crossing and a bridge are not the same. The track elements on the curves do not count. */

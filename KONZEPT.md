@@ -151,19 +151,19 @@ Befehle stehen in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md#deploy).
 | C → S | `connect` | Verbinden-Modus an oder aus, auf Wunsch alle Verbindungen löschen (6.5) |
 | C → S | `edgeTap` | Tipp auf einen Bildschirmrand im Verbinden-Modus: Kante, Position in px, Server-Zeit (6.5) |
 | C → S | `track` / `elements` / `laps` | Host wählt die nächste, die vorige oder eine bestimmte Strecke, die Streckenelemente und die Zahl der Runden |
-| C → S | `start` / `lobby` | Host startet das Rennen (auch direkt aus dem Ergebnis) bzw. geht nach dem Ergebnis zurück zur Lobby |
+| C → S | `start` / `lobby` | Host startet ein Einzelrennen oder einen Grand Prix (auch direkt aus dem Ergebnis) bzw. geht nach dem Ergebnis zurück zur Lobby |
 | C → S | `away` | Handy zeigt eine andere App oder ist gesperrt, bzw. ist wieder da (3.7) |
 | C → S | `goOn` | Host beendet die Pause ohne die fehlenden Geräte (3.7) |
 | C → S | `resync` | Gerät bittet nach einer Hash-Abweichung um einen Snapshot |
 | S → C | `welcome` | eigene Spieler-ID, Reconnect-Token |
 | S → C | `pong` | Client-Zeit, Server-Zeit |
-| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Zahl der Runden, Kachelbelegung, Host, ob die Strecke passt, ein kleines Bild und die Schwierigkeit jeder passenden Strecke |
-| S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden |
+| S → C | `lobby` | Spieler, Farben, Geräte, Anordnung (Linie oder frei), Verbinden-Modus, Verbindungen, Streckenelemente, Zahl der Runden, Kachelbelegung, Host, ob die Strecke passt, ein kleines Bild und die Schwierigkeit jeder passenden Strecke, die Strecken des Grand Prix |
+| S → C | `race` | Strecke, Physikwerte, Gerätelayout, Startzeit in Server-Zeit, Runden, im Grand Prix die Nummer des Rennens |
 | S → C | `input` | Eingabe eines Spielers mit endgültigem Tick und Ordnungsnummer |
 | S → C | `hash` | Tick und Hash des endgültigen Zustands |
 | S → C | `state` | Snapshot und offene Eingaben |
 | S → C | `pause` / `resume` | bei Verbindungsabbruch (3.7): Tick, an dem das Rennen hält, fehlende Spieler und Ende der Wartezeit bzw. die neue Startzeit |
-| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge, Ende des Rennens in Server-Zeit (für die Lichtwelle, 8.3) |
+| S → C | `result` | Platzierung, Gesamtzeit, beste Runde, Abflüge, Ende des Rennens in Server-Zeit (für die Lichtwelle, 8.3), Strecken und Gesamtwertung der Rennen hintereinander (4.5) |
 
 ### 3.7 Pause bei Verbindungsabbruch
 
@@ -258,8 +258,14 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 
 ### 4.5 Grand-Prix-Modus
 
-- Mehrere Läufe hintereinander, **die Spuren rotieren zwischen den Läufen**. Jede Person fährt jede Spur einmal (oder so oft wie es Läufe gibt).
-- Punkte pro Lauf, Gesamtwertung am Ende.
+Ein Grand Prix besteht aus **vier Rennen auf vier Strecken**: erst eine leichte, dann zwei mittlere, zum Schluss eine schwere (7.8). Das ist lang genug, um aufzuholen, und dauert mit 5 Runden etwa 4 bis 5 Minuten.
+
+- **Strecken** (`grandPrixTracks`): aus den Strecken, die zur Anordnung passen, immer von leicht nach schwer. Fehlt eine Schwierigkeit, kommt die Strecke, die ihr am nächsten ist. Passen weniger als vier Strecken, ist der Grand Prix kürzer. Der nächste Grand Prix im selben Raum nimmt andere Strecken, soweit es welche gibt. Die in der Lobby gewählte Strecke bleibt, wie sie ist. Die Zahl der Runden aus der Lobby gilt für alle Rennen.
+- **Die Spuren rotieren zwischen den Rennen**, damit nicht immer dieselbe Person innen startet.
+- **Punkte pro Rennen** (`RACE_POINTS`): 10, 7, 5, 3, 2, 1. Wer nicht ins Ziel kommt, bekommt keine. Bei gleicher Punktzahl steht vorn, wer im letzten Rennen besser war. So ist jeder Platz genau einmal vergeben.
+- **Einzelrennen haben auch eine Gesamtwertung:** Solange der Host im Ergebnis „Nächste Strecke“ oder „Revanche“ wählt, zählen die Rennen zusammen. Die Reihe hat kein festes Ende, „Lobby“ beendet sie. Nach dem ersten Rennen und allein gibt es keine Gesamtwertung, weil es nichts zu vergleichen gibt.
+- **Wer geht oder dazukommt:** Die Gesamtwertung zeigt nur, wer das letzte Rennen gefahren ist. Wer neu dabei ist, sammelt ab dann Punkte. Die Strecke des nächsten Rennens richtet sich nach den Geräten, die noch da sind.
+- Die Reihe liegt nur im Arbeitsspeicher des Servers. Startet er neu, sind alle in der Lobby und die Punkte sind weg.
 
 ---
 
@@ -284,7 +290,8 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 5. **Startampel** läuft auf allen Geräten gleichzeitig (Startzeit in Server-Zeit). Während der Ampel darf man Gas geben: Der Gleiter bleibt stehen, aber der Motor heult auf (wie an einer Straßenampel), zu hören auf dem Handy, wo der Gleiter steht (8.6). Es gibt keine Strafe. Wer beim Start noch drückt, fährt sofort los. (Die frühere Fehlstart-Sperre von 1 s ist seit Dezember 2026 entfernt.) Wer auf seinem Gerät noch kein Rennen zu Ende gefahren ist, sieht unter der Zahl eine **Kurzanleitung**: „Drücken = Gas, vor der Kurve loslassen“. Damit Zeit zum Lesen bleibt, dauert der Countdown dann für alle 5 s statt 3 s. Nach dem ersten Zieleinlauf ist die Anleitung weg.
 6. **Rennen über 3, 5 oder 8 Runden.** Der Host wählt die Zahl in der Lobby (8.5). Ist das Rennen für alle vorbei, steht 4 s lang „FINISH“ und der Name des Siegers auf allen Geräten, und eine Lichtwelle in der Farbe des Siegers läuft über den Tisch (8.3).
 7. **Ergebnis:** als **Zieleinlauf** (Fotofinish). Jeder Spieler hat eine Bahn mit seinem Gleiter, eine karierte Ziellinie geht über alle Bahnen. Der Sieger steht mit der Nase an der Linie, die anderen so weit davor, wie sie hinter ihm waren (12 s füllen die Bahn, bei größerem Abstand wird die Bahn länger). Rechts der Linie stehen die Gesamtzeit des Siegers und der Abstand der anderen zum Sieger („+0,84“). Wer nicht im Ziel ist, hat keinen Gleiter, „nicht im Ziel“ steht in der Bahn. Unter den Bahnen stehen höchstens drei **Auszeichnungen** mit Namen und Wert: **Schnellste Runde** (grün), **Nervöser Finger** (die meisten Druckpunkte auf das Gas vor dem eigenen Ziel, ab der Startampel, „95× Gas“) und **Crasher** (die meisten Abflüge). Bei Gleichstand stehen alle Namen da, eine Auszeichnung ohne Wert über 0 fehlt. Die Druckpunkte zählt der Server (nur ein neuer Druck zählt, `presses` in der Ergebniszeile). Die eigene Bahn ist leicht in der eigenen Farbe hinterlegt. Im Hintergrund liegt sehr dunkel und leicht unscharf die Strecke dieses Geräts vom Ende des Rennens (ein Bild des Rennbildschirms beim Wechsel zum Ergebnis). Sie wird beim Wechsel dunkel, statt zu verschwinden. Zeiten ab einer Minute stehen als „1:04,37“, darunter als „15,54 s“, und brechen nie um. Lange Namen enden mit „…“. Quer stehen die Bahnen breit in der Mitte, Auszeichnungen und Knöpfe darunter.
-8. **Weiter:** Der Host hat unter dem Ergebnis drei Knöpfe in einer Zeile: **Revanche** startet sofort dasselbe Rennen noch einmal, **Nächste Strecke** startet auf der nächsten passenden Strecke, **Lobby** geht zurück. Die anderen sehen „Der Host startet das nächste Rennen.“ und daneben **Verlassen** (wie „Raum verlassen“ in der Lobby, mit Rückfrage): Das Gerät geht auf die Startseite und bleibt dort, es muss nicht auf den Host warten. Der Server zählt es danach nicht mehr mit: Revanche und nächste Strecke planen ohne dieses Gerät, und eine Pause wegen eines fehlenden Geräts gibt es dafür nicht. Verlässt der Host, wird das nächste verbundene Gerät Host. Passt mit den Geräten, die noch da sind, keine Strecke, gibt es nur „Zurück zur Lobby“. Dort steht, was fehlt.
+   **Gesamtwertung** (4.5): Ab dem zweiten Rennen hintereinander und im Grand Prix stehen im Zieleinlauf neben der Zeit die Punkte des Rennens. Nach 5 s fahren die Gleiter auf ihren Bahnen weiter zum Gesamtstand: Je mehr Punkte, desto weiter vorn, die Zeilen tauschen die Plätze, die Punkte zählen hoch, und ein kleiner Pfeil zeigt, wer auf- oder abgestiegen ist. Über den Bahnen stehen die Strecken als kleine Bilder in der Farbe ihrer Schwierigkeit. Im Grand Prix fährt der Führende mit jedem Rennen ein Viertel der Bahn, bei Einzelrennen steht er immer am Ende. Nach dem letzten Rennen des Grand Prix kommt statt der Bahnen ein **Siegertreppchen** mit Konfetti, die Plätze ab 4 stehen darunter (quer daneben). Zwei Tasten oben rechts (Flagge und Pokal) wechseln zwischen Zieleinlauf und Gesamtstand, danach wechselt nichts mehr von selbst.
+8. **Weiter:** Der Host hat unter dem Ergebnis drei Knöpfe in einer Zeile: **Revanche** startet sofort dasselbe Rennen noch einmal, **Nächste Strecke** startet auf der nächsten passenden Strecke, **Lobby** geht zurück. Die anderen sehen „Der Host startet das nächste Rennen.“ und daneben **Verlassen** (wie „Raum verlassen“ in der Lobby, mit Rückfrage): Das Gerät geht auf die Startseite und bleibt dort, es muss nicht auf den Host warten. Der Server zählt es danach nicht mehr mit: Revanche und nächste Strecke planen ohne dieses Gerät, und eine Pause wegen eines fehlenden Geräts gibt es dafür nicht. Verlässt der Host, wird das nächste verbundene Gerät Host. Passt mit den Geräten, die noch da sind, keine Strecke, gibt es nur „Zurück zur Lobby“. Dort steht, was fehlt. Im Grand Prix gibt es nur zwei Knöpfe: **Nächstes Rennen** mit dem Bild der Strecke (nach dem letzten Rennen **Neuer Grand Prix**) und **Lobby**. Vor dem letzten Rennen fragt Lobby nach, weil der Grand Prix damit endet.
 
 **Bedienung im Rennen:**
 
@@ -1041,7 +1048,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Betrieb als Docker-Container auf einem eigenen Server (2.4), Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), alle Strecken als kleine Bilder unter der Karte, Wischen über die Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, Gesamtwertung über mehrere Rennen hintereinander, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
@@ -1054,7 +1061,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
-- Grand-Prix-Modus (4.5).
+- Grand-Prix-Modus (4.5): Server und Auswertung sind fertig, der Startknopf in der Lobby fehlt noch.
 - Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind die zweite Version.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Lautstärke angleichen auf echten Geräten testen (8.10): Grenzen für das Ziel (−65 und −45 dB am Mikrofon), 3 dB pro Tastendruck, iPhone nach dem Mikrofon, zwei verschiedene Modelle mit zwei Geräten.
