@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PARAMS, GLIDER_STATS } from '@nightlane/shared';
-import { HUD_SIZES, kmh, placeHud, racePlaces, TACHO_MAX_KMH, type HudSize } from './hud.ts';
+import { COUNTDOWN_GUIDE_SIZE, COUNTDOWN_SIZE, HUD_SIZES, kmh, placeCountdown, placeHud, racePlaces, TACHO_MAX_KMH, type HudPlacement, type HudSize, type KeepClear } from './hud.ts';
 
 const NO_INSETS = { top: 0, right: 0, bottom: 0, left: 0 };
 
@@ -120,5 +120,52 @@ describe('placeHud', () => {
     expect(p.form).toBe('wide');
     expect(p.x).toBeGreaterThanOrEqual(350);
     expect(p.x + size('wide').width).toBeLessThanOrEqual(834);
+  });
+});
+
+describe('placeCountdown', () => {
+  const box = COUNTDOWN_SIZE;
+  const hud: HudPlacement = { form: 'small', x: 10, y: 10, free: false };
+  const place = (keepClear: KeepClear | null, h = hud, width = 390, height = 844) => placeCountdown({ width, height, hud: h, box, keepClear });
+  /** True when the countdown and a round place do not touch. */
+  const apart = (p: { x: number; y: number }, k: KeepClear): boolean =>
+    p.x + box.width / 2 <= k.x - k.r || p.x - box.width / 2 >= k.x + k.r || p.y + box.height <= k.y - k.r || p.y >= k.y + k.r;
+
+  it('stays in the middle of the larger part next to the HUD when nothing is there', () => {
+    const p = place(null);
+    expect(p).toEqual({ x: 195, y: 376 });
+    // A start line in another corner changes nothing.
+    expect(place({ x: 60, y: 780, r: 50 })).toEqual(p);
+  });
+
+  it('goes away from the start line, but not on the HUD', () => {
+    const start = { x: 200, y: 420, r: 100 };
+    const p = place(start);
+    expect(apart(p, start)).toBe(true);
+    expect(p.y >= hud.y + size(hud.form).height || p.x - box.width / 2 >= hud.x + size(hud.form).width).toBe(true);
+    expect(p.y).toBeGreaterThanOrEqual(0);
+    expect(p.y + box.height).toBeLessThanOrEqual(844);
+  });
+
+  it('stays next to the HUD on a phone that lies across', () => {
+    const wide: HudPlacement = { form: 'wide', x: 10, y: 100, free: true };
+    expect(place(null, wide, 844, 390)).toEqual({ x: 565, y: 105 });
+    const start = { x: 600, y: 200, r: 100 };
+    const p = place(start, wide, 844, 390);
+    expect(apart(p, start)).toBe(true);
+  });
+
+  it('keeps the short guide of the first race on the screen', () => {
+    const p = placeCountdown({ width: 360, height: 640, hud: { form: 'wide', x: 10, y: 400, free: true }, box: COUNTDOWN_GUIDE_SIZE, keepClear: { x: 60, y: 280, r: 110 } });
+    expect(p.x - COUNTDOWN_GUIDE_SIZE.width / 2).toBeGreaterThanOrEqual(0);
+    expect(p.x + COUNTDOWN_GUIDE_SIZE.width / 2).toBeLessThanOrEqual(360);
+    expect(p.y + COUNTDOWN_GUIDE_SIZE.height).toBeLessThanOrEqual(640);
+  });
+
+  it('stays on a very small screen', () => {
+    const p = place({ x: 90, y: 160, r: 80 }, hud, 180, 320);
+    expect(p.x).toBe(90);
+    expect(p.y).toBeGreaterThanOrEqual(0);
+    expect(p.y + box.height).toBeLessThanOrEqual(320);
   });
 });

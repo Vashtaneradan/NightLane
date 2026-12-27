@@ -35,19 +35,24 @@ export interface WinWave {
   reach: number;
 }
 
-/** Wave from a point in world mm over all tiles. endedAt is the server time of the end of the race. */
-export function winWave(
-  from: { x: number; y: number },
-  tiles: readonly { x: number; y: number; w: number; h: number }[],
-  endedAt: number,
-): WinWave {
+/** Distance from a point to the farthest corner of all tiles, in mm. */
+export function farthest(from: { x: number; y: number }, tiles: readonly { x: number; y: number; w: number; h: number }[]): number {
   let far = 0;
   for (const t of tiles) {
     const dx = Math.max(Math.abs(t.x - from.x), Math.abs(t.x + t.w - from.x));
     const dy = Math.max(Math.abs(t.y - from.y), Math.abs(t.y + t.h - from.y));
     far = Math.max(far, Math.hypot(dx, dy));
   }
-  const reach = far + WAVE_TAIL_MM;
+  return far;
+}
+
+/** Wave from a point in world mm over all tiles. endedAt is the server time of the end of the race. */
+export function winWave(
+  from: { x: number; y: number },
+  tiles: readonly { x: number; y: number; w: number; h: number }[],
+  endedAt: number,
+): WinWave {
+  const reach = farthest(from, tiles) + WAVE_TAIL_MM;
   const ms = Math.min(MAX_WAVE_MS, Math.max(MIN_WAVE_MS, (reach / WAVE_SPEED) * 1000));
   const startAt = endedAt + WAVE_DELAY_MS;
   return { x: from.x, y: from.y, startAt, endAt: startAt + ms, reach };
