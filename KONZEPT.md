@@ -778,7 +778,7 @@ Die erste Form, die frei passt, kommt in die freie Fläche, die am weitesten obe
 
 **Regel seit M1-Test:** Die Lobby passt immer ohne Scrollen auf ein Display, auch auf kleinen Handys (getestet mit 360 × 640 CSS-Pixeln). Die Vorschau der Strecke nimmt den freien Platz, Texte sind kurz.
 
-In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stift tippen, schreiben, mit dem X schließen (oder daneben tippen). Das ist wichtig, weil Link und QR-Code die Startseite überspringen. Das Feld öffnet sich oben am Bildschirm, damit die Tastatur es nicht verdeckt. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert.
+In der Lobby kann man seinen Namen jederzeit ändern: auf das Namensschild tippen, schreiben, mit dem X oder „Fertig“ auf der Tastatur schließen. Das ist wichtig, weil Link und QR-Code die Startseite überspringen. Zum Schreiben gehört dem Namen der ganze Bildschirm (`NameEdit.vue`): der eigene Gleiter auf seiner Lichtspur, darunter der Name so groß, wie er in die Breite passt, und die Zahl der Zeichen. Alles steht in dem Teil des Bildschirms, den die Tastatur frei lässt (`visualViewport`, `keyboard.ts`), schon bevor sie kommt, damit nichts springt. Bei wenig Höhe (Handy quer) stehen Gleiter und Name nebeneinander. Der Name gilt sofort für alle und wird für den nächsten Raum gespeichert. Ein leeres Feld lässt den Namen, wie er war.
 
 **Karten-Lobby (Dezember 2026, Entwurf A1 aus zwei Runden mit sieben Vorschlägen):** Die Karte ist das Wichtigste und bekommt den freien Platz. Alles, was man nicht vor jedem Rennen braucht, liegt hinter den drei Punkten.
 
@@ -793,7 +793,9 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
   |      +----+----+      |
   | [o] [8] [O] [S] [C] [ |  Streckenleiste: alle Strecken als Bild
   +-----------------------+
-  [ Gleiter  Kim (Stift)  ]  Karte mit dem eigenen Gleiter
+  +------(Kim Stift)------+  Namensschild auf dem Rahmen
+  | Gleiter wechseln      |  Karte mit dem eigenen Gleiter
+  +-----------------------+
   [    Rennen starten     ]
 ```
 
@@ -806,7 +808,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf den Namen mit dem Stif
 - **Strecke einstellen** (`TrackSettings.vue`): Oben rechts im Rahmen sitzt ein runder Knopf mit einem Stift. Es gibt ihn nur einmal, auch bei sechs Geräten. Nur der Host sieht ihn. Die anderen sehen jede Änderung sofort auf ihrer Karte. Das Menü legt sich von unten über die Lobby (Handy quer: von rechts), die Karte dahinter behält ihre Größe. Es geht mit dem X oder einem Tipp daneben zu. Jedes Element hat eine Kachel mit Name, kurzem Text und einem bewegten Bild (`ElementPicture.vue`) im Aussehen des Rennens: In der Steilkurve liegt die Fahrbahn schräg (Blick leicht von der Seite), auf der Kreuzung stoßen zwei Gleiter zusammen, auf der Brücke fährt einer über den anderen. Ein Tipp auf die Kachel schaltet das Element an oder aus. Aus heißt: grau und ohne Bewegung. Mit „weniger Bewegung“ stehen alle Bilder still. Sind die Geräte noch nicht verbunden, gibt es im Menü auch „Andere Strecke“.
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
-- **Karte mit dem eigenen Gleiter:** Ein Tipp öffnet die Auswahl aller Gleiter (8.8), ein Tipp auf den Namen mit dem Stift ändert den Namen. Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit dem X oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
+- **Namensschild und Karte mit dem eigenen Gleiter** (`PlayerCard.vue`, seit Dezember 2026, Entwurf 4 von vier Vorschlägen): Der eigene Name sitzt mit einem Stift als Schild auf der oberen Rahmenlinie der Karte, halb drinnen und halb draußen wie „Easy“ bei der Strecke. Das Schild ist 46 px hoch, vorher war der Name nur eine kleine Zeile in der Karte und schwer zu treffen. Ein langer Name ist etwas kleiner geschrieben, damit er ganz auf das Schild passt. Ein Tipp auf das Schild ändert den Namen, ein Tipp auf die Karte darunter („Gleiter wechseln“) öffnet die Auswahl aller Gleiter (8.8). Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit dem X oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
 - **Ganz unten** „Rennen starten“ (Host). Die anderen sehen, wer das Rennen startet.
 - **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Anleitung“, Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
 - **Anleitung** (`GuideView.vue`): Vier kurze Schritte mit Bild erklären das Spiel: allein oder zusammen fahren, was ein Gleiter ist, Gas geben (drücken und loslassen, egal wo auf dem eigenen Gerät), Kurven und Ziel. Alle können sie öffnen, nicht nur der Host.
