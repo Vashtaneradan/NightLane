@@ -1,17 +1,18 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { DEFAULT_ELEMENTS, DEFAULT_LAPS, MAX_DEVICES, MAX_NAME_LENGTH, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { DEFAULT_ELEMENTS, DEFAULT_LAPS, MAX_DEVICES, nearestEdge, seamsOf, type PlayerInfo, type TrackElements } from '@nightlane/shared';
 import { playerColor, playerColorAlpha } from '../game/colors.ts';
 import { EDGES, edgeSpans } from '../game/lobbyMap.ts';
 import { deviceMmPerPx } from '../net/deviceScale.ts';
 import type { Session } from '../net/session.ts';
 import CloseButton from './CloseButton.vue';
-import GliderIcon from './GliderIcon.vue';
 import GliderPicker from './GliderPicker.vue';
 import GuideView from './GuideView.vue';
 import LevelView from './LevelView.vue';
 import LobbyMap from './LobbyMap.vue';
 import LobbyMenu from './LobbyMenu.vue';
+import NameEdit from './NameEdit.vue';
+import PlayerCard from './PlayerCard.vue';
 import QrCode from './QrCode.vue';
 import { useSwipe } from './swipe.ts';
 import TrackCard from './TrackCard.vue';
@@ -205,21 +206,11 @@ onBeforeUnmount(() => {
   if (tapTimer) clearTimeout(tapTimer);
 });
 
-// The own name can change in the lobby. The field is at the top of the screen, where no keyboard covers it.
+// The own name can change in the lobby.
 const editing = ref(false);
-const draft = ref('');
-const nameInput = ref<HTMLInputElement | null>(null);
-async function editName(): Promise<void> {
-  draft.value = me.value?.name ?? '';
-  editing.value = true;
-  await nextTick();
-  nameInput.value?.focus();
-  nameInput.value?.select();
-}
-function saveName(): void {
-  if (!editing.value) return;
+function saveName(name: string): void {
   editing.value = false;
-  props.session.rename(draft.value);
+  props.session.rename(name);
 }
 
 function choose(index: number): void {
@@ -249,7 +240,7 @@ watch(connecting, () => {
   showMenu.value = false;
   showSettings.value = false;
 });
-// A tap on the card with the own glider opens the list of all gliders.
+// A tap on the own glider opens the list of all gliders.
 const pickGlider = ref(false);
 // "Anleitung": how the game works.
 const showGuide = ref(false);
@@ -378,19 +369,7 @@ watch(() => plan.value?.variant, swipe.arrived);
           <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4H4v16h3M17 4h3v16h-3M8 12h8M10 9.5L7.5 12l2.5 2.5M14 9.5l2.5 2.5-2.5 2.5" /></svg>
           Jetzt verbinden
         </button>
-        <!-- The whole card opens the gliders. The name on top of it is its own button. -->
-        <div v-if="me" class="card" :style="{ '--c': playerColor(me.color), '--bg': playerColorAlpha(me.color, 0.14), '--ring': playerColorAlpha(me.color, 0.75), '--soft': playerColorAlpha(me.color, 0.24) }">
-          <button class="cover" aria-label="Gleiter wechseln" title="Gleiter wechseln" @click="pickGlider = true" />
-          <GliderIcon :vehicle="me.vehicle" :color="playerColor(me.color)" />
-          <div class="mine">
-            <button class="name" title="Namen ändern" @click="editName">
-              <span>{{ me.name }}</span>
-              <svg class="icon" viewBox="0 0 24 24" role="img" aria-label="Namen ändern"><path d="M4 20l1-4L16 5l3 3L8 19z" /></svg>
-            </button>
-            <span class="change">Gleiter wechseln</span>
-          </div>
-          <span class="swap"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4" /></svg></span>
-        </div>
+        <PlayerCard v-if="me" :me="me" @name="editing = true" @glider="pickGlider = true" />
         <button v-if="isHost" class="primary" :disabled="!plan?.ok" @click="start">Rennen starten</button>
         <p v-else class="wait">
           <span class="pulse" :style="{ color: host ? playerColor(host.color) : undefined }"><i /><i /><i /></span>
@@ -422,16 +401,7 @@ watch(() => plan.value?.variant, swipe.arrived);
       </div>
     </div>
 
-    <div v-if="editing && me" class="sheet-back top" @click.self="saveName">
-      <form class="sheet rename" @submit.prevent="saveName">
-        <label class="muted" for="lobby-name">Dein Name</label>
-        <div class="rename-row">
-          <input id="lobby-name" ref="nameInput" v-model="draft" :maxlength="MAX_NAME_LENGTH" autocomplete="nickname" enterkeyhint="done" :style="{ color: playerColor(me.color) }" />
-          <CloseButton label="Namen übernehmen" />
-        </div>
-      </form>
-    </div>
-
+    <NameEdit v-if="editing && me" :me="me" @done="saveName" />
     <GuideView v-if="showGuide && me" :laps="laps" :vehicle="me.vehicle" :color="playerColor(me.color)" @close="showGuide = false" />
     <LevelView v-model:open="showLevel" :session="session" />
     <div v-if="showQr" class="qr-overlay" @click="showQr = false">
@@ -574,8 +544,8 @@ header {
   stroke: none;
 }
 
-/* Very narrow phones: room, invite and menu still fit in one row. */
-@media (max-width: 345px) {
+/* Very narrow phones, and phones across with little height: room, invite and menu fit in one row. */
+@media (max-width: 345px), (orientation: landscape) and (max-height: 380px) {
   .room {
     gap: 5px;
   }
@@ -638,85 +608,6 @@ header {
   min-height: 48px;
   font-size: 16px;
 }
-.card {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  min-height: 72px;
-  padding: 0 12px;
-  border: 1.5px solid var(--ring);
-  border-radius: 16px;
-  background: var(--bg);
-}
-.card .cover {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: none;
-  border-radius: inherit;
-  background: none;
-}
-.card > .glider {
-  flex: none;
-  width: 76px;
-  height: 38px;
-  filter: drop-shadow(0 0 6px var(--ring));
-  pointer-events: none;
-}
-.mine {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  pointer-events: none;
-}
-.mine .name {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 38px;
-  margin: 0 0 -4px -8px;
-  padding: 4px 8px;
-  border: none;
-  background: none;
-  color: var(--c);
-  font-size: 18px;
-  font-weight: 700;
-  line-height: 1.2;
-  pointer-events: auto;
-}
-.mine .name span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.mine .name .icon {
-  width: 17px;
-  height: 17px;
-  color: var(--text);
-  opacity: 0.8;
-}
-.change {
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.swap {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 50%;
-  background: var(--soft);
-  pointer-events: none;
-}
 .wait {
   display: flex;
   align-items: center;
@@ -764,6 +655,18 @@ header {
   .stage {
     grid-area: 1 / 1 / 3 / 2;
   }
+  .panel {
+    justify-content: flex-end;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 380px) {
+  .lobby:not(.connecting) .content {
+    grid-template-columns: minmax(0, 1fr) 284px;
+  }
+}
+/* With more height, "Einladen" has its own row. */
+@media (orientation: landscape) and (min-height: 381px) and (max-height: 560px) {
   header {
     flex-wrap: wrap;
     row-gap: 10px;
@@ -771,17 +674,6 @@ header {
   .invite {
     order: 1;
     flex: 1 0 100%;
-  }
-  .panel {
-    justify-content: flex-end;
-  }
-  .card {
-    gap: 10px;
-    padding: 0 10px;
-  }
-  .card > .glider {
-    width: 64px;
-    height: 32px;
   }
 }
 
@@ -866,7 +758,7 @@ header {
   transform: rotate(180deg);
 }
 
-/* Menus from the bottom, and the name from the top. */
+/* Menus from the bottom. */
 .sheet-back {
   position: absolute;
   inset: 0;
@@ -874,10 +766,6 @@ header {
   display: flex;
   align-items: flex-end;
   background: rgba(5, 8, 15, 0.35);
-}
-.sheet-back.top {
-  align-items: flex-start;
-  background: rgba(5, 8, 15, 0.7);
 }
 .sheet {
   width: 100%;
@@ -904,32 +792,6 @@ header {
 .head-title {
   letter-spacing: 0.14em;
   text-transform: uppercase;
-}
-.sheet.rename {
-  padding: calc(env(safe-area-inset-top) + 16px) 16px 18px;
-  background: #0e1524;
-  border: none;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0 0 16px 16px;
-}
-.rename-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.rename input {
-  flex: 1;
-  min-width: 0;
-  height: 48px;
-  padding: 0 14px;
-  font: inherit;
-  font-size: 20px;
-  font-weight: 700;
-  background: #05080f;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  -webkit-user-select: text;
-  user-select: text;
 }
 .other {
   display: flex;
