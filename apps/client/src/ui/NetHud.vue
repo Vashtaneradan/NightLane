@@ -2,7 +2,7 @@
 import { computed } from 'vue';
 import type { GrandPrixRace } from '@nightlane/shared';
 import { formatTime } from '../game/game.ts';
-import { HUD_SIZES, type HudSize } from '../game/hud.ts';
+import { COUNTDOWN_GUIDE_SIZE, COUNTDOWN_SIZE, HUD_SIZES, placeCountdown, type HudSize } from '../game/hud.ts';
 import type { NetHudState } from '../game/netGame.ts';
 import Tacho from './Tacho.vue';
 
@@ -34,27 +34,20 @@ const repair = computed(() => {
   const h = props.hud;
   return `Angeschlagen · ${form.value === 'narrow' ? 'Rep.' : 'Reparatur'} ${h.cleanLaps}/${h.repairLaps}`;
 });
-/**
- * The countdown goes into the larger part of the screen above or below the HUD,
- * so it does not cover the HUD. On a phone that lies across, there is more
- * space next to the HUD.
- */
+/** The line with the number of the race in a Grand Prix makes the countdown higher, in CSS px. */
+const WHICH_HEIGHT = 20;
+/** Before the start, the number does not cover the start line. */
 const countdownStyle = computed(() => {
-  const p = props.hud.placement;
-  const size = HUD_SIZES.find((s) => s.form === p.form) as HudSize;
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const above = p.y;
-  const below = height - p.y - size.height;
-  const block = (props.firstRace && props.hud.beforeStart ? 256 : 180) + (props.grandPrix && props.hud.beforeStart ? 28 : 0);
-  const before = p.x;
-  const after = width - p.x - size.width;
-  if (Math.max(above, below) < block && Math.max(before, after) > 280) {
-    const left = before > after ? before / 2 : width - after / 2;
-    return { color: props.hud.color, left: `${Math.round(left)}px`, top: `${Math.max(0, Math.round((height - block) / 2))}px` };
-  }
-  const top = above > below ? (above - block) / 2 : p.y + size.height + (below - block) / 2;
-  return { color: props.hud.color, top: `${Math.max(0, Math.round(top))}px` };
+  const h = props.hud;
+  const box = props.firstRace && h.beforeStart ? COUNTDOWN_GUIDE_SIZE : COUNTDOWN_SIZE;
+  const { x, y } = placeCountdown({
+    width: window.innerWidth,
+    height: window.innerHeight,
+    hud: h.placement,
+    box: props.grandPrix && h.beforeStart ? { ...box, height: box.height + WHICH_HEIGHT } : box,
+    keepClear: h.beforeStart ? h.keepClear : null,
+  });
+  return { color: h.color, left: `${x}px`, top: `${y}px` };
 });
 
 function slipColor(color: string, slip: number): string {
@@ -67,7 +60,7 @@ function slipColor(color: string, slip: number): string {
   <!-- The own color all the time: a thin glowing frame at the screen edge. Brighter in the countdown. -->
   <div v-if="hud.car >= 0" class="frame" :class="{ strong: hud.countdown > 0 }" :style="{ '--c': hud.color }" />
   <div class="hud">
-    <div v-if="hud.car >= 0" class="me" :class="form" :style="box">
+    <div v-if="hud.car >= 0" class="me" :class="[form, { wait: hud.countdown > 0 && hud.beforeStart }]" :style="box">
       <template v-if="form === 'small'">
         <!-- No free area on this screen: a small box at the place with the least road. -->
         <div class="line">
@@ -180,6 +173,11 @@ function slipColor(color: string, slip: number): string {
   gap: 4px;
   line-height: 1.15;
   text-shadow: 0 1px 6px #000;
+  transition: opacity 0.35s;
+}
+/* Before the start all values are 0. The HUD gets dark with the table, so the light at the start line is easy to find. */
+.me.wait {
+  opacity: 0.25;
 }
 .dot {
   flex: none;

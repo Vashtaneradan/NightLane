@@ -220,3 +220,79 @@ function freeRun(lo: number, hi: number, start: number, free: (v: number) => boo
   }
   return [a, b];
 }
+
+/** A round place on the screen that the number of the countdown must not cover, in CSS px. */
+export interface KeepClear {
+  x: number;
+  y: number;
+  r: number;
+}
+
+/** Size of the countdown in CSS px: the number and the text under it, without and with the short guide of the first race. */
+export const COUNTDOWN_SIZE = { width: 210, height: 180 };
+export const COUNTDOWN_GUIDE_SIZE = { width: 246, height: 256 };
+
+export interface PlaceCountdownInput {
+  /** Screen size in CSS px. */
+  width: number;
+  height: number;
+  hud: HudPlacement;
+  /** Size of the number with the texts under it, in CSS px. */
+  box: { width: number; height: number };
+  /** The start line, if it is on this screen. */
+  keepClear: KeepClear | null;
+}
+
+/**
+ * Place for the number of the countdown: the middle of its top edge, in CSS px.
+ *
+ * The number goes into the larger part of the screen above or below the HUD.
+ * On a phone that lies across, there is more space next to the HUD. If the
+ * number is over the start line there, it goes to the nearest place where it
+ * covers neither the start line nor the HUD (KONZEPT.md, section 8.4).
+ */
+export function placeCountdown(input: PlaceCountdownInput): { x: number; y: number } {
+  const { width, height, hud, box, keepClear } = input;
+  const size = HUD_SIZES.find((s) => s.form === hud.form) as HudSize;
+  const above = hud.y;
+  const below = height - hud.y - size.height;
+  const before = hud.x;
+  const after = width - hud.x - size.width;
+  let home: { x: number; y: number };
+  if (Math.max(above, below) < box.height && Math.max(before, after) > 280) {
+    home = { x: before > after ? before / 2 : width - after / 2, y: Math.max(0, (height - box.height) / 2) };
+  } else {
+    const top = above > below ? (above - box.height) / 2 : hud.y + size.height + (below - box.height) / 2;
+    home = { x: width / 2, y: Math.max(0, top) };
+  }
+
+  const round = (p: { x: number; y: number }): { x: number; y: number } => ({ x: Math.round(p.x), y: Math.round(p.y) });
+  if (!keepClear) return round(home);
+
+  const { x: kx, y: ky, r } = keepClear;
+  /** Part of the box that is over the start line and over the HUD, in px². */
+  const covered = (x: number, y: number): number => {
+    const half = box.width / 2;
+    const over = (x0: number, y0: number, x1: number, y1: number): number =>
+      Math.max(0, Math.min(x + half, x1) - Math.max(x - half, x0)) * Math.max(0, Math.min(y + box.height, y1) - Math.max(y, y0));
+    // The HUD has only zeros before the start, so the start line is more important.
+    return 3 * over(kx - r, ky - r, kx + r, ky + r) + over(hud.x, hud.y, hud.x + size.width, hud.y + size.height);
+  };
+  if (covered(home.x, home.y) === 0) return round(home);
+
+  let best = home;
+  let bestCost = Infinity;
+  const right = Math.max(width / 2, width - box.width / 2);
+  const bottom = Math.max(0, height - box.height);
+  for (let y = 0; y <= bottom; y += CELL) {
+    for (let x = Math.min(width / 2, box.width / 2); x <= right; x += CELL) {
+      // 1 px of distance costs as much as 4 px² that are covered: first a free place, then a near one.
+      const cost = covered(x, y) + 4 * Math.hypot(x - home.x, y - home.y);
+      if (cost < bestCost) {
+        bestCost = cost;
+        best = { x, y };
+      }
+    }
+  }
+  return round(best);
+}

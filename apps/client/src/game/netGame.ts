@@ -27,9 +27,10 @@ import { presenceAt, RaceSound } from '../audio/raceSound.ts';
 import type { RaceMessage, ResultMessage, Session } from '../net/session.ts';
 import { playerColor, playerColorName } from './colors.ts';
 import { formatTime, vibrate } from './game.ts';
-import { kmh, placeHud, racePlaces, type HudPlacement, type Insets } from './hud.ts';
+import { kmh, placeHud, racePlaces, type HudPlacement, type Insets, type KeepClear } from './hud.ts';
 import { CarPresenter } from './presenter.ts';
 import { Renderer, type CarVisual } from './renderer.ts';
+import { OPEN_S } from './startSign.ts';
 import { winWave } from './winWave.ts';
 
 export interface NetHudState {
@@ -68,6 +69,8 @@ export interface NetHudState {
   flash: { text: string; best: boolean } | null;
   /** Form and place of the HUD on the screen, where it does not cover the road. */
   placement: HudPlacement;
+  /** Place of the start line, if it is on this screen. The number of the countdown must not cover it. */
+  keepClear: KeepClear | null;
   stats: NetStats;
 }
 
@@ -98,6 +101,8 @@ const SLIP_WARN = 0.5;
 const HUD_ROAD_MARGIN_MM = 3;
 /** Additional distance between the sidewalk and the HUD, in CSS px. */
 const HUD_ROAD_GAP_PX = 4;
+/** Free space around the road at the start line, in mm. The number of the countdown does not cover it. */
+const START_CLEAR_MM = 12;
 
 /**
  * The race on one device of many (KONZEPT.md, sections 3 and 7.4).
@@ -143,6 +148,9 @@ export class NetGame {
   /** Points on the centerline of the road, in mm. */
   private readonly roadPoints: readonly { x: number; y: number }[];
   private placement: HudPlacement = { form: 'wide', x: 12, y: 12, free: true };
+  private keepClear: KeepClear | null = null;
+  /** The device asks for less motion. */
+  private readonly calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   /** Screen size and turn of the last placement. A change places the HUD again. */
   private placementKey = '';
   /** Invisible element that gives the safe area of the screen. */
@@ -181,6 +189,7 @@ export class NetGame {
 
   async mount(host: HTMLElement): Promise<void> {
     await this.renderer.init(host);
+    this.renderer.prepareStart(this.setup.tiles, this.calm);
     const probe = document.createElement('div');
     probe.style.cssText =
       'position:fixed;inset:0;visibility:hidden;pointer-events:none;' +
@@ -256,6 +265,9 @@ export class NetGame {
       road: this.renderer.toScreen(this.roadPoints),
       radius: (this.geo.track.width / 2 + HUD_ROAD_MARGIN_MM * trackScale(this.geo.track)) * px + HUD_ROAD_GAP_PX,
     });
+    const line = this.renderer.toScreen([this.geo.segStartPose[0] as { x: number; y: number }])[0];
+    const here = line && line.x > 0 && line.y > 0 && line.x < width && line.y < height;
+    this.keepClear = here ? { x: line.x, y: line.y, r: (this.geo.track.width / 2 + START_CLEAR_MM) * px } : null;
   }
 
   /** Safe area of the screen in CSS px (notch, rounded corners, home bar). */
@@ -401,8 +413,7 @@ export class NetGame {
     const winner = result.rows.find((r) => r.place === 1);
     const lane = this.ctx.lanes[winner ? this.setup.cars.indexOf(winner.player) : -1];
     if (!winner || !lane) return;
-    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.renderer.startWave(winWave(this.geo.lanePose(lane, 0), this.setup.tiles, result.endedAt), winner.color, calm);
+    this.renderer.startWave(winWave(this.geo.lanePose(lane, 0), this.setup.tiles, result.endedAt), winner.color, this.calm);
   }
 
   /** Apply an input. Other cars that move by the rollback get a short visual correction. */
@@ -495,6 +506,7 @@ export class NetGame {
       d += this.corrections[i] as number;
       return this.presenter.visual(c, i, d, alpha);
     });
+    this.renderer.setStart(this.startIn(now));
     // Before the start the gliders stand, and gas revs the drive (KONZEPT.md, section 8.6). In a pause they are silent.
     const beforeStart = stands && this.sim.tick === 0;
     this.sound.frame(
@@ -517,6 +529,13 @@ export class NetGame {
     this.updatePlacement();
     this.updateStats();
     this.onHud?.(this.hud(now));
+  }
+
+  /** Seconds until the start, negative after it. null in a pause and when the sign for the start line is over. */
+  private startIn(now: number): number | null {
+    if (this.timing.from > 0 || this.timing.stopAt !== null) return null;
+    const s = (this.timing.startAt - now) / 1000;
+    return s > -OPEN_S ? s : null;
   }
 
   /** Place and name of each car in the finish, in the order of the finish ticks. */
@@ -633,6 +652,7 @@ export class NetGame {
       finished: car ? car.laps >= this.setup.laps : false,
       flash,
       placement: this.placement,
+      keepClear: this.keepClear,
       stats: { ...this.stats },
     };
   }
