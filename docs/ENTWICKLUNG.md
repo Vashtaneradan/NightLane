@@ -16,6 +16,7 @@ Alles zum Entwickeln und Testen: Stand, lokale Tests mit mehreren Geräten, Soun
 - Vollbild-Taste (Android, iPad), auf dem iPhone mit Hinweis „Zum Home-Bildschirm“.
 - Countdown: Gas lässt den Motor aufheulen, der Gleiter bleibt bis zum Start stehen. Beim ersten Rennen auf einem Gerät steht dabei, wie man fährt. 3, 5 oder 8 Runden, Ergebnis mit Platz, Zeit, bester Runde und Abflügen. Von dort startet der Host direkt die Revanche oder die nächste Strecke.
 - **Gesamtwertung:** Fährt man mehrere Rennen hintereinander, ohne zurück in die Lobby zu gehen, gibt es Punkte pro Platz, und im Ergebnis fahren die Gleiter nach dem Zieleinlauf weiter zum Gesamtstand.
+- **Grand Prix:** vier Rennen auf vier Strecken, erst leicht, dann zweimal mittel, zum Schluss schwer. Am Ende stehen die ersten drei auf einem Siegertreppchen. Der Host startet ihn in der Lobby mit der rechten Hälfte des Startknopfs, ab zwei Spielern.
 - **Pause bei Verbindungsabbruch:** Fällt ein Gerät aus (kein Netz, andere App, gesperrt), hält das Rennen für alle an. Ist es wieder da, geht es nach einem kurzen Countdown an derselben Stelle weiter, spätestens nach 30 s ohne das Gerät.
 - **HUD mit Tacho:** Geschwindigkeit in km/h (Maßstab 1:450), Rutschanzeige und Schild im runden Tacho, daneben Platz, Runde und Rundenzeit. Das HUD sucht sich auf jedem Handy eine Stelle, an der keine Strecke ist.
 

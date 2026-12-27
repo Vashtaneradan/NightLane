@@ -261,6 +261,7 @@ So beschleunigt das Auto anfangs stark und nähert sich dann der Höchstgeschwin
 Ein Grand Prix besteht aus **vier Rennen auf vier Strecken**: erst eine leichte, dann zwei mittlere, zum Schluss eine schwere (7.8). Das ist lang genug, um aufzuholen, und dauert mit 5 Runden etwa 4 bis 5 Minuten.
 
 - **Strecken** (`grandPrixTracks`): aus den Strecken, die zur Anordnung passen, immer von leicht nach schwer. Fehlt eine Schwierigkeit, kommt die Strecke, die ihr am nächsten ist. Passen weniger als vier Strecken, ist der Grand Prix kürzer. Der nächste Grand Prix im selben Raum nimmt andere Strecken, soweit es welche gibt. Die in der Lobby gewählte Strecke bleibt, wie sie ist. Die Zahl der Runden aus der Lobby gilt für alle Rennen.
+- **Start:** in der Lobby über den geteilten Startknopf (8.5). Im Countdown steht über der Zahl „Rennen 2 von 4“.
 - **Die Spuren rotieren zwischen den Rennen**, damit nicht immer dieselbe Person innen startet.
 - **Punkte pro Rennen** (`RACE_POINTS`): 10, 7, 5, 3, 2, 1. Wer nicht ins Ziel kommt, bekommt keine. Bei gleicher Punktzahl steht vorn, wer im letzten Rennen besser war. So ist jeder Platz genau einmal vergeben.
 - **Einzelrennen haben auch eine Gesamtwertung:** Solange der Host im Ergebnis „Nächste Strecke“ oder „Revanche“ wählt, zählen die Rennen zusammen. Die Reihe hat kein festes Ende, „Lobby“ beendet sie. Nach dem ersten Rennen und allein gibt es keine Gesamtwertung, weil es nichts zu vergleichen gibt.
@@ -797,7 +798,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf das Namensschild tippe
   +------(Kim Stift)------+  Namensschild auf dem Rahmen
   | Gleiter wechseln      |  Karte mit dem eigenen Gleiter
   +-----------------------+
-  [    Rennen starten     ]
+  [Einzelrennen/Grand Prix]  geteilter Startknopf des Hosts
 ```
 
 - **Oben** der Raumcode, die Taste **„Einladen“** (QR-Code mit Link) und die drei Punkte. Ist der Raum mit sechs Geräten voll, fehlt „Einladen“.
@@ -810,7 +811,7 @@ In der Lobby kann man seinen Namen jederzeit ändern: auf das Namensschild tippe
 - **„Jetzt verbinden“** (6.5) steht für alle groß unter der Karte, solange noch nicht alle Geräte verbunden sind. Danach liegt es als „Geräte neu verbinden“ hinter den drei Punkten.
 - **Nachbarn am Rand:** Der Rand zu einem Nachbarn leuchtet in dessen Farbe und trägt seinen Namen, genau auf dem Stück, an dem er liegt. Liegen zwei Geräte an derselben Kante, hat jedes seinen eigenen Abschnitt (`edgeSpans`).
 - **Namensschild und Karte mit dem eigenen Gleiter** (`PlayerCard.vue`, seit Dezember 2026, Entwurf 4 von vier Vorschlägen): Der eigene Name sitzt mit einem Stift als Schild auf der oberen Rahmenlinie der Karte, halb drinnen und halb draußen wie „Easy“ bei der Strecke. Das Schild ist 46 px hoch, vorher war der Name nur eine kleine Zeile in der Karte und schwer zu treffen. Ein langer Name ist etwas kleiner geschrieben, damit er ganz auf das Schild passt. Ein Tipp auf das Schild ändert den Namen, ein Tipp auf die Karte darunter („Gleiter wechseln“) öffnet die Auswahl aller Gleiter (8.8). Die Auswahl bleibt nach einer Wahl offen (man kann mehrere Gleiter anhören) und geht mit dem X oder einem Tipp daneben zu. Jedes Menü von unten ist höchstens so hoch wie der Bildschirm, die Taste zum Schließen steht oben, der Rest kann scrollen (auch auf dem iPad ganz sichtbar).
-- **Ganz unten** „Rennen starten“ (Host). Die anderen sehen, wer das Rennen startet.
+- **Ganz unten der Startknopf** des Hosts (`StartButtons.vue`): ein Knopf in zwei Teilen mit schräger Trennung, in den zwei Farben des Logos. Links **Einzelrennen** mit dem Bild der gewählten Strecke, rechts **Grand Prix** mit den Bildern seiner Strecken (4.5). So sieht man vor dem Tippen, was kommt, und braucht keinen Zwischenschritt. Allein oder mit nur einer passenden Strecke gibt es keinen Grand Prix, dann steht dort nur „Rennen starten“. Die anderen sehen, wer das Rennen startet.
 - **Hinter den drei Punkten** (`LobbyMenu.vue`): „Geräte neu verbinden“, „Anleitung“, Vollbild, Ton, „Lautstärke angleichen“ (8.10) und „Raum verlassen“ (mit Rückfrage). Nach „Raum verlassen“ bleibt die Startseite, auch nach dem Neuladen und wenn man über Link oder QR-Code gekommen ist. Nur ein Neuladen in der Lobby oder ein Verbindungsabbruch führt zurück in denselben Raum.
 - **Anleitung** (`GuideView.vue`): Vier kurze Schritte mit Bild erklären das Spiel: allein oder zusammen fahren, was ein Gleiter ist, Gas geben (drücken und loslassen, egal wo auf dem eigenen Gerät), Kurven und Ziel. Alle können sie öffnen, nicht nur der Host.
 - **Schließen:** Jedes Menü hat oben rechts denselben runden Knopf mit einem X (`CloseButton.vue`), auch „Geräte verbinden“, der Name, der QR-Code, „Lautstärke angleichen“ (während der Messung bricht das X sie ab), der Vollbild-Hinweis auf dem iPhone und das Debug-Panel. „Fertig“, „Speichern“ oder „Schließen“ gibt es nicht: Jede Änderung gilt sofort, der Name beim Schließen.
@@ -1048,7 +1049,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 | Spielgefühl | Simulation mit Abflug, Fahrhilfe, Spurausgleich der Haftung, Debug-Modus mit Feintuning (`?debug`) |
 | Netz | Cloudflare Worker mit Durable Object, Betrieb als Docker-Container auf einem eigenen Server (2.4), Lobby, Uhrenabgleich, Rollback, Server ist verbindlich, Hash und Snapshot, Wiederverbinden über ein Token, Pause für alle bei einem Verbindungsabbruch |
 | Lobby | Raumcode, Link und QR-Code, Name änderbar, Gleiterwahl, Kachelwahl mit Platztausch, Verbinden der Geräte an der Kante (freie Anordnung, jede Lage), alle Strecken als kleine Bilder unter der Karte, Wischen über die Karte, Schwierigkeit der Strecke (Easy, Medium, Hard), Schalter für Streckenelemente, passt ohne Scrollen auf ein Handy |
-| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, Gesamtwertung über mehrere Rennen hintereinander, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
+| Rennen | Countdown, in dem man den Motor aufheulen lassen kann, Kurzanleitung beim ersten Rennen, 3, 5 oder 8 Runden, Halt hinter der Ziellinie, „FINISH“ mit Lichtwelle des Siegers über alle Geräte, Ergebnis mit Revanche und nächster Strecke, Gesamtwertung über mehrere Rennen hintereinander, Grand Prix mit vier Strecken und Siegertreppchen, eigene Farbe als Rahmen, HUD mit Tacho in km/h an einer freien Stelle des Bildschirms, Display bleibt an (Wake Lock, nur mit HTTPS) |
 | Strecken | Serpentinen, Umrisse aus Spannbäumen (freie Anordnung), freie Formen für jede Lage der Geräte mit Verkleinern bis 50 % (7.6), freie Kurse mit Kurven in jedem Winkel und eine Auswahl aus bis zu 8 (zwei Geräte), 10 (drei) oder 12 (ab vier) deutlich verschiedenen Strecken (7.7), zwei Spurkreuzungen pro Runde mit Zusammenstoß, Acht mit Kreuzung oder Brücke, Steilkurve, Start ganz auf einem Gerät |
 | Optik und Sound | Miniaturstadt bei Nacht, elf Gleiter, Spurlinien in Spielerfarbe, Live-Sound mit Web Audio, Lautstärke der Geräte per Mikrofon angleichen |
 
@@ -1061,7 +1062,7 @@ Es gibt **keine Meilenstein-Reihenfolge mehr** (Entscheidung vom Dezember 2026).
 - Haarnadel und Schikane als eigene Bausteine (7.5).
 - Brücke: sichtbares Herunterfallen beim Abflug.
 - Kartenabgleich für den Maßstab in mm, Gerätetabelle ergänzen (6.3).
-- Grand-Prix-Modus (4.5): Server und Auswertung sind fertig, der Startknopf in der Lobby fehlt noch.
+- Grand Prix auf echten Geräten testen (4.5): Passen vier Rennen, die Punkte und 5 s bis zum Gesamtstand?
 - Eigenschaften der Gleiter auf echten Geräten testen und die Werte anpassen (8.9). Die Werte sind die zweite Version.
 - PWA: Offline-Betrieb mit Service Worker (Manifest und Vollbild sind da).
 - Lautstärke angleichen auf echten Geräten testen (8.10): Grenzen für das Ziel (−65 und −45 dB am Mikrofon), 3 dB pro Tastendruck, iPhone nach dem Mikrofon, zwei verschiedene Modelle mit zwei Geräten.

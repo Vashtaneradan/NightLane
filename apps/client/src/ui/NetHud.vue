@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue';
+import type { GrandPrixRace } from '@nightlane/shared';
 import { formatTime } from '../game/game.ts';
 import { HUD_SIZES, type HudSize } from '../game/hud.ts';
 import type { NetHudState } from '../game/netGame.ts';
@@ -10,6 +11,8 @@ const props = defineProps<{
   stats: boolean;
   /** The first race on this device: show how to drive before the start (KONZEPT.md, section 5, step 5). */
   firstRace: boolean;
+  /** Only in a Grand Prix: which race this is. It shows before the start (KONZEPT.md, section 4.5). */
+  grandPrix?: GrandPrixRace | undefined;
 }>();
 
 const count = computed(() => Math.ceil(props.hud.countdown));
@@ -43,7 +46,7 @@ const countdownStyle = computed(() => {
   const height = window.innerHeight;
   const above = p.y;
   const below = height - p.y - size.height;
-  const block = props.firstRace && props.hud.beforeStart ? 256 : 180;
+  const block = (props.firstRace && props.hud.beforeStart ? 256 : 180) + (props.grandPrix && props.hud.beforeStart ? 28 : 0);
   const before = p.x;
   const after = width - p.x - size.width;
   if (Math.max(above, below) < block && Math.max(before, after) > 280) {
@@ -116,6 +119,7 @@ function slipColor(color: string, slip: number): string {
     </div>
 
     <div v-if="hud.countdown > 0" class="countdown" :style="countdownStyle">
+      <div v-if="grandPrix && hud.beforeStart" class="which">Rennen {{ grandPrix.race }} von {{ grandPrix.races }}</div>
       {{ count }}
       <div v-if="hud.car >= 0 && hud.beforeStart" class="youare">Du bist {{ hud.colorName }}</div>
       <div v-if="hud.car >= 0 && hud.beforeStart && firstRace" class="howto">
@@ -376,6 +380,15 @@ function slipColor(color: string, slip: number): string {
   font-weight: 800;
   line-height: 1.2;
   text-shadow: 0 0 24px currentColor;
+}
+.which {
+  margin-bottom: -8px;
+  font-size: 20px;
+  line-height: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+  color: var(--text);
+  text-shadow: none;
 }
 .howto {
   width: max-content;
