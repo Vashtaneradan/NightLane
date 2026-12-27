@@ -1,9 +1,8 @@
-import { Graphics, MeshSimple, Texture, type Container } from 'pixi.js';
+import { Graphics, Texture, type Container, type MeshSimple } from 'pixi.js';
 import type { Bounds } from '@nightlane/shared';
+import { CORNERS, ringMesh, setRing } from './ring.ts';
 import { WAVE_LEAD_MM, WAVE_TAIL_MM, waveCalm, waveFront, type WinWave } from './winWave.ts';
 
-/** Corners of the ring. With 160 corners, a ring with a radius of 1 m is still round to 0.2 mm. */
-const CORNERS = 160;
 const BAND = WAVE_TAIL_MM + WAVE_LEAD_MM;
 /** Largest opacity of the calm version. */
 const CALM_ALPHA = 0.2;
@@ -63,39 +62,15 @@ export class WaveLayer {
   }
 
   private moveRing(ring: MeshSimple, front: number): void {
-    const { x, y } = this.plan;
-    const outer = front + WAVE_LEAD_MM;
     // Near the center there is not enough room for the whole tail.
     const inner = Math.max(0, front - WAVE_TAIL_MM);
-    const u = (inner - (front - WAVE_TAIL_MM)) / BAND;
-    const vertices = ring.vertices;
+    setRing(ring, this.plan, inner, front + WAVE_LEAD_MM);
     const uvs = ring.geometry.uvs;
-    for (let i = 0; i <= CORNERS; i++) {
-      const angle = (i / CORNERS) * 2 * Math.PI;
-      const cos = Math.cos(angle);
-      const sin = Math.sin(angle);
-      const k = i * 4;
-      vertices[k] = x + cos * inner;
-      vertices[k + 1] = y + sin * inner;
-      vertices[k + 2] = x + cos * outer;
-      vertices[k + 3] = y + sin * outer;
-      uvs[k] = u;
-    }
+    const u = (inner - (front - WAVE_TAIL_MM)) / BAND;
+    for (let i = 0; i <= CORNERS; i++) uvs[i * 4] = u;
     // The mesh sends the vertices to the GPU on its own, but not the uvs.
     ring.geometry.getBuffer('aUV').update();
   }
-}
-
-/** Ring with an inner and an outer corner at each angle. The texture goes from the inner to the outer edge. */
-function ringMesh(texture: Texture): MeshSimple {
-  const uvs = new Float32Array((CORNERS + 1) * 4);
-  const indices = new Uint32Array(CORNERS * 6);
-  for (let i = 0; i <= CORNERS; i++) uvs.set([0, 0.5, 1, 0.5], i * 4);
-  for (let i = 0; i < CORNERS; i++) {
-    const a = i * 2;
-    indices.set([a, a + 1, a + 2, a + 1, a + 3, a + 2], i * 6);
-  }
-  return new MeshSimple({ texture, vertices: new Float32Array(uvs.length), uvs, indices });
 }
 
 /** Light across the ring, from the end of the tail to the lead: a soft tail, a bright front, a short soft edge. */

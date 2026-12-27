@@ -4,9 +4,10 @@ import { seamsOf, trackScale } from '@nightlane/shared';
 import { drawCity } from './city.ts';
 import { CITY, playerColor, seamColor } from './colors.ts';
 import { mulberry32 } from './random.ts';
+import { StartLayer } from './startLayer.ts';
 import { LANE_LINE_MM, VEHICLE_UNIT, vehicle, WING_SHADE } from './vehicles.ts';
 import { WaveLayer } from './waveLayer.ts';
-import type { WinWave } from './winWave.ts';
+import { farthest, type WinWave } from './winWave.ts';
 
 /** What the renderer needs to know about one car in one frame. */
 export interface CarVisual {
@@ -178,6 +179,12 @@ export class Renderer {
   private readonly labelLayer = new Container();
   private readonly labels: (Text | null)[] = [];
   private labelTexts: (string | null)[] = [];
+  /** Sign for the start line before the start. */
+  private startLayer: StartLayer | null = null;
+  /** Seconds until the start, negative after it. null: no sign. */
+  private startIn: number | null = null;
+  /** Glow of the own lane. */
+  private ownGlow: Graphics | null = null;
   /** Light wave of the winner at the end of the race, with the radius of its front in the last frame. */
   private wave: { plan: WinWave; layer: WaveLayer; front: number } | null = null;
 
@@ -248,7 +255,8 @@ export class Renderer {
     if (own !== undefined && ownLane) {
       const color = hex(playerColor(this.options.colors?.[own] ?? own));
       const pts = this.geo.sampleOffsetLine(ownLane.offset, 2, true).flatMap((p) => [p.x, p.y]);
-      this.glowLayer.addChild(new Graphics().poly(pts, true).stroke({ width: 2.4, color, alpha: 0.22 }));
+      this.ownGlow = new Graphics().poly(pts, true).stroke({ width: 2.4, color, alpha: 0.22 });
+      this.glowLayer.addChild(this.ownGlow);
     }
     this.root.addChild(this.glowLayer);
 
@@ -315,6 +323,8 @@ export class Renderer {
     this.app.destroy(true, { children: true });
     this.wave?.layer.destroyTexture();
     this.wave = null;
+    this.startLayer?.destroyTextures();
+    this.startLayer = null;
   }
 
   /**
@@ -620,6 +630,26 @@ export class Renderer {
   }
 
   /**
+   * Prepare the sign for the start line (KONZEPT.md, section 8.3). tiles are
+   * all devices on the table. calm: for a device that asks for less motion.
+   */
+  prepareStart(tiles: readonly TileRect[], calm: boolean): void {
+    if (this.startLayer) return;
+    const start = this.geo.segStartPose[0] as Pose;
+    const layer = new StartLayer(start, this.geo.track.width, this.zoom, farthest(start, tiles), calm);
+    this.root.addChildAt(layer.line, this.root.getChildIndex(this.shadowLayer));
+    // The lamps and the dots at the curves get dark too. The gliders and their light stay bright.
+    this.root.addChildAt(layer.night, this.root.getChildIndex(this.trailLayer));
+    this.root.addChildAt(layer.ring, this.root.getChildIndex(this.trailLayer));
+    this.startLayer = layer;
+  }
+
+  /** Show the sign for the start line in the next frame. startIn: seconds until the start, negative after it, or null for no sign. */
+  setStart(startIn: number | null): void {
+    this.startIn = startIn;
+  }
+
+  /**
    * Text next to a car, for example its place after the finish. null removes
    * the text. The text lies on the lane in front of the car and reads along it.
    */
@@ -752,6 +782,8 @@ export class Renderer {
       this.drawTrail(car, time);
     });
 
+    const dark = this.startLayer?.update(this.startIn) ?? 0;
+    if (this.ownGlow) this.ownGlow.alpha = 1 - dark;
     this.updateWave(serverNow);
     this.updateDots(dt);
     this.updateSparks(dt);

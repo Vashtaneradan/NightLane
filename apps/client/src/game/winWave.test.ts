@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_BEZEL_MM, lineLayout, twoLineLayout, type DeviceSetup } from '@nightlane/shared';
+import { DEFAULT_BEZEL_MM, lineLayout, twoLineLayout, type DeviceSetup, type TileRect } from '@nightlane/shared';
 import { FINISH_SHOW_MS } from '../net/session.ts';
-import { WAVE_DELAY_MS, WAVE_TAIL_MM, waveCalm, waveFront, winWave } from './winWave.ts';
+import { farthest, WAVE_DELAY_MS, WAVE_TAIL_MM, waveCalm, waveFront, winWave } from './winWave.ts';
 
 const phone = (tile: number): DeviceSetup => ({ tile, rotation: 0, widthPx: 390, heightPx: 844, mmPerPx: 0.16 });
 const ipad = (tile: number): DeviceSetup => ({ tile, rotation: 0, widthPx: 1024, heightPx: 1366, mmPerPx: 0.192, bezelMm: 9.5 });
@@ -56,4 +56,9 @@ describe('winWave', () => {
     expect(waveCalm(wave, wave.endAt)).toBeCloseTo(0, 9);
     expect(waveCalm(wave, wave.endAt + 1)).toBe(0);
   });
+});
+
+it('farthest finds the corner on the other side of the table', () => {
+  const [a, b] = lineLayout(devices(2, phone)) as [TileRect, TileRect];
+  expect(farthest(a, [a, b])).toBeCloseTo(Math.hypot(b.x + b.w - a.x, b.y + b.h - a.y));
 });
